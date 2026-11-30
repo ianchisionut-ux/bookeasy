@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { authDeadline, clearNativeGoogleFlow, isNativeGoogleApp, nativeGoogleStatus, openNativeGoogle, prepareNativeGoogle, readNativeGoogleFlow, type NativeGoogleFlow } from '@/lib/native-google-client'
 import { signIn, signOut } from 'next-auth/react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { LogOut, UserRound } from 'lucide-react'
 import ClientProfileForm from '@/components/client-profile-form'
 import type { ClientProfileData } from '@/lib/client-profile'
@@ -13,6 +14,7 @@ type Props = { email: string | null; name: string | null; googleAccount: boolean
 
 export default function CustomerAccount({ email, name, googleAccount, businessSession, googleAvailable, oauthError, profile, returnTo = '/cont' }: Props) {
   const [register, setRegister] = useState(false)
+  const [needsAccountChoice, setNeedsAccountChoice] = useState(false)
   const [address, setAddress] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -84,8 +86,15 @@ export default function CustomerAccount({ email, name, googleAccount, businessSe
     }
   }, [returnTo])
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function changeRegister(value: boolean) {
+    setRegister(value)
+    setNeedsAccountChoice(false)
+    setPassword('')
+    setConfirm('')
+    setError('')
+  }
+
+  async function submitCredentials(accountType?: 'customer' | 'business') {
     setError('')
     if (register && password !== confirm) { setError('Parolele nu coincid.'); return }
     const attempt = ++operation.current
@@ -99,11 +108,21 @@ export default function CustomerAccount({ email, name, googleAccount, businessSe
         const data = await response.json()
         if (!response.ok) { setError(data.error || 'Contul nu a putut fi creat.'); return }
       }
-      const result = await authDeadline(signIn('credentials', { email: address, password, accountType: 'customer', redirect: false }))
+      const result = await authDeadline(signIn('credentials', {
+        email: address,
+        password,
+        accountType: register ? 'customer' : accountType ?? 'auto',
+        redirect: false,
+      }))
       if (attempt !== operation.current) return
       if (!result || result.error) {
+        if (result?.code === 'account_choice_required') {
+          setNeedsAccountChoice(true)
+          return
+        }
+        setNeedsAccountChoice(false)
         if (result?.code === 'email_not_verified') {
-          window.location.assign(`/verify-email?email=${encodeURIComponent(address.trim().toLowerCase())}`)
+          window.location.assign(`/verify-email?type=customer&email=${encodeURIComponent(address.trim().toLowerCase())}`)
           return
         }
         setError(register ? 'Contul a fost creat. Autentifică-te cu emailul și parola alese.' : 'Email sau parolă incorectă.')
@@ -120,6 +139,7 @@ export default function CustomerAccount({ email, name, googleAccount, businessSe
 
   async function googleLogin() {
     const attempt = ++operation.current
+    setNeedsAccountChoice(false)
     setBusy(true)
     setError('')
     try {
@@ -165,21 +185,42 @@ export default function CustomerAccount({ email, name, googleAccount, businessSe
 
   return (
     <section className="card p-5 sm:p-6">
-      {googleAvailable && <button type="button" disabled={busy} onClick={googleLogin} className="btn-secondary mb-5 min-h-12 w-full disabled:opacity-60">Continuă cu Google</button>}
+      {googleAvailable && (
+        <div className="mb-5">
+          <button type="button" disabled={busy} onClick={googleLogin} aria-describedby="google-account-note" className="btn-secondary flex min-h-12 w-full items-center justify-center gap-2.5 bg-white disabled:opacity-60">
+            <Image src="/google-sign-in-g.png" alt="" width={200} height={204} unoptimized className="h-auto w-5 shrink-0" />
+            Continuă cu Google
+          </button>
+          <p id="google-account-note" className="mt-1 text-xs text-gray-600">Pentru contul personal</p>
+        </div>
+      )}
       {notice && <div role="status" className="mb-4 text-sm text-teal-800"><p>{notice}</p>{nativeFlow && <a href={`/api/auth/native/login?flow=${encodeURIComponent(nativeFlow.id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block underline">Deschide Google</a>}</div>}
-      <div className="mb-5 flex rounded-xl bg-gray-100 p-1" aria-label="Alege autentificare sau înregistrare">
-        {[false, true].map((value) => <button key={String(value)} type="button" disabled={busy} aria-pressed={register === value} onClick={() => { setRegister(value); setError(''); setConfirm('') }} className={`min-h-11 flex-1 rounded-lg px-2 text-sm font-semibold ${register === value ? 'bg-white text-[var(--accent-hover)] shadow-sm' : 'text-gray-600'}`}>{value ? 'Creează cont' : 'Autentificare'}</button>)}
-      </div>
-      <form method="post" onSubmit={submit} className="space-y-4">
-        {register && <p className="text-sm text-gray-600">Creezi un cont personal pentru programări. Pentru administrarea unei afaceri, alege „Creează un cont de afacere”.</p>}
-        <div><label htmlFor="customer-email" className="mb-1.5 block text-sm font-medium">Email</label><input id="customer-email" className="input-field w-full" type="email" autoComplete="email" maxLength={254} required value={address} disabled={busy} onChange={(event) => setAddress(event.target.value)} /></div>
-        <div><label htmlFor="customer-password" className="mb-1.5 block text-sm font-medium">Parolă</label><input id="customer-password" className="input-field w-full" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} maxLength={72} required value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />{register && <p className="mt-1 text-xs text-gray-500">Cel puțin 8 caractere.</p>}</div>
+      <form method="post" onSubmit={event => {
+        event.preventDefault()
+        if (!busy && !needsAccountChoice) void submitCredentials()
+      }} className="space-y-4">
+        {register && <h2 className="text-lg font-semibold">Creează cont personal</h2>}
+        <div><label htmlFor="customer-email" className="mb-1.5 block text-sm font-medium">Email</label><input id="customer-email" className="input-field w-full" type="email" autoComplete="email" maxLength={254} required value={address} disabled={busy} onChange={(event) => { setAddress(event.target.value); setNeedsAccountChoice(false) }} /></div>
+        <div><label htmlFor="customer-password" className="mb-1.5 block text-sm font-medium">Parolă</label><input id="customer-password" className="input-field w-full" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} maxLength={register ? 72 : undefined} required value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setNeedsAccountChoice(false) }} />{register && <p className="mt-1 text-xs text-gray-500">Cel puțin 8 caractere.</p>}</div>
         {register && <div><label htmlFor="customer-confirm" className="mb-1.5 block text-sm font-medium">Confirmă parola</label><input id="customer-confirm" className="input-field w-full" type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={confirm} disabled={busy} onChange={(event) => setConfirm(event.target.value)} /></div>}
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="btn-primary min-h-12 w-full disabled:opacity-60">{busy ? 'Se procesează...' : register ? 'Creează contul' : 'Intră în cont'}</button>
-        {!register && <Link href="/forgot-password?type=customer" className="block text-center text-sm text-[var(--accent-hover)] hover:underline">Ai uitat parola?</Link>}
+        {needsAccountChoice ? (
+          <div className="space-y-2 rounded-xl bg-teal-50 p-3">
+            <p role="status" className="text-sm text-teal-900">Datele se potrivesc ambelor conturi. Alege contul pe care vrei să-l deschizi.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-secondary min-h-11 text-sm" disabled={busy} onClick={() => void submitCredentials('customer')}>Cont personal</button>
+              <button type="button" className="btn-secondary min-h-11 text-sm" disabled={busy} onClick={() => void submitCredentials('business')}>Afacerea mea</button>
+            </div>
+          </div>
+        ) : (
+          <button type="submit" disabled={busy} className="btn-primary min-h-12 w-full disabled:opacity-60">{busy ? 'Se procesează...' : register ? 'Creează contul' : 'Intră în cont'}</button>
+        )}
+        {!register && <Link href="/forgot-password" className="block text-center text-sm text-[var(--accent-hover)] hover:underline">Ai uitat parola?</Link>}
       </form>
-      <div className="mt-5 border-t border-[var(--border-soft)] pt-4 text-center"><Link href="/signup" className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-[var(--accent-hover)] underline">Creează un cont de afacere</Link></div>
+      <div className="mt-5 flex flex-wrap justify-center gap-x-4 border-t border-[var(--border-soft)] pt-2 text-sm font-semibold text-[var(--accent-hover)]">
+        <button type="button" disabled={busy} onClick={() => changeRegister(!register)} className="min-h-11 underline">{register ? 'Înapoi la autentificare' : 'Creează cont personal'}</button>
+        <Link href="/signup" className="inline-flex min-h-11 items-center underline">Creează cont de afacere</Link>
+      </div>
       <p className="mt-5 text-center text-xs leading-relaxed text-gray-500">Prin continuare accepți <Link href="/termeni-si-conditii" className="underline">Termenii</Link> și <Link href="/politica-de-confidentialitate" className="underline">Politica de confidențialitate</Link>.</p>
       <Link href="/stergere-cont" className="mt-3 block py-2 text-center text-xs text-gray-600 underline">Ștergerea unui cont existent și a datelor</Link>
     </section>

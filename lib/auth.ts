@@ -13,6 +13,10 @@ class EmailNotVerified extends CredentialsSignin {
   code = 'email_not_verified'
 }
 
+class AccountChoiceRequired extends CredentialsSignin {
+  code = 'account_choice_required'
+}
+
 // Nu folosim PrismaAdapter — cu Credentials + strategie JWT nu e nevoie de el,
 // iar adapter-ul ar căuta tabele (Account, Session, VerificationToken) care
 // nu există în schema noastră (avem doar User simplu, cu parolă hash-uită).
@@ -46,13 +50,23 @@ const nextAuth = NextAuth({
           throw new Error('Prea multe încercări. Așteaptă 15 minute și încearcă din nou.')
         }
 
-        const accountKind = credentials.accountType === 'customer' ? 'CUSTOMER' : 'BUSINESS'
-        const user = await prisma.user.findUnique({ where: { email_accountKind: { email, accountKind } } })
+        const accountKinds = credentials.accountType === 'auto'
+          ? ['CUSTOMER', 'BUSINESS']
+          : [credentials.accountType === 'customer' ? 'CUSTOMER' : 'BUSINESS']
+        const users = await prisma.user.findMany({
+          where: { email, accountKind: { in: accountKinds } },
+          select: { id: true, email: true, businessId: true, role: true, accountKind: true, password: true, emailVerificationRequired: true, emailVerifiedAt: true },
+        })
+        const password = credentials.password
+        const matches = await Promise.all(users.map(async (user) => {
+          if ((user.role === 'CUSTOMER') !== (user.accountKind === 'CUSTOMER')) return null
+          return await bcrypt.compare(password, user.password) ? user : null
+        }))
+        const valid = matches.filter(user => user !== null)
+        if (valid.length > 1) throw new AccountChoiceRequired()
+        const user = valid[0]
         if (!user) return null
-        if ((user.role === 'CUSTOMER') !== (accountKind === 'CUSTOMER')) return null
-        const valid = await bcrypt.compare(credentials?.password as string, user.password)
-        if (!valid) return null
-        if (accountKind === 'CUSTOMER' && user.emailVerificationRequired && !user.emailVerifiedAt) throw new EmailNotVerified()
+        if (user.role === 'CUSTOMER' && user.emailVerificationRequired && !user.emailVerifiedAt) throw new EmailNotVerified()
         return { id: user.id, email: user.email, businessId: user.businessId, role: user.role } as any
       },
     }),

@@ -4,7 +4,7 @@ import { createPasswordToken, sendPasswordResetEmail, withEmailTimeout } from '@
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { z } from 'zod'
 
-const schema = z.object({ email: z.string().trim().toLowerCase().email().max(254), accountType: z.enum(['customer', 'business']).default('business') })
+const schema = z.object({ email: z.string().trim().toLowerCase().email().max(254), accountType: z.enum(['customer', 'business']).optional() })
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req)
@@ -25,15 +25,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true }) // răspuns normal, nu confirmăm limita — nu vrem să dezvăluim nimic
   }
 
-  const user = await prisma.user.findUnique({ where: { email_accountKind: { email: parsed.data.email, accountKind: parsed.data.accountType === 'customer' ? 'CUSTOMER' : 'BUSINESS' } } })
+  const { email, accountType } = parsed.data
+  const accountKinds = accountType
+    ? [accountType === 'customer' ? 'CUSTOMER' : 'BUSINESS']
+    : ['CUSTOMER', 'BUSINESS']
+  const users = await prisma.user.findMany({
+    where: { email, accountKind: { in: accountKinds } },
+    select: { id: true, email: true, accountKind: true },
+  })
 
-  // răspundem la fel indiferent dacă emailul există sau nu — nu confirmăm/infirmăm
-  // existența unui cont, ca să nu putem fi folosiți pentru a "ghici" clienți înregistrați
-  if (user) {
-    const token = await createPasswordToken(user.id)
-    const delivered = await withEmailTimeout(sendPasswordResetEmail(user.email, token, parsed.data.accountType))
+  await Promise.all(users.map(async user => {
+    const delivered = await withEmailTimeout((async () => {
+      const token = await createPasswordToken(user.id)
+      await sendPasswordResetEmail(user.email, token, user.accountKind === 'CUSTOMER' ? 'customer' : 'business')
+    })())
     if (delivered === null) console.error('[password-reset] Email delivery failed or timed out')
-  }
+  }))
 
   return NextResponse.json({ success: true })
 }

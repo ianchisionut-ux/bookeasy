@@ -7,7 +7,7 @@ export function verificationTokenKey(token: string) {
   return 'verify-email:' + createHash('sha256').update(token).digest('hex')
 }
 
-export async function sendVerificationEmail(userId: string, email: string) {
+export async function sendVerificationEmail(userId: string, email: string, accountType: 'customer' | 'business' = 'business') {
   if (!process.env.RESEND_API_KEY) throw new Error('Serviciul de email nu este configurat.')
   const token = randomBytes(32).toString('hex')
   const record = await prisma.passwordResetToken.create({ data: {
@@ -15,6 +15,7 @@ export async function sendVerificationEmail(userId: string, email: string) {
   } })
   const link = new URL('/verify-email', process.env.APP_URL || 'https://bookeasy.ro')
   link.searchParams.set('token', token)
+  if (accountType === 'customer') link.searchParams.set('type', accountType)
   try {
     const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'Bookeasy <noreply@bookeasy.ro>', replyTo: 'contact@bookeasy.ro', to: email,

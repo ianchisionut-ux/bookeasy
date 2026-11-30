@@ -813,14 +813,26 @@ body {
 .calendar-modern .calendar-event-card { padding:1px 2px; }.calendar-modern .calendar-event-time { overflow:hidden; font-size:9px; line-height:1.05; white-space:nowrap; }.calendar-modern .calendar-event-name { margin-top:1px; font-size:10px; line-height:1.1; }.calendar-modern .calendar-event-service { margin-top:1px; font-size:9px; line-height:1.05; }
 .calendar-modern .status-dot { width:5px; height:5px; }
 @media screen and (min-width:1024px) {
-  .calendar-modern {
-    height: auto;
+  .app-shell-content:has(> .calendar-modern) {
+    display: flex;
+    flex-direction: column;
     min-height: 100dvh;
+  }
+  .calendar-modern {
+    flex: 1 0 auto;
+    height: auto;
+    min-height: 0;
     padding: 1rem 1.25rem;
   }
   .calendar-modern .calendar-workspace {
-    flex: 1 0 auto;
-    height: max(500px, calc(100dvh - 220px));
+    flex: 1 0 500px;
+  }
+  .calendar-modern .calendar-sidebar-card {
+    flex-shrink: 0;
+  }
+  .calendar-modern .calendar-sidebar-card:not(.calendar-mini-month),
+  .calendar-modern .calendar-mini-month:only-child {
+    flex-grow: 1;
   }
 }
 @media (min-width:1100px) { .calendar-sidebar { display:flex; } }
