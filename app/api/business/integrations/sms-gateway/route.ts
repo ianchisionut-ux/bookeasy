@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { isPlatformSmsReady } from '@/lib/sms-routing'
 export async function PATCH(req: NextRequest) {
   if (req.headers.get('origin') !== req.nextUrl.origin) return privateJson({ error: 'Cerere invalidă.' }, { status: 403 })
-  const input = z.object({ enabled: z.boolean(), businessId: z.string().optional() }).strict().safeParse(await req.json().catch(() => null))
+  const input = z.object({ enabled: z.boolean(), businessId: z.string().min(1) }).strict().safeParse(await req.json().catch(() => null))
   if (!input.success) return privateJson({ error: 'Cererea trebuie să specifice starea trimiterii SMS pentru afacere.' }, { status: 400 })
   const businessId = await smsSettingsBusinessId(input.data.businessId)
   if (!businessId) return privateJson({ error: 'unauthorized' }, { status: 401 })

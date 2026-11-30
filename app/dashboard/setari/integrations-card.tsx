@@ -249,7 +249,7 @@ export default function IntegrationsCard({
           </div>}
         </section>
 
-        {platformSmsReady && <SmsBusinessToggle initial={smsEnabled} businessId={adminBusinessId} />}
+        {adminBusinessId && <SmsBusinessToggle initial={smsEnabled} businessId={adminBusinessId} canEnable={Boolean(platformSmsReady)} />}
 
         <section className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">

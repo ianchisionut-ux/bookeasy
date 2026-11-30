@@ -5,7 +5,7 @@ import { sendAppointmentReminderSms } from '@/lib/appointment-reminder-sms'
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (req.headers.get('origin') !== new URL(req.url).origin) return NextResponse.json({ error: 'Cerere invalidă.' }, { status: 403 })
-  const session = await auth('STANDARD')
+  const session = await auth()
   const businessId = (session as any)?.businessId
   if (!businessId) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const { id } = await params

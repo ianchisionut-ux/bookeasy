@@ -812,6 +812,17 @@ body {
 .calendar-modern .rbc-timeslot-group { min-height:70px; }.calendar-modern .rbc-header { background:#fff; color:#36506a; font-weight:700; }.calendar-modern .rbc-today { background:#eaf9fd; }
 .calendar-modern .calendar-event-card { padding:1px 2px; }.calendar-modern .calendar-event-time { overflow:hidden; font-size:9px; line-height:1.05; white-space:nowrap; }.calendar-modern .calendar-event-name { margin-top:1px; font-size:10px; line-height:1.1; }.calendar-modern .calendar-event-service { margin-top:1px; font-size:9px; line-height:1.05; }
 .calendar-modern .status-dot { width:5px; height:5px; }
+@media screen and (min-width:1024px) {
+  .calendar-modern {
+    height: auto;
+    min-height: 100dvh;
+    padding: 1rem 1.25rem;
+  }
+  .calendar-modern .calendar-workspace {
+    flex: 1 0 auto;
+    height: max(500px, calc(100dvh - 220px));
+  }
+}
 @media (min-width:1100px) { .calendar-sidebar { display:flex; } }
 @media (max-width:1099px) and (min-width:768px) { .calendar-overview { grid-template-columns:1fr; }.calendar-overview-title p { display:none; } }
 @media (max-width:767px) {

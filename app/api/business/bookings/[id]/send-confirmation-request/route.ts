@@ -7,13 +7,13 @@ import { sendMessengerReconfirmation } from '@/lib/messenger-reconfirmation'
 import { smsJobMessage, visibleSmsStatus } from '@/lib/sms-job-status'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth('STANDARD')
-  const businessId = (session as any)?.businessId
-  if (!businessId) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   if (req.headers.get('origin') !== req.nextUrl.origin) return NextResponse.json({ error: 'Cerere invalidă.' }, { status: 403 })
   const input = await req.json().catch(() => ({})) as { channel?: string }
   if (input.channel && !['SMS', 'FACEBOOK', 'INSTAGRAM'].includes(input.channel)) return NextResponse.json({ error: 'Canal invalid.' }, { status: 400 })
   const social = input.channel === 'FACEBOOK' || input.channel === 'INSTAGRAM'
+  const session = await auth(social ? 'STANDARD' : 'FREE')
+  const businessId = (session as any)?.businessId
+  if (!businessId) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
 
   const { id } = await params
   const booking = await prisma.booking.findUnique({
