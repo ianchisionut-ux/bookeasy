@@ -50,6 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       publicListed: false,
       onboardingDone: true,
       onboardingStep: 5,
+      smsGatewayEnabled: true,
     },
   })
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import MarketplaceHeroVideos from '@/components/marketplace-hero-videos'
@@ -40,7 +40,7 @@ function shortGroupLabel(label: string) {
 const favoritesKey = 'bookeasy-client-favorites-v1'
 const preferredCityKey = 'bookeasy-client-preferred-city-v1'
 
-export default function MarketplaceClient({ businesses, children }: { businesses: Business[]; children?: ReactNode }) {
+export default function MarketplaceClient({ businesses }: { businesses: Business[] }) {
   const [category, setCategory] = useState<Category>('ALL')
   const [city, setCity] = useState('ALL')
   const [locating, setLocating] = useState(false)
@@ -343,7 +343,6 @@ export default function MarketplaceClient({ businesses, children }: { businesses
         )}
       </section>
 
-      {children}
       <section className="marketplace-container marketplace-how-it-works" aria-labelledby="marketplace-how-title">
         <div className="marketplace-how-heading">
           <p className="marketplace-kicker">FĂRĂ COMPLICAȚII</p>

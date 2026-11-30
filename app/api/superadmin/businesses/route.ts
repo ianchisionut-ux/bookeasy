@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   let business
   try {
     const campaignData = await launchSignupData(parsed.data.promoCode)
-    business = await prisma.business.create({ data: { slug, name, category, categoryLocked: true, publicListed: false, onboardingStep: 1, onboardingDone: false, ...campaignData, users: { create: { email, password: unusablePassword, role: 'OWNER' } } }, include: { users: { select: { id: true } } } })
+    business = await prisma.business.create({ data: { slug, name, category, categoryLocked: true, publicListed: false, onboardingStep: 1, onboardingDone: false, ...campaignData, smsGatewayEnabled: true, users: { create: { email, password: unusablePassword, role: 'OWNER' } } }, include: { users: { select: { id: true } } } })
   } catch (error) {
     if (error instanceof LaunchSignupError) return NextResponse.json({ error: error.message }, { status: error.status })
     if ((error as { code?: string }).code === 'P2002') return NextResponse.json({ error: 'Slug-ul sau emailul există deja.' }, { status: 409 })

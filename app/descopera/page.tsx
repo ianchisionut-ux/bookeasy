@@ -19,24 +19,26 @@ export default async function DiscoverPage() {
       <MarketplaceClient businesses={businesses.map((business) => ({
         ...business,
         rating: business.rating === null ? null : Number(business.rating),
-      }))}>
-        <section id="orase" className="marketplace-container mt-10" aria-labelledby="marketplace-cities-title">
-          <h2 id="marketplace-cities-title" className="marketplace-section-title">Programari online pe orase</h2>
-          {cities.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {cities.slice(0, 12).map((city) => (
-                <li key={city.slug}>
-                  <Link href={publicCityPath(city.slug)} className="btn-secondary inline-flex min-h-11 items-center px-4 text-sm">
-                    {city.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link href={PUBLIC_CITY_DIRECTORY_PATH} className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-[var(--brand-teal-dark)] hover:underline">Toate orasele din Romania</Link>
-        </section>
-      </MarketplaceClient>
-      <PublicFooter />
+      }))} />
+      <PublicFooter cityNavigation={(
+        <nav id="orase" aria-label="Programări pe orașe" className="mx-auto mb-3 flex max-w-6xl flex-wrap items-center gap-x-4 border-b border-white/10">
+          <h2 className="text-xs font-semibold text-[var(--brand-green)]">Programări pe orașe</h2>
+          <ul className="flex flex-wrap gap-x-3 text-xs text-white/80">
+            {cities.slice(0, 12).map((city, index) => (
+              <li key={city.slug} className={index >= 4 ? 'hidden sm:block' : undefined}>
+                <Link href={publicCityPath(city.slug)} className="inline-flex min-h-11 items-center hover:underline">
+                  {city.name}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <Link href={PUBLIC_CITY_DIRECTORY_PATH} className="inline-flex min-h-11 items-center font-semibold hover:underline">
+                Toate orașele
+              </Link>
+            </li>
+          </ul>
+        </nav>
+      )} />
     </>
   )
 }

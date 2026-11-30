@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
       onboardingStep: 1,
       onboardingDone: false,
       ...campaignData,
+      smsGatewayEnabled: true,
       users: { create: { email, password: hashedPassword, role: 'OWNER', emailVerificationRequired: false } },
     },
   })
