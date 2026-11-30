@@ -211,6 +211,21 @@ body {
   position: relative;
 }
 
+.client-public-header {
+  --header-padding-block: 0.75rem;
+  --header-padding-inline: 1rem;
+  padding-top: calc(var(--header-padding-block) + env(safe-area-inset-top, 0px));
+  padding-bottom: var(--header-padding-block);
+  padding-left: calc(var(--header-padding-inline) + env(safe-area-inset-left, 0px));
+  padding-right: calc(var(--header-padding-inline) + env(safe-area-inset-right, 0px));
+}
+@media (min-width: 640px) {
+  .client-public-header {
+    --header-padding-block: 1rem;
+    --header-padding-inline: 1.5rem;
+  }
+}
+
 .legal-content {
   color: #4b5563;
   font-size: 0.925rem;
@@ -870,7 +885,11 @@ body {
 @media (max-width:1023px) {
   .app-shell-theme { --app-safe-top:env(safe-area-inset-top,0px); --app-safe-bottom:env(safe-area-inset-bottom,0px); }
   .native-ios-shell { --app-safe-top:max(env(safe-area-inset-top,0px),59px); --app-safe-bottom:max(env(safe-area-inset-bottom,0px),24px); }
-  .app-shell-mobile-header { padding-top:var(--app-safe-top); }
+  .app-shell-mobile-header {
+    padding-top:var(--app-safe-top);
+    padding-left:env(safe-area-inset-left,0px);
+    padding-right:env(safe-area-inset-right,0px);
+  }
   .app-shell-theme .mobile-bottom-nav { padding-bottom:max(6px,var(--app-safe-bottom)); }
   .app-shell-theme .app-shell-content { padding-bottom:calc(92px + var(--app-safe-bottom)); }
   .app-shell-account-sheet { padding-top:calc(16px + var(--app-safe-top)); padding-bottom:calc(16px + var(--app-safe-bottom)); }
