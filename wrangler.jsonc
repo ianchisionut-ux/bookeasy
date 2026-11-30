@@ -31,6 +31,8 @@
   },
   "vars": {
     "ENABLE_CRON_TRIGGERS": "true",
+    "SMSAPI_SENDER": "Bookeasy",
+    "SMSAPI_AUTO_RECONFIRMATION": "false",
     "CLOUDFLARE_WEB_ANALYTICS_TOKEN": "e8f89610dbac47ba9950572038f70d6c"
   },
   "triggers": {

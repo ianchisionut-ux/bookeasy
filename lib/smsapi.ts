@@ -31,9 +31,13 @@ function requestSmsApi(config: SmsApiConfig, parameters: Record<string, string>)
     headers: { Authorization: `Bearer ${config.token}`, Accept: 'application/json' },
     body: new URLSearchParams({ ...parameters, from: config.sender, format: 'json', max_parts: '1' }),
     signal: AbortSignal.timeout(8_000),
-    redirect: 'error',
+    redirect: 'manual',
     cache: 'no-store',
   })
+}
+
+function isRedirect(response: Response) {
+  return response.status >= 300 && response.status < 400
 }
 
 export async function submitSmsApi(
@@ -51,7 +55,7 @@ export async function submitSmsApi(
       idx: message.id,
       check_idx: '1',
     })
-    if (response.status >= 500 || response.status === 408) return unconfirmed
+    if (isRedirect(response) || response.status >= 500 || response.status === 408) return unconfirmed
     const data = await response.json().catch(() => null)
     const item = data?.list?.[0]
     const code = data?.error ?? item?.error
@@ -94,7 +98,7 @@ async function checkSmsApiMessage(config: SmsApiConfig, type: 'reminder' | 'reco
       message,
       test: '1',
     })
-    if (response.status >= 500 || response.status === 408 || response.status === 429) return unavailable
+    if (isRedirect(response) || response.status >= 500 || response.status === 408 || response.status === 429) return unavailable
 
     const data = await response.json().catch(() => null)
     const item = Array.isArray(data?.list) ? data.list[0] : null

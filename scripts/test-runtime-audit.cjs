@@ -111,6 +111,7 @@ async function testSmsApi() {
     global.fetch = async (url, options) => {
       assert.equal(url, 'https://api.smsapi.ro/sms.do')
       assert.equal(options.method, 'POST')
+      assert.equal(options.redirect, 'manual')
       assert.equal(options.headers.Authorization, 'Bearer test-token')
       assert.equal(options.body.get('to'), '40700000000')
       assert.equal(options.body.get('message'), reminder)
@@ -125,6 +126,8 @@ async function testSmsApi() {
     assert.equal(rejected.status, 'FAILED')
     assert.match(rejected.error, /cod 14/)
     assert.doesNotMatch(rejected.error, /private provider payload/)
+    global.fetch = async () => new Response(null, { status: 302, headers: { Location: 'https://example.invalid' } })
+    assert.equal((await submitSmsApi(config, job)).status, 'UNKNOWN')
     global.fetch = async () => Response.json({ error: 53 })
     assert.equal((await submitSmsApi(config, job)).status, 'UNKNOWN')
     global.fetch = async () => { throw Error('network interrupted') }
@@ -163,6 +166,7 @@ async function testSmsApiPreflight() {
     global.fetch = async (url, options) => {
       assert.equal(url, 'https://api.smsapi.ro/sms.do')
       assert.equal(options.method, 'POST')
+      assert.equal(options.redirect, 'manual')
       assert.equal(options.headers.Authorization, 'Bearer fixture-token')
       assert.equal(options.body.get('to'), '48500000000')
       assert.equal(options.body.get('from'), 'BookEasy')
@@ -215,6 +219,9 @@ async function testSmsApiPreflight() {
     assert.equal(unavailable.status, 502)
     assert.equal((await unavailable.json()).status, 'unavailable')
     assert.equal(messages.length, 6)
+    providerResponse = () => new Response(null, { status: 302, headers: { Location: 'https://example.invalid' } })
+    assert.equal((await POST(request())).status, 502)
+    assert.equal(messages.length, 7)
   } finally {
     global.fetch = originalFetch
     for (const [name, value] of Object.entries(env)) {
