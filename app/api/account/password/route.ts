@@ -6,7 +6,10 @@ import { z } from 'zod'
 
 const schema = z.object({
   currentPassword: z.string().min(1),
-  newPassword: z.string().min(8, 'Parola nouă trebuie să aibă minim 8 caractere.'),
+  newPassword: z.string()
+    .min(8, 'Parola nouă trebuie să aibă minim 8 caractere.')
+    .max(72, 'Parola este prea lungă.')
+    .refine(value => Buffer.byteLength(value, 'utf8') <= 72, 'Parola este prea lungă.'),
 })
 
 export async function PATCH(req: NextRequest) {
@@ -16,7 +19,7 @@ export async function PATCH(req: NextRequest) {
   const userId = (session as any).userId
   if (!userId) return NextResponse.json({ error: 'Sesiune invalidă — reloghează-te.' }, { status: 401 })
 
-  const body = await req.json()
+  const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten().fieldErrors.newPassword?.[0] ?? 'Date invalide.' }, { status: 400 })
