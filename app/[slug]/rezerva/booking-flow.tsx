@@ -10,6 +10,7 @@ import { CalendarDays, Check, Clock3, ShieldCheck, UserRound } from 'lucide-reac
 import { bookingTerminology, isAppointmentCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
 import type { ClientArrival } from '@/lib/client-arrival'
 import ArrivalOptIn from '@/components/arrival-opt-in'
+import { bookingDateKey, nextBucharestBookingDays } from '@/lib/public-booking-dates'
 
 type Service = {
   id: string
@@ -23,25 +24,6 @@ type DaySlot = { time: string; available: boolean }
 type Practitioner = { id: string; name: string; specialization: string | null }
 
 const STORAGE_KEY = 'bookeasy_customer_info'
-
-function buildNextDays(count: number) {
-  const days: Date[] = []
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  for (let i = 0; i < count; i++) {
-    const d = new Date(start)
-    d.setDate(d.getDate() + i)
-    days.push(d)
-  }
-  return days
-}
-
-function toDateParam(d: Date) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 export default function BookingFlow({
   businessId,
@@ -71,7 +53,7 @@ export default function BookingFlow({
   const booking = bookingTerminology(category)
   const bookingDefinite = category === 'FITNESS' ? 'ședința' : category === 'CURSURI' ? 'înscrierea' : booking.singular === 'rezervare' ? 'rezervarea' : 'programarea'
   const bookingGenitive = category === 'FITNESS' ? 'ședinței' : category === 'CURSURI' ? 'înscrierii' : booking.singular === 'rezervare' ? 'rezervării' : 'programării'
-  const days = useMemo(() => buildNextDays(30), [])
+  const days = useMemo(() => nextBucharestBookingDays(30), [])
 
   const [service, setService] = useState<Service | null>(services[0] ?? null)
   const [practitioners, setPractitioners] = useState<Practitioner[]>([])
@@ -151,7 +133,7 @@ export default function BookingFlow({
 
     const practitionerParam = isAppointment && isMultiPractitioner && practitionerId ? `&practitionerId=${practitionerId}` : ''
     const venueParam = isVenue && service.resourceId ? `&resourceId=${service.resourceId}&durationMinutes=${venueDurationHours * 60}` : ''
-    fetchWithTimeout(`/api/public/availability?businessId=${businessId}&serviceId=${service.id}&date=${toDateParam(selectedDate)}${practitionerParam}${venueParam}`, { signal: controller.signal })
+    fetchWithTimeout(`/api/public/availability?businessId=${businessId}&serviceId=${service.id}&date=${bookingDateKey(selectedDate)}${practitionerParam}${venueParam}`, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error('availability_request_failed')
         return res.json()
@@ -191,7 +173,7 @@ export default function BookingFlow({
       }
     }
 
-    const startAt = isAppointment || isVenue ? selectedSlot! : new Date(`${toDateParam(selectedDate)}T00:00:00`).toISOString()
+    const startAt = isAppointment || isVenue ? selectedSlot! : `${bookingDateKey(selectedDate)}T00:00:00.000Z`
 
     try {
       const res = await fetchWithTimeout('/api/public/bookings', {
@@ -276,7 +258,8 @@ export default function BookingFlow({
               >
                 <p className="break-words text-sm font-medium sm:text-base">{s.name}</p>
                 <p className="text-sm text-gray-500 mt-0.5">
-                  {isAppointment && s.durationMin ? `${s.durationMin} min · ` : ''}
+                  {isAppointment && s.durationMin ? `${s.durationMin} min` : ''}
+                  {isAppointment && s.durationMin && s.price ? ' · ' : ''}
                   {s.price ? `${s.price} lei` : ''}
                 </p>
                 {active && <span className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full text-white" style={{ background: accentColor }}><Check size={12} /></span>}
@@ -326,9 +309,9 @@ export default function BookingFlow({
           </button>
           <div ref={daysScrollRef} className="min-w-0 flex-1 flex gap-2 overflow-x-auto no-scrollbar pb-1 scroll-smooth">
             {days.map((d) => {
-              const active = toDateParam(d) === toDateParam(selectedDate)
-              const dayName = d.toLocaleDateString('ro-RO', { weekday: 'short', timeZone: 'Europe/Bucharest' })
-              const dayNum = d.getDate()
+              const active = bookingDateKey(d) === bookingDateKey(selectedDate)
+              const dayName = d.toLocaleDateString('ro-RO', { weekday: 'short', timeZone: 'UTC' })
+              const dayNum = d.getUTCDate()
               return (
                 <button
                   key={d.toISOString()}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAvailableSlots, getDaySlotsWithStatus, getPractitionerDaySlotsWithStatus, getVenueDaySlotsWithStatus } from '@/lib/availability'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
+import { isPastBucharestDate } from '@/lib/public-booking-dates'
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req)
@@ -31,9 +32,7 @@ export async function GET(req: NextRequest) {
   // procesul Node.js pe server, ziua calendaristică rămâne mereu cea corectă
   const date = new Date(`${dateParam}T00:00:00Z`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dateParam) return NextResponse.json({ error: 'Data invalidă.' }, { status: 400 })
-  const todayStart = new Date()
-  todayStart.setHours(0, 0, 0, 0)
-  if (date < todayStart) {
+  if (isPastBucharestDate(dateParam)) {
     return NextResponse.json({ slots: [], allSlots: [] })
   }
 
