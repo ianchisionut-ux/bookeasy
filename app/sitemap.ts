@@ -10,7 +10,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     where: publicMarketplaceWhere,
     select: { slug: true, city: true },
     orderBy: { slug: 'asc' },
-    take: 45_000,
+    // Each listed business contributes a profile and a booking page.
+    take: 24_800,
   })
 
   const pages: MetadataRoute.Sitemap = [
@@ -22,12 +23,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]
   return [
     ...pages,
-    ...publicCities(businesses).slice(0, 50_000 - pages.length - businesses.length).map(({ slug }) => ({
+    ...publicCities(businesses).slice(0, 50_000 - pages.length - 2 * businesses.length).map(({ slug }) => ({
       url: `${origin}${publicCityPath(slug)}`,
       changeFrequency: 'daily' as const,
     })),
     ...businesses.map(({ slug }) => ({
-      url: `${origin}/${slug}`,
+      url: `${origin}/${encodeURIComponent(slug)}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    ...businesses.map(({ slug }) => ({
+      url: `${origin}/${encodeURIComponent(slug)}/rezerva`,
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     })),

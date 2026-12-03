@@ -4,7 +4,7 @@ import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { recordSignupFunnel } from '@/lib/signup-funnel'
 
 const schema = z.object({
-  step: z.enum(['view', 'start', 'submit']),
+  step: z.enum(['view', 'start', 'blocked', 'submit', 'rejected', 'connection_error']),
   promoCode: z.string().max(64).optional(),
   utmCampaign: z.string().max(64).optional(),
 })

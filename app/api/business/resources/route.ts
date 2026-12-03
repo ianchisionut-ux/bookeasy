@@ -19,7 +19,10 @@ export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
-  const resource = await prisma.resource.create({ data: { businessId, ...parsed.data } })
-  await ensureVenueService(resource)
+  const resource = await prisma.$transaction(async (tx) => {
+    const created = await tx.resource.create({ data: { businessId, ...parsed.data } })
+    await ensureVenueService(created, tx)
+    return created
+  })
   return NextResponse.json({ resource })
 }

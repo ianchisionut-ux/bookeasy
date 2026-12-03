@@ -93,6 +93,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const data: Record<string, any> = { ...parsed.data }
+  data.googleCalendarSyncedAt = null
   if (data.startAt) data.startAt = new Date(data.startAt)
   if (data.endAt) data.endAt = new Date(data.endAt)
 
@@ -115,7 +116,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!owned) return NextResponse.json({ error: 'not found' }, { status: 404 })
 
   // nu ștergem definitiv — anulăm, ca istoricul/statisticile să rămână corecte
-  await prisma.booking.update({ where: { id }, data: { status: 'CANCELLED' } })
+  await prisma.booking.update({ where: { id }, data: { status: 'CANCELLED', googleCalendarSyncedAt: null } })
   await syncBookingToGoogle(id).catch((error) => console.error('[google-calendar] sync cancel:', error))
   return NextResponse.json({ success: true })
 }

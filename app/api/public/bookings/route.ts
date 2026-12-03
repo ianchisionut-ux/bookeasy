@@ -209,7 +209,7 @@ export async function POST(req: NextRequest) {
             status: { in: ['PENDING', 'CONFIRMED'] },
             startAt: { gt: new Date() },
           },
-          data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false },
+          data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
         })
         if (changed.count !== 1) throw new RescheduleConflict()
         // Dacă rezervarea nouă e respinsă (inclusiv de protecția la suprapuneri),

@@ -16,11 +16,11 @@ export async function GET(req: NextRequest) {
   const warningThreshold = new Date(now.getTime() + WARNING_WINDOW_DAYS * 24 * 60 * 60 * 1000)
 
   const channels = await prisma.channel.findMany({
-    where: { status: { in: ['ACTIVE', 'EXPIRING_SOON'] }, expiresAt: { not: null, lte: warningThreshold } },
-    include: { business: { include: { users: true } } },
+    where: { status: { in: ['ACTIVE', 'EXPIRING_SOON', 'EXPIRED'] }, expiresAt: { not: null, lte: warningThreshold } },
+    include: { business: { include: { users: { where: { role: 'OWNER' } } } } },
   })
 
-  const results = { expired: 0, expiringSoon: 0, autoRefreshed: 0 }
+  const results = { expired: 0, expiringSoon: 0, autoRefreshed: 0, alertsSent: 0, alertsFailed: 0 }
 
   for (const channel of channels) {
     if (channel.type === 'GOOGLE_BUSINESS' && channel.refreshToken && googleBusinessCredentials()) {
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
         const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
         const token = await response.json()
         if (response.ok && token.access_token && Number.isFinite(token.expires_in) && token.expires_in > 0) {
-          await prisma.channel.update({ where: { id: channel.id }, data: { accessToken: encrypt(token.access_token), expiresAt: new Date(Date.now() + token.expires_in * 1000), status: 'ACTIVE' } })
+          await prisma.channel.update({ where: { id: channel.id }, data: { accessToken: encrypt(token.access_token), expiresAt: new Date(Date.now() + token.expires_in * 1000), status: 'ACTIVE', expiryAlertSentFor: null, expiryAlertSentStatus: null } })
           results.autoRefreshed++
           continue
         }
@@ -51,26 +51,53 @@ export async function GET(req: NextRequest) {
     }
     const isExpired = channel.expiresAt! <= now
     const newStatus = isExpired ? 'EXPIRED' : 'EXPIRING_SOON'
-
-    if (channel.status !== newStatus) {
-      await prisma.channel.update({ where: { id: channel.id }, data: { status: newStatus } })
-
-      const owner = channel.business.users.find((u) => u.role === 'OWNER')
-      const daysLeft = Math.ceil((channel.expiresAt!.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
-
-      if (owner) {
-        await sendAlertEmail({
-          to: owner.email,
-          subject: isExpired ? `Canalul ${channel.type} nu mai funcționează` : `Canalul ${channel.type} expiră în ${daysLeft} zile`,
-          businessName: channel.business.name,
-          channelType: channel.type,
-          isExpired,
-          daysLeft,
-          reconnectUrl: `${process.env.APP_URL}/dashboard/canale`,
-        })
+    const owner = channel.business.users[0]
+    const alertAlreadySent = channel.expiryAlertSentStatus === newStatus
+      && channel.expiryAlertSentFor?.getTime() === channel.expiresAt!.getTime()
+    if (!owner || alertAlreadySent) {
+      if (channel.status !== newStatus) {
+        await prisma.channel.updateMany({ where: { id: channel.id, expiresAt: channel.expiresAt, status: channel.status }, data: { status: newStatus } })
       }
+      continue
+    }
 
-      isExpired ? results.expired++ : results.expiringSoon++
+    // A lease prevents concurrent cron invocations from sending the same alert.
+    // A failed send leaves sentFor untouched and becomes retryable after release.
+    const leaseUntil = new Date(Date.now() + 5 * 60_000)
+    const claimed = await prisma.channel.updateMany({
+      where: {
+        id: channel.id, expiresAt: channel.expiresAt, status: channel.status,
+        OR: [{ expiryAlertLeaseUntil: null }, { expiryAlertLeaseUntil: { lte: now } }],
+      },
+      data: { status: newStatus, expiryAlertLeaseUntil: leaseUntil },
+    })
+    if (claimed.count !== 1) continue
+    if (channel.status !== newStatus) isExpired ? results.expired++ : results.expiringSoon++
+
+    const daysLeft = Math.ceil((channel.expiresAt!.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
+    try {
+      await sendAlertEmail({
+        to: owner.email,
+        subject: isExpired ? `Canalul ${channel.type} nu mai funcționează` : `Canalul ${channel.type} expiră în ${daysLeft} zile`,
+        businessName: channel.business.name,
+        channelType: channel.type,
+        isExpired,
+        daysLeft,
+        reconnectUrl: `${process.env.APP_URL}/dashboard/canale`,
+        requireDelivery: true,
+      })
+      await prisma.channel.updateMany({
+        where: { id: channel.id, expiresAt: channel.expiresAt, expiryAlertLeaseUntil: leaseUntil },
+        data: { expiryAlertSentFor: channel.expiresAt, expiryAlertSentStatus: newStatus, expiryAlertLeaseUntil: null },
+      })
+      results.alertsSent++
+    } catch (error) {
+      await prisma.channel.updateMany({
+        where: { id: channel.id, expiresAt: channel.expiresAt, expiryAlertLeaseUntil: leaseUntil },
+        data: { expiryAlertLeaseUntil: null },
+      }).catch(() => null)
+      results.alertsFailed++
+      console.error('[check-tokens] Alertă netrimisă:', channel.id, error)
     }
   }
 
@@ -88,6 +115,8 @@ async function tryRefreshGoogleToken(channelId: string, refreshTokenEncrypted: s
       accessToken: encrypt(data.access_token),
       expiresAt: new Date(Date.now() + data.expires_in * 1000),
       status: 'ACTIVE',
+      expiryAlertSentFor: null,
+      expiryAlertSentStatus: null,
     },
   })
 

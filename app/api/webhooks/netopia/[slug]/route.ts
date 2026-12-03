@@ -3,6 +3,7 @@ import { Ipn } from 'netopia-payment2'
 import { resolvePublicSlug } from '@/lib/business-public-slug'
 import { prisma } from '@/lib/prisma'
 import { decrypt } from '@/lib/crypto'
+import { assertDepositPayment, PaymentWebhookValidationError, queueManualDepositReview } from '@/lib/legacy-deposit-webhook'
 
 // Codurile de status Netopia care înseamnă "banii au ajuns, confirmă rezervarea"
 // (vezi node_modules/netopia-payment2 — constants.js pentru lista completă)
@@ -63,6 +64,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     await processNetopiaResult(rawBody, result.status, business.id)
   } catch (err: any) {
     console.error(`[Netopia:${slug}] Eroare procesare notificare:`, err)
+    return new NextResponse(null, { status: err instanceof PaymentWebhookValidationError ? err.status : 500 })
   }
 
   return new NextResponse(null, { status: 200 })
@@ -72,25 +74,46 @@ async function processNetopiaResult(rawBody: string, status: number, businessId:
   if (status !== STATUS_PAID && status !== STATUS_CONFIRMED) return
 
   let orderID: string | undefined
+  let payment: { amount?: unknown; currency?: unknown; orderID?: string } | undefined
+  let order: { amount?: unknown; currency?: unknown; orderID?: string } | undefined
   try {
     const parsed = JSON.parse(rawBody)
-    orderID = parsed?.payment?.orderID ?? parsed?.order?.orderID
+    payment = parsed?.payment
+    order = parsed?.order
+    orderID = order?.orderID ?? parsed?.payment?.orderID
   } catch {
-    return
+    throw new PaymentWebhookValidationError('Notificare Netopia invalidă.')
   }
-  if (!orderID) return
+  if (!orderID || !payment || !order) throw new PaymentWebhookValidationError('Notificare Netopia incompletă.')
+  if ((order.orderID && order.orderID !== orderID) || (payment.orderID && payment.orderID !== orderID)) {
+    throw new PaymentWebhookValidationError('Identificatorii comenzii Netopia diferă.')
+  }
 
   const booking = await prisma.booking.findFirst({
     where: { id: orderID, businessId },
     include: { customer: true, service: true, business: { include: { channels: true } } },
   })
-  if (!booking) return
+  if (!booking) throw new PaymentWebhookValidationError('Rezervarea Netopia nu există.', 404)
   if (booking.depositPaid) return // deja procesată (Netopia poate retrimite notificarea)
+  if (booking.depositPaymentReviewReason) return // necesită verificarea manuală deja înregistrată
+  try {
+    assertDepositPayment(booking.service, order.amount, order.currency)
+    assertDepositPayment(booking.service, payment.amount, payment.currency)
+  } catch (error) {
+    if (!(error instanceof PaymentWebhookValidationError)) throw error
+    await queueManualDepositReview(booking.id, businessId, 'Netopia', payment.amount, payment.currency)
+    return
+  }
 
-  await prisma.booking.update({
-    where: { id: booking.id },
-    data: { depositPaid: true, status: booking.status === 'PENDING' ? 'CONFIRMED' : booking.status },
+  const confirmed = await prisma.booking.updateMany({
+    where: { id: booking.id, businessId, depositPaid: false, status: 'PENDING' },
+    data: { depositPaid: true, status: 'CONFIRMED', googleCalendarSyncedAt: null },
   })
+  const recorded = confirmed.count === 1 ? confirmed : await prisma.booking.updateMany({
+    where: { id: booking.id, businessId, depositPaid: false },
+    data: { depositPaid: true },
+  })
+  if (recorded.count !== 1) return
 
   // WhatsApp rămâne rezervat exclusiv cererii manuale de reconfirmare.
   if (booking.channel === 'WHATSAPP') return

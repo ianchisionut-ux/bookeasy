@@ -15,7 +15,6 @@ import {
   Check,
   ChevronRight,
   Clock3,
-  CreditCard,
   MessageCircle,
   ShieldCheck,
   Sparkles,
@@ -50,9 +49,9 @@ const capabilities = [
     description: 'Conversații și automatizări pentru canalele Meta conectate, cu preluare de către operator.',
   },
   {
-    icon: CreditCard,
-    title: 'Plăți și avansuri',
-    description: 'Opțiuni de avans pentru rezervări prin procesatorul de plăți configurat de afacere.',
+    icon: Clock3,
+    title: 'Disponibilitate actualizată',
+    description: 'Program, pauze și intervale de rezervare configurate pentru serviciile și echipa ta.',
   },
   {
     icon: ShieldCheck,
@@ -93,7 +92,7 @@ const plans = [
       'Statistici și recenzii',
       'Conectare Google Calendar',
     ],
-    note: 'Fără debitare automată. Oferta de 2 luni gratuite se aplică doar cu un cod promoțional valid.',
+    note: 'Fără debitare automată. Lunile gratuite, dacă există, sunt cele din oferta validată cu cod promoțional.',
     action: 'Creează contul afacerii',
     href: '/signup',
     featured: true,
@@ -111,7 +110,7 @@ const plans = [
       'Funcții dedicate categoriei de afacere',
       'Asistență la configurarea fluxurilor',
     ],
-    note: 'Prețul și integrările se stabilesc prin ofertă. Planul Pro nu se activează automat la înscriere.',
+    note: 'Fără cod promoțional, înscrierea începe pe Standard. Un cod valid poate oferi acces la funcțiile PRO pe durata campaniei; integrările speciale se configurează separat.',
     action: 'Discută cu noi',
     href: '#cere-acces',
     featured: false,
@@ -234,7 +233,7 @@ export default async function ForBusinessesPage() {
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">Planuri BookEasy</p>
             <h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Alege cum începi.</h2>
-            <p className="mt-4 text-sm leading-7 text-[#6f8580]">Free este acordat după aprobare, Standard se poate activa la înscriere, iar pentru Pro stabilim împreună oferta și integrările.</p>
+            <p className="mt-4 text-sm leading-7 text-[#6f8580]">Free este acordat după aprobare, Standard se poate activa la înscriere, iar pentru Pro stabilim împreună oferta și integrările. Un cod promoțional valid poate oferi acces la funcțiile PRO cât timp înscrierea în campanie rămâne activă.</p>
           </div>
           <div className="mt-10 grid items-stretch gap-5 lg:grid-cols-3">
             {pricedPlans.map((plan) => (
@@ -268,8 +267,8 @@ export default async function ForBusinessesPage() {
           <div className="space-y-3">
             {[
               ['Pot începe fără card?', 'Da. Înscrierea Standard nu presupune debitare automată. Condițiile de plată sunt prezentate la activarea afacerii.'],
-              ['Primesc automat două luni gratuite?', 'Nu. Oferta de două luni se aplică doar dacă introduci un cod promoțional valid înainte de activarea afacerii.'],
-              ['Pot conecta mesageria și plățile?', 'Da, acolo unde integrarea este disponibilă pentru afacerea ta. Sunt necesare conturile și aprobările furnizorilor respectivi.'],
+              ['Pot primi luni gratuite?', 'Da, dacă ai un cod promoțional valid. Durata, tariful ulterior și condițiile exacte apar în formular înainte să creezi contul.'],
+              ['Pot conecta mesageria?', 'Da, unde integrarea este disponibilă pentru afacerea ta. Sunt necesare conturile și aprobările furnizorilor respectivi.'],
             ].map(([question, answer]) => (
               <details key={question} className="group rounded-2xl border border-[#dceae6] bg-white p-5">
                 <summary className="cursor-pointer list-none pr-6 text-sm font-bold marker:hidden">{question}<span className="float-right text-[#168d8d] group-open:rotate-90">›</span></summary>

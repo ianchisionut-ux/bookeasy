@@ -158,14 +158,19 @@ async function saveOnboardingStep(businessId: string, step: number, data: any) {
   }
 
   if (step === 3) {
-    const business = await prisma.business.update({ where: { id: businessId }, data: { showServicePrices: data.showServicePrices ?? false } })
+    const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { category: true } })
     if (business?.category === 'EVENT_VENUE') {
-      await prisma.resource.createMany({
-        data: data.services.map((s: any) => ({ businessId, name: s.name, capacity: s.capacity ?? null, basePrice: s.price ?? null })),
+      await prisma.$transaction(async (tx) => {
+        await tx.business.update({ where: { id: businessId }, data: { showServicePrices: data.showServicePrices ?? false } })
+        for (const service of data.services) {
+          const resource = await tx.resource.create({ data: { businessId, name: service.name, capacity: service.capacity ?? null, basePrice: service.price ?? null } })
+          await ensureVenueService(resource, tx)
+        }
+        const resources = await tx.resource.findMany({ where: { businessId } })
+        for (const resource of resources) await ensureVenueService(resource, tx)
       })
-      const resources = await prisma.resource.findMany({ where: { businessId } })
-      await Promise.all(resources.map((resource) => ensureVenueService(resource)))
     } else {
+      await prisma.business.update({ where: { id: businessId }, data: { showServicePrices: data.showServicePrices ?? false } })
       await prisma.service.createMany({
         data: data.services.map((s: any) => ({
           businessId,

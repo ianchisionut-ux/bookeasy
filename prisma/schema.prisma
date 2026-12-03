@@ -151,6 +151,7 @@ model Business {
   billingIpayPaymentState String?
   billingIpayPaymentError String?
   billingIpayStartedAt DateTime?
+  billingIpayNextCheckAt DateTime?
   billingIpayAmountMinor Int?
   billingIpayCurrency Int?
   billingIpayInvoiceReference String?
@@ -206,6 +207,7 @@ model Business {
   guideSeen          GuideSeen?
   @@index([createdAt, id])
   @@index([onboardingDone, createdAt])
+  @@index([billingIpayPaymentState, billingIpayNextCheckAt])
   @@index([billingStatus, createdAt])
 }
 
@@ -557,6 +559,7 @@ model Booking {
   channel         ChannelType
   notes           String?
   depositPaid     Boolean       @default(false)
+  depositPaymentReviewReason String?
   reminder24hSent Boolean       @default(false) // reminder-ul principal, trimis cu o zi înainte la ora 16:00 — cere reconfirmare activă
   reminder1hSent  Boolean       @default(false) // reminder-ul scurt, trimis cu 2 ore înainte, în ziua programării
   confirmationRequestSent Boolean @default(false) // am cerut deja confirmare activă clientului
@@ -568,6 +571,7 @@ model Booking {
   googleCalendarEventId String?
   googleCalendarSyncedAt DateTime?
   googleCalendarSyncError String?
+  googleCalendarSyncAttemptedAt DateTime?
   arrivalTokenHash String?
   arrivalCandidateAt DateTime?
   arrivalLastSeenAt DateTime?
@@ -592,6 +596,7 @@ model Booking {
   @@index([businessId, arrivedAt])
   @@index([practitionerId])
   @@index([seriesId, startAt])
+  @@index([googleCalendarSyncAttemptedAt])
 }
 
 model BookingSequence {
@@ -661,11 +666,15 @@ model Channel {
   refreshToken   String?
   expiresAt      DateTime?
   status         ChannelStatus @default(ACTIVE)
+  expiryAlertSentFor DateTime?
+  expiryAlertSentStatus ChannelStatus?
+  expiryAlertLeaseUntil DateTime?
   enabledByOwner Boolean       @default(true)
   connectedAt    DateTime      @default(now())
 
   @@unique([type, externalId])
   @@index([businessId, type])
+  @@index([status, expiresAt])
 }
 
 enum ChannelType {

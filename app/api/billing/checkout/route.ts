@@ -80,6 +80,7 @@ export async function POST(req: NextRequest) {
       billingIpayPaymentState: 'REGISTERING',
       billingIpayPaymentError: null,
       billingIpayStartedAt: new Date(),
+      billingIpayNextCheckAt: null,
       billingIpayAmountMinor: payer.amountMinor,
       billingIpayCurrency: IPAY_RON_CURRENCY,
       billingIpayInvoiceReference: payer.invoiceReference,

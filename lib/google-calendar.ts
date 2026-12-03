@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { decrypt, encrypt } from '@/lib/crypto'
+import { createHash } from 'node:crypto'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
@@ -9,6 +10,7 @@ async function accessToken(connection: { id: string; accessToken: string; refres
   if (!connection.refreshToken) throw new Error('Contul Google trebuie reconectat.')
   const response = await fetch(TOKEN_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    signal: AbortSignal.timeout(15000),
     body: new URLSearchParams({
       client_id: process.env.GOOGLE_CLIENT_ID ?? '', client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '',
       refresh_token: decrypt(connection.refreshToken), grant_type: 'refresh_token',
@@ -22,13 +24,28 @@ async function accessToken(connection: { id: string; accessToken: string; refres
   return data.access_token as string
 }
 
-async function googleFetch(token: string, url: string, init: RequestInit = {}) {
-  const response = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers } })
-  if (!response.ok && response.status !== 404 && response.status !== 410) {
+async function googleFetch(token: string, url: string, init: RequestInit = {}, acceptedStatuses: number[] = []) {
+  const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers } })
+  if (!response.ok && response.status !== 404 && response.status !== 410 && !acceptedStatuses.includes(response.status)) {
     const data = await response.json().catch(() => ({}))
     throw new Error(data.error?.message ?? `Google Calendar a răspuns cu ${response.status}.`)
   }
   return response
+}
+
+function bookEasyEventId(bookingId: string) {
+  // Hexadecimal is a subset of the base32hex alphabet required by Google.
+  return `be${createHash('sha256').update(bookingId).digest('hex')}`
+}
+
+async function findExistingEventId(token: string, calendarId: string, bookingId: string) {
+  const url = new URL(`${API}/calendars/${encodeURIComponent(calendarId)}/events`)
+  url.searchParams.set('privateExtendedProperty', `bookeasyBookingId=${bookingId}`)
+  url.searchParams.set('maxResults', '2')
+  const response = await googleFetch(token, url.toString())
+  if (!response.ok) throw new Error(`Google Calendar a răspuns cu ${response.status}.`)
+  const data = await response.json() as { items?: Array<{ id?: string }> }
+  return data.items?.find((item) => item.id)?.id ?? null
 }
 
 export async function createBookEasyCalendar(token: string, practitionerName: string, timezone: string) {
@@ -58,10 +75,16 @@ export async function syncBookingToGoogle(bookingId: string) {
   if (!connection?.syncEnabled) return
 
   try {
+    await prisma.booking.update({ where: { id: booking.id }, data: { googleCalendarSyncAttemptedAt: new Date() } })
     const token = await accessToken(connection)
+    const calendarEventsUrl = `${API}/calendars/${encodeURIComponent(connection.calendarId)}/events`
+    let eventId = booking.googleCalendarEventId || await findExistingEventId(token, connection.calendarId, booking.id)
     if (booking.status === 'CANCELLED') {
-      if (booking.googleCalendarEventId) await googleFetch(token, `${API}/calendars/${encodeURIComponent(connection.calendarId)}/events/${encodeURIComponent(booking.googleCalendarEventId)}`, { method: 'DELETE' })
-      await prisma.booking.update({ where: { id: booking.id }, data: { googleCalendarEventId: null, googleCalendarSyncedAt: new Date(), googleCalendarSyncError: null } })
+      if (eventId) await googleFetch(token, `${calendarEventsUrl}/${encodeURIComponent(eventId)}`, { method: 'DELETE' })
+      await prisma.booking.updateMany({
+        where: { id: booking.id, status: 'CANCELLED', startAt: booking.startAt, endAt: booking.endAt },
+        data: { googleCalendarEventId: null, googleCalendarSyncedAt: new Date(), googleCalendarSyncError: null },
+      })
       return
     }
 
@@ -71,16 +94,22 @@ export async function syncBookingToGoogle(bookingId: string) {
       ? `Client: ${booking.customer.name ?? 'Client'}\nTelefon: ${booking.customer.phone}\nServiciu: ${booking.service.name}\nStatus: ${booking.status}\n\nModifică programarea numai în BookEasy.`
       : 'Programare sincronizată din BookEasy. Modifică programarea numai în BookEasy.'
     const payload = { summary, description, start: { dateTime: booking.startAt.toISOString(), timeZone: booking.business.timezone }, end: { dateTime: booking.endAt.toISOString(), timeZone: booking.business.timezone }, extendedProperties: { private: { bookeasyBookingId: booking.id } } }
-    let eventId = booking.googleCalendarEventId
-    let response = eventId ? await googleFetch(token, `${API}/calendars/${encodeURIComponent(connection.calendarId)}/events/${encodeURIComponent(eventId)}`, { method: 'PUT', body: JSON.stringify(payload) }) : null
+    let response = eventId ? await googleFetch(token, `${calendarEventsUrl}/${encodeURIComponent(eventId)}`, { method: 'PUT', body: JSON.stringify(payload) }) : null
     if (!response || response.status === 404 || response.status === 410) {
-      response = await googleFetch(token, `${API}/calendars/${encodeURIComponent(connection.calendarId)}/events`, { method: 'POST', body: JSON.stringify(payload) })
-      eventId = (await response.json()).id
+      eventId = bookEasyEventId(booking.id)
+      response = await googleFetch(token, calendarEventsUrl, { method: 'POST', body: JSON.stringify({ ...payload, id: eventId }) }, [409])
+      if (response.status === 409) {
+        response = await googleFetch(token, `${calendarEventsUrl}/${eventId}`, { method: 'PUT', body: JSON.stringify(payload) })
+      }
+      if (!response.ok) throw new Error(`Google Calendar a răspuns cu ${response.status}.`)
     }
-    await Promise.all([
-      prisma.booking.update({ where: { id: booking.id }, data: { googleCalendarEventId: eventId, googleCalendarSyncedAt: new Date(), googleCalendarSyncError: null } }),
-      prisma.googleCalendarConnection.update({ where: { id: connection.id }, data: { lastSyncAt: new Date(), lastError: null } }),
-    ])
+    const saved = await prisma.booking.updateMany({
+      where: { id: booking.id, status: booking.status, startAt: booking.startAt, endAt: booking.endAt },
+      data: { googleCalendarEventId: eventId, googleCalendarSyncedAt: new Date(), googleCalendarSyncError: null },
+    })
+    // A concurrent reschedule/cancellation leaves the pending marker intact.
+    if (saved.count !== 1) return
+    await prisma.googleCalendarConnection.update({ where: { id: connection.id }, data: { lastSyncAt: new Date(), lastError: null } })
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : 'Eroare necunoscută Google Calendar.'
     await Promise.all([

@@ -1,6 +1,6 @@
 import { hasMarketingConsent } from './cookie-consent'
 
-type Step = 'view' | 'start' | 'submit'
+type Step = 'view' | 'start' | 'blocked' | 'submit' | 'rejected' | 'connection_error'
 
 export function signupAttribution(promoCode: string) {
   const campaign = new URLSearchParams(window.location.search).get('utm_campaign') ?? ''

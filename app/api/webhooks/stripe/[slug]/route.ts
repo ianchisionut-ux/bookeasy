@@ -43,7 +43,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 
   await prisma.booking.updateMany({
     where: { id: booking.id, businessId: business.id, depositPaid: false },
-    data: { depositPaid: true, ...(booking.status === 'PENDING' ? { status: 'CONFIRMED' as const } : {}) },
+    data: { depositPaid: true, ...(booking.status === 'PENDING' ? { status: 'CONFIRMED' as const, googleCalendarSyncedAt: null } : {}) },
   })
 
   return NextResponse.json({ received: true })

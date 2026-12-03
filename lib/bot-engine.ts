@@ -91,7 +91,7 @@ async function handleIncomingMessage({
     if (booking && booking.businessId === businessId) {
       const claimed = await prisma.booking.updateMany({
         where: { id: bookingId, businessId, customer: customerIdentityFilter(channel, externalUserId), confirmationRequestToken: token, confirmationRequestSent: true, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
-        data: { status: 'CONFIRMED', customerConfirmed: true, confirmationSeenByAdmin: false },
+        data: { status: 'CONFIRMED', customerConfirmed: true, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
       if (claimed.count === 0) {
         await sendMessage({ channel, channelId, to: externalUserId, text: 'Răspunsul pentru această programare a fost deja înregistrat și nu mai poate fi schimbat din mesajul vechi.' })
@@ -116,7 +116,7 @@ async function handleIncomingMessage({
       // să aleagă din nou serviciul, doar ziua/ora noi
       const claimed = await prisma.booking.updateMany({
         where: { id: bookingId, businessId, customer: customerIdentityFilter(channel, externalUserId), confirmationRequestToken: token, confirmationRequestSent: true, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
-        data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false },
+        data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
       if (claimed.count === 0) {
         await sendMessage({ channel, channelId, to: externalUserId, text: 'Răspunsul pentru această programare a fost deja înregistrat și nu mai poate fi schimbat din mesajul vechi.' })
@@ -145,7 +145,7 @@ async function handleIncomingMessage({
     if (booking && booking.businessId === businessId) {
       const claimed = await prisma.booking.updateMany({
         where: { id: bookingId, businessId, customer: customerIdentityFilter(channel, externalUserId), confirmationRequestToken: token, confirmationRequestSent: true, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
-        data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false },
+        data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
       if (claimed.count === 0) {
         await sendMessage({ channel, channelId, to: externalUserId, text: 'Răspunsul pentru această programare a fost deja înregistrat și nu mai poate fi schimbat din mesajul vechi.' })
@@ -307,7 +307,7 @@ async function handleBookingCancellation(businessId: string, channel: string, ex
     return `Programarea ta e prea aproape (sub ${hours} ${hours === 1 ? 'oră' : 'ore'}) pentru anulare automată — te rugăm să suni direct.`
   }
 
-  await prisma.booking.update({ where: { id: upcomingBooking.id }, data: { status: 'CANCELLED', customerConfirmed: false } })
+  await prisma.booking.update({ where: { id: upcomingBooking.id }, data: { status: 'CANCELLED', customerConfirmed: false, googleCalendarSyncedAt: null } })
   await syncBookingToGoogle(upcomingBooking.id).catch((error) => console.error('[google-calendar] sync text cancellation:', error))
   return `Am anulat programarea pentru ${upcomingBooking.service.name}. Sper să te vedem altă dată!`
 }
@@ -336,7 +336,7 @@ async function handleBookingConfirmation(
 
   if (!booking) return null
 
-  await prisma.booking.update({ where: { id: booking.id }, data: { customerConfirmed: true, confirmationSeenByAdmin: false } })
+  await prisma.booking.update({ where: { id: booking.id }, data: { customerConfirmed: true, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null } })
   await syncBookingToGoogle(booking.id).catch((error) => console.error('[google-calendar] sync text confirmation:', error))
   return `Perfect, programarea pentru ${booking.service.name} e confirmată! Te așteptăm.`
 }

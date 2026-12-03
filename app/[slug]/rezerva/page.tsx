@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PublicHeader } from '@/components/ui/public-header'
 import { BackLink } from '@/components/ui/back-link'
 import BookingFlow from './booking-flow'
-import { ensureVenueService } from '@/lib/venue-services'
+import { venueServiceId } from '@/lib/venue-services'
 import { CalendarCheck2, Check, Clock3, ShieldCheck } from 'lucide-react'
 import { CATEGORY_LABEL, bookingTerminology, practitionerLabel } from '@/lib/business-categories'
 import { auth } from '@/lib/auth'
@@ -59,8 +59,13 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
   if (preview && !canPreviewBusiness(business.id, session)) notFound()
   if (business.category === 'HOTEL' || business.category === 'PENSIUNE') notFound()
 
-  const venueServices = !preview && business.category === 'EVENT_VENUE'
-    ? await Promise.all(business.resources.map(async (resource) => ({ resource, service: await ensureVenueService(resource) })))
+  // Services are created when a resource is saved. Rendering a public page must
+  // never create or update records, including on crawlers and link previews.
+  const venueServices = business.category === 'EVENT_VENUE'
+    ? business.resources.flatMap((resource) => {
+        const service = business.services.find((item) => item.id === venueServiceId(resource.id))
+        return service ? [{ resource, service }] : []
+      })
     : []
 
   const initials = business.name.split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase()

@@ -42,6 +42,7 @@ export default async function RomanianCitiesPage() {
         </section>
         <section className="mt-10" aria-labelledby="all-cities-title">
           <h2 id="all-cities-title" className="text-xl font-semibold">Toate orasele din Romania</h2>
+          <p className="mt-2 text-sm text-gray-600">Poți deschide doar orașele în care există acum afaceri cu rezervări disponibile. Celelalte apar aici ca reper pentru extinderea platformei.</p>
           <nav className="mt-3 flex flex-wrap gap-1.5" aria-label="Orase dupa initiala">
             {[...cityGroups.keys()].map((letter) => (
               <a key={letter} href={`#orase-${letter}`} className="flex size-11 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-white text-sm font-semibold hover:underline">{letter}</a>
@@ -53,7 +54,9 @@ export default async function RomanianCitiesPage() {
               <ul className="mt-1 grid grid-cols-2 gap-x-3 sm:grid-cols-3 lg:grid-cols-4">
                 {group.map((city) => (
                   <li key={city.slug}>
-                    <Link href={publicCityPath(city.slug)} prefetch={false} className={`flex min-h-11 items-center break-words text-sm hover:underline${availableSlugs.has(city.slug) ? ' font-semibold text-[var(--brand-teal-dark)]' : ''}`}>{city.name}</Link>
+                    {availableSlugs.has(city.slug)
+                      ? <Link href={publicCityPath(city.slug)} prefetch={false} className="flex min-h-11 items-center break-words text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">{city.name}</Link>
+                      : <span className="flex min-h-11 items-center break-words text-sm text-gray-500">{city.name}</span>}
                   </li>
                 ))}
               </ul>

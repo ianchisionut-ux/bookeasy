@@ -115,6 +115,7 @@ export async function sendAlertEmail({
   isExpired,
   daysLeft,
   reconnectUrl,
+  requireDelivery = false,
 }: {
   to: string
   subject: string
@@ -123,13 +124,15 @@ export async function sendAlertEmail({
   isExpired: boolean
   daysLeft: number
   reconnectUrl: string
+  requireDelivery?: boolean
 }) {
   if (!process.env.RESEND_API_KEY) {
+    if (requireDelivery) throw new Error('RESEND_API_KEY lipsește — email-ul de alertă nu a fost trimis.')
     console.warn('RESEND_API_KEY lipsește — sar peste trimiterea email-ului de alertă.')
     return
   }
 
-  await getResend().emails.send({
+  const { error } = await getResend().emails.send({
     from: 'Notificări <alerte@bookeasy.ro>',
     to,
     subject,
@@ -143,6 +146,7 @@ export async function sendAlertEmail({
       <p><a href="${reconnectUrl}">Reconectează canalul</a> ca să nu pierzi rezervări.</p>
     `,
   })
+  if (error && requireDelivery) throw new Error(`Resend a respins alerta: ${error.message}`)
 }
 
 export async function sendBillingDueEmail({ to, businessName, amount, dueAt }: { to: string; businessName: string; amount: number | null; dueAt: Date }) {

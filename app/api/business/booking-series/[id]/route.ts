@@ -22,7 +22,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     })
     await tx.booking.updateMany({
       where: { id: { in: future.map((booking) => booking.id) } },
-      data: { status: 'CANCELLED' },
+      data: { status: 'CANCELLED', googleCalendarSyncedAt: null },
     })
     await tx.bookingSeries.update({ where: { id }, data: { stoppedAt: now } })
     return future.map((booking) => booking.id)

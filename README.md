@@ -28,8 +28,14 @@ Comenzile vechi de test pentru Fitness și campania de lansare nu sunt incluse �
 
 Rezervările noi nu inițiază plăți online. Rutele vechi de checkout răspund cu HTTP 410. Webhook-urile de plată și finalizarea BT iPay rămân pentru tranzacțiile istorice; nu le elimina doar pentru că nu au apeluri din interfață. Facturile și plățile se gestionează explicit în administrare.
 
-Abonamentul Standard este de 55 lei/lună. Codurile promoționale acordă lunile gratuite configurate, de la finalizarea înrolării. Ofertele vechi își păstrează condițiile salvate la înscriere. Campania nu debitează și nu emite automat facturi.
+Tariful Standard afișat la înscriere este citit din `PlatformPlanPrice`, nu dintr-o valoare fixă în sursă. Codurile promoționale acordă lunile gratuite configurate, de la finalizarea înrolării. Cât timp înscrierea în campanie rămâne activă, afacerea are acces la funcțiile PRO; tariful ulterior poate fi Standard. Ofertele vechi își păstrează condițiile salvate la înscriere. Campania nu debitează și nu emite automat facturi.
 
 ## Utilitare operaționale
+
+### Copii de siguranță ale bazei de date
+
+`.github/workflows/neon-backup.yml` rulează zilnic la 02:40 UTC și poate fi pornit manual. Folosește PostgreSQL 18 `pg_dump` în format custom, criptează fișierul local cu cheia publică din `.github/backup-public-key.pem`, apoi încarcă **numai fișierul criptat** ca artifact GitHub Actions pentru 30 de zile. Pentru activare este necesar secretul GitHub `BOOKEASY_BACKUP_DATABASE_URL` cu un rol PostgreSQL doar pentru citire. Un workflow fără acest secret eșuează explicit. Cheia privată nu trebuie publicată în Git sau în Cloudflare și trebuie păstrată separat de copia de lucru.
+
+Restaurarea se verifică într-o bază temporară, niciodată direct în producție: descarcă artifactul, rulează `node scripts/backup-crypto.cjs decrypt <cheie-privată.pem> <copie.dump.enc> <copie.dump>`, verifică arhiva cu `pg_restore --list <copie.dump>`, apoi testează `pg_restore` pe o ramură Neon izolată. `node scripts/test-backup-crypto.cjs` verifică round-trip-ul criptării și respingerea unei copii modificate. Copiile GitHub completează istoricul de restaurare Neon; nu îl înlocuiesc.
 
 lib/customer-merge.ts este folosit de scripts/merge-customers-release.ts și nu este cod mort. Scripturile de migrare și rutele pentru servicii externe nu sunt eliminate pe baza lipsei unei legături în navigare. cloudflare-worker.ts referă un fișier generat numai de build-ul Cloudflare; absența lui din sursa curată este normală.

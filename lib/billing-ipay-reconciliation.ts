@@ -49,6 +49,7 @@ export async function reconcileIpayBusiness(business: Awaited<ReturnType<typeof 
           billingPaidAt: paidAt,
           billingIpayPaymentState: 'DEPOSITED',
           billingIpayPaymentError: null,
+          billingIpayNextCheckAt: null,
           billingDueNotifiedAt: null,
         },
       })
@@ -90,6 +91,7 @@ export async function reconcileIpayBusiness(business: Awaited<ReturnType<typeof 
       data: {
         billingIpayPaymentState: 'DECLINED',
         billingIpayPaymentError: String(status.actionCodeDescription || status.errorMessage || 'Plată refuzată').slice(0, 500),
+        billingIpayNextCheckAt: null,
       },
     })
     return 'declined' as const
@@ -108,18 +110,34 @@ export function loadIpayBusiness(id: string) {
 
 export async function reconcileIpayInvoicePayments() {
   if (!canReconcilePlatformIpay()) return { checked: 0, confirmed: 0, declined: 0 }
+  const now = new Date()
   const businesses = await prisma.business.findMany({
     where: {
       billingIpayPaymentState: { in: ['REGISTERED', 'VERIFYING'] },
       billingIpayOrderId: { not: null },
+      OR: [{ billingIpayNextCheckAt: null }, { billingIpayNextCheckAt: { lte: now } }],
     },
-    orderBy: { billingIpayStartedAt: 'asc' },
+    orderBy: [{ billingIpayNextCheckAt: { sort: 'asc', nulls: 'first' } }, { billingIpayStartedAt: 'asc' }],
     take: 30,
   })
   let confirmed = 0
   let declined = 0
+  let checked = 0
   for (const business of businesses) {
     try {
+      // Claim before the bank call. This also moves a pending or failed attempt
+      // behind newer due invoices, so 30 old orders cannot starve the queue.
+      const claimed = await prisma.business.updateMany({
+        where: {
+          id: business.id,
+          billingIpayOrderId: business.billingIpayOrderId,
+          billingIpayPaymentState: { in: ['REGISTERED', 'VERIFYING'] },
+          billingIpayNextCheckAt: business.billingIpayNextCheckAt,
+        },
+        data: { billingIpayNextCheckAt: new Date(Date.now() + 5 * 60_000) },
+      })
+      if (claimed.count !== 1) continue
+      checked++
       const result = await reconcileIpayBusiness(business)
       if (result === 'confirmed') confirmed++
       if (result === 'declined') declined++
@@ -127,5 +145,5 @@ export async function reconcileIpayInvoicePayments() {
       console.error(`[billing-ipay:${business.id}] Reconciliere eșuată:`, error instanceof Error ? error.message : error)
     }
   }
-  return { checked: businesses.length, confirmed, declined }
+  return { checked, confirmed, declined }
 }

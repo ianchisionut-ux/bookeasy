@@ -28,8 +28,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
-  const resource = await prisma.resource.update({ where: { id }, data: parsed.data })
-  await ensureVenueService(resource)
+  await prisma.$transaction(async (tx) => {
+    const resource = await tx.resource.update({ where: { id }, data: parsed.data })
+    await ensureVenueService(resource, tx)
+  })
   return NextResponse.json({ success: true })
 }
 

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
-import { createPasswordToken, sendPasswordSetupEmail } from '@/lib/password-tokens'
+import { sendPasswordSetupEmail } from '@/lib/password-tokens'
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
+import { ensureVenueService } from '@/lib/venue-services'
 
 const schema = z.object({
   newSlug: z.string().regex(/^[a-z0-9-]+$/, 'Slug-ul poate conține doar litere mici, cifre și cratime.'),
@@ -40,67 +41,76 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // notă: canalele (WhatsApp/Instagram/Facebook/Google) NU se clonează — fiecare business
   // are propriile conturi conectate, nu are sens să moștenească conexiunile sursei
-  const newBusiness = await prisma.business.create({
-    data: {
-      slug: newSlug,
-      name: newName,
-      category: source.category,
-      contactPhone: source.contactPhone,
-      city: source.city,
-      publicListed: false,
-      onboardingDone: true,
-      onboardingStep: 5,
-      smsGatewayEnabled: true,
-    },
-  })
-
   // parolă temporară, aleatorie, imposibil de folosit — clientul o setează singur prin
   // link-ul trimis pe email
   const unusablePassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-  const newUser = await prisma.user.create({
-    data: { email: newEmail, password: unusablePassword, role: 'OWNER', businessId: newBusiness.id },
-  })
-
-  const token = await createPasswordToken(newUser.id)
-  await sendPasswordSetupEmail(newEmail, newName, token).catch((err) =>
-    console.error('Eroare trimitere email configurare cont (clonare):', err)
-  )
-
-  await prisma.$transaction([
-    prisma.workingHours.createMany({
+  const token = crypto.randomBytes(32).toString('hex')
+  const newBusiness = await prisma.$transaction(async (tx) => {
+    const business = await tx.business.create({
+      data: {
+        slug: newSlug,
+        name: newName,
+        category: source.category,
+        contactPhone: source.contactPhone,
+        city: source.city,
+        publicListed: false,
+        onboardingDone: true,
+        onboardingStep: 5,
+        smsGatewayEnabled: true,
+      },
+    })
+    const user = await tx.user.create({
+      data: { email: newEmail, password: unusablePassword, role: 'OWNER', businessId: business.id },
+    })
+    await tx.passwordResetToken.create({
+      data: { userId: user.id, token, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    })
+    await tx.workingHours.createMany({
       data: source.workingHours.map((wh) => ({
-        businessId: newBusiness.id,
+        businessId: business.id,
         weekday: wh.weekday,
         startTime: wh.startTime,
         endTime: wh.endTime,
       })),
-    }),
-    prisma.service.createMany({
-      data: source.services.map((s) => ({
-        businessId: newBusiness.id,
+    })
+    await tx.service.createMany({
+      data: source.services.filter((s) => source.category !== 'EVENT_VENUE' || s.type !== 'VENUE_RENTAL').map((s) => ({
+        businessId: business.id,
         name: s.name,
         type: s.type,
         durationMin: s.durationMin,
         price: s.price,
         active: s.active,
       })),
-    }),
-    prisma.resource.createMany({
-      data: source.resources.map((r) => ({
-        businessId: newBusiness.id,
-        name: r.name,
-        capacity: r.capacity,
-        basePrice: r.basePrice,
-      })),
-    }),
-    prisma.staff.createMany({
-      data: source.staff.map((s) => ({ businessId: newBusiness.id, name: s.name, active: s.active })),
-    }),
-  ])
+    })
+    for (const sourceResource of source.resources) {
+      const resource = await tx.resource.create({ data: {
+        businessId: business.id,
+        name: sourceResource.name,
+        capacity: sourceResource.capacity,
+        basePrice: sourceResource.basePrice,
+      } })
+      if (source.category === 'EVENT_VENUE') await ensureVenueService(resource, tx)
+    }
+    await tx.staff.createMany({
+      data: source.staff.map((s) => ({ businessId: business.id, name: s.name, active: s.active })),
+    })
+    return business
+  })
+
+  let emailSent = Boolean(process.env.RESEND_API_KEY)
+  try {
+    await sendPasswordSetupEmail(newEmail, newName, token)
+  } catch (error) {
+    emailSent = false
+    console.error('Eroare trimitere email configurare cont (clonare):', error)
+  }
 
   return NextResponse.json({
     business: newBusiness,
-    clonedServices: source.services.length,
+    emailSent,
+    emailWarning: emailSent ? null : 'Contul a fost creat, dar emailul nu a fost trimis. Retrimite linkul de parolă din panoul afacerii.',
+    clonedServices: source.services.filter((s) => source.category !== 'EVENT_VENUE' || s.type !== 'VENUE_RENTAL').length + (source.category === 'EVENT_VENUE' ? source.resources.length : 0),
     clonedResources: source.resources.length,
     clonedStaff: source.staff.length,
     clonedWorkingHours: source.workingHours.length,

@@ -1,7 +1,7 @@
 'use client'
 
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {formatPlanPrice,type PlanPrices} from '@/lib/plan-pricing-display'
 import PromoCodeField,{type PromoOffer} from '@/components/promo-code-field'
 import { useRouter } from 'next/navigation'
@@ -29,6 +29,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode,prices }: { lau
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const started = useRef(false)
+  const lastBlockedAt = useRef(0)
 
   useEffect(() => {
     sendSignupFunnel('view', lockedPromoCode ?? '')
@@ -47,10 +48,17 @@ export default function SignupForm({ launchOpen, lockedPromoCode,prices }: { lau
     sendSignupFunnel('start', lockedPromoCode ?? promoCode)
   }
 
+  const markBlocked = useCallback((code: string) => {
+    const now = Date.now()
+    if (now - lastBlockedAt.current < 500) return
+    lastBlockedAt.current = now
+    sendSignupFunnel('blocked', code)
+  }, [])
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if(promoCode.trim()&&(!promoOffer||!promoAccepted)){setError(lockedPromoCode?'Codul din invitație trebuie să fie valid și condițiile ofertei acceptate.':'Verifică codul și acceptă condițiile ofertei sau șterge codul pentru a continua fără ofertă.');return}
+    if(promoCode.trim()&&(!promoOffer||!promoAccepted)){markBlocked(lockedPromoCode ?? promoCode);setError(lockedPromoCode?'Codul din invitație trebuie să fie valid și condițiile ofertei acceptate.':'Verifică codul și acceptă condițiile ofertei sau șterge codul pentru a continua fără ofertă.');return}
     setLoading(true)
     sendSignupFunnel('submit', lockedPromoCode ?? promoCode)
     try {
@@ -60,11 +68,18 @@ export default function SignupForm({ launchOpen, lockedPromoCode,prices }: { lau
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, promoCode: promoCode.trim() || undefined, utmCampaign: signupAttribution(promoCode).utmCampaign, acceptSubscriptionTerms: termsAccepted, acceptLaunchTerms: hasPromo ? promoAccepted : undefined, launchOfferVersion: promoOffer?.version, planPriceVersion: prices.version }),
     })
-    const data = await res.json()
+    const data = await res.json().catch(() => null)
 
     if (!res.ok) {
-      setError(data.error?.password?.[0] ?? data.error ?? 'A apărut o eroare.')
+      sendSignupFunnel('rejected', lockedPromoCode ?? promoCode)
+      setError(data?.error?.password?.[0] ?? data?.error ?? 'A apărut o eroare la înscriere.')
       setLoading(false)
+      return
+    }
+
+    if (!data?.success) {
+      sendSignupFunnel('rejected', lockedPromoCode ?? promoCode)
+      setError('Răspunsul de la server nu a putut fi confirmat. Verifică dacă există deja contul înainte să reîncerci.')
       return
     }
 
@@ -77,6 +92,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode,prices }: { lau
     router.push('/onboarding/step-1')
     router.refresh()
     } catch {
+      sendSignupFunnel('connection_error', lockedPromoCode ?? promoCode)
       setError('Conexiunea a eșuat. Încearcă din nou.')
     } finally {
       setLoading(false)
@@ -92,13 +108,23 @@ export default function SignupForm({ launchOpen, lockedPromoCode,prices }: { lau
         </Link>
 
         <Card className="w-full">
-          <h1 className="text-lg font-semibold mb-1">Creează cont</h1>
-          <p className="text-sm text-gray-500 mb-4">Creezi contul și configurezi direct afacerea ta, fără confirmare prin email.</p>
+          <h1 className="text-lg font-semibold mb-1">Creează contul afacerii</h1>
+          <p className="text-sm text-gray-500 mb-4">Primești un calendar de programări, link de rezervare și evidența clienților. Configurarea începe imediat, fără confirmare prin email.</p>
+          {lockedPromoCode && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm leading-6 text-emerald-950" role="status">
+            <strong>Oferta din link: {lockedPromoCode}</strong>
+            <p>{promoOffer
+              ? promoOffer.freeUntilNotice
+                ? 'Activare gratuită fără termen și fără trecere automată la plată. Funcțiile PRO rămân disponibile cât timp înscrierea ta în campanie este activă.'
+                : `${promoOffer.freeMonths} ${promoOffer.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'} de la finalizarea configurării, apoi ${formatPlanPrice(promoOffer.regularMinor)}. Fără debitare automată. Funcțiile PRO rămân disponibile cât timp înscrierea ta în campanie este activă.`
+              : 'Verificăm automat codul. Vei vedea condițiile exacte și le vei accepta înainte de a crea contul.'}</p>
+          </div>}
 
-          <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <form method="post" onSubmit={handleSubmit} onFocusCapture={event => {
+            if (event.target instanceof HTMLInputElement && !event.target.readOnly && !event.target.disabled) markStarted()
+          }} onInvalidCapture={() => markBlocked(lockedPromoCode ?? promoCode)} className="flex flex-col gap-3">
             <div>
               <label htmlFor="signup-email" className="text-sm text-gray-500 block mb-1.5">Email</label>
-              <Input id="signup-email" type="email" autoComplete="email" value={email} onFocus={markStarted} onChange={(e) => setEmail(e.target.value)} required />
+              <Input id="signup-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
             </div>
             <div>
               <label htmlFor="signup-password" className="text-sm text-gray-500 block mb-1.5">Parolă</label>
@@ -107,18 +133,18 @@ export default function SignupForm({ launchOpen, lockedPromoCode,prices }: { lau
                 id="signup-password"
                 autoComplete="new-password"
                 value={password}
-                onFocus={markStarted}
                 onChange={(e) => setPassword(e.target.value)}
                 minLength={8}
                 required
               />
             </div>
 
-            <PromoCodeField value={promoCode} onChange={setPromoCode} open={launchOpen} onValidated={setPromoOffer} locked={Boolean(lockedPromoCode)} />
+            <PromoCodeField value={promoCode} onChange={setPromoCode} open={launchOpen} onValidated={setPromoOffer} onVerificationError={markBlocked} locked={Boolean(lockedPromoCode)} />
+            {promoOffer && !lockedPromoCode && <p className="text-xs leading-relaxed text-emerald-800">Ai acces la funcțiile PRO cât timp înscrierea ta în campanie este activă. Tariful ulterior afișat în ofertă este separat de acest acces.</p>}
             {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-gray-600"><input type="checkbox" checked={termsAccepted} onChange={event => {setTermsAccepted(event.target.checked);setPromoAccepted(event.target.checked&&hasPromo)}} disabled={Boolean(promoCode.trim())&&!promoOffer} required className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" /><span>Accept <Link href="/termeni-si-conditii" className="underline" target="_blank" rel="noopener noreferrer">termenii de utilizare</Link>{promoOffer?.freeUntilNotice?<> și <Link href="/legal/termeni#campanie-gratuita" className="underline" target="_blank" rel="noopener noreferrer">condițiile campaniei gratuite</Link>, fără obligație de plată. Un plan plătit viitor necesită notificare cu minimum 30 de zile înainte și acordul meu expres.</>:promoCode.trim()&&!promoOffer?' și oferta care va fi afișată după verificarea codului.':promoOffer?` și oferta validată: ${promoOffer.freeMonths} luni gratuite, apoi ${formatPlanPrice(promoOffer.regularMinor)}.`:` și abonamentul Standard de ${formatPlanPrice(prices.standardMinor)}. Pot solicita oprirea înaintea următoarei perioade.`}</span></label>
 
-            <Button type="submit" disabled={loading||(Boolean(promoCode.trim())&&!promoOffer)} className="mt-2">
+            <Button type="submit" disabled={loading} className="mt-2">
               {loading ? 'Se creează contul...' : 'Creează cont'}
             </Button>
           </form>

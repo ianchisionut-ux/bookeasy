@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 
 export function venueServiceId(resourceId: string) {
@@ -9,8 +10,8 @@ export async function ensureVenueService(resource: {
   businessId: string
   name: string
   basePrice: any
-}) {
-  return prisma.service.upsert({
+}, db: Pick<Prisma.TransactionClient, 'service'> = prisma) {
+  return db.service.upsert({
     where: { id: venueServiceId(resource.id) },
     create: {
       id: venueServiceId(resource.id),

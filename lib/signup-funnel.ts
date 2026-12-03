@@ -1,6 +1,6 @@
 import { prisma } from './prisma'
 
-export type SignupFunnelStep = 'view' | 'start' | 'submit' | 'created'
+export type SignupFunnelStep = 'view' | 'start' | 'blocked' | 'submit' | 'rejected' | 'connection_error' | 'created'
 
 export function signupFunnelDimension(value: unknown, fallback: string) {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)

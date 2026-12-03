@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Gift, Check, RefreshCw } from 'lucide-react'
+import { Gift, Check, RefreshCw } from 'lucide-react'
 import { LAUNCH_STAGE_LABEL } from '@/lib/launch-policy'
 import type { getLaunchDetails } from '@/lib/launch-campaign'
 
@@ -22,7 +22,7 @@ export function LaunchCampaignSummary({ open, enrolled, configuring }: { open: b
     } catch (error) { setError(error instanceof Error ? error.message : 'Conexiune întreruptă.') }
     finally { setBusy(false) }
   }
-  return <section className="mb-6 rounded-2xl border border-emerald-100 bg-gradient-to-r from-[var(--accent-soft)] to-[var(--brand-green-soft)] p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold"><Gift size={19} />Cod promoțional Lansare2 <span className="rounded-full bg-white px-2 py-1 text-[10px]">{open ? 'Înscrieri deschise' : 'Înscrieri închise'}</span></h2><p className="mt-2 text-sm">2 luni gratuite <ArrowRight size={13} className="inline mx-1" />55 lei/lună din luna 3</p><p className="mt-2 text-xs text-gray-600">{enrolled} afaceri înscrise · {configuring} în configurare. Gratuitatea se acordă numai cu codul Lansare2, de la finalizarea configurării. Fără cod: abonament Standard.</p></div><button type="button" disabled={busy} className="btn-secondary text-xs" onClick={() => void toggle()}>{busy ? 'Se salvează…' : open ? 'Oprește înscrierile noi' : 'Redeschide înscrierile'}</button></div><p className="mt-3 text-xs text-gray-500">Închiderea înscrierilor păstrează oferta pentru toate afacerile deja înscrise.</p>{error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}</section>
+  return <section className="mb-6 rounded-2xl border border-emerald-100 bg-gradient-to-r from-[var(--accent-soft)] to-[var(--brand-green-soft)] p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold"><Gift size={19} />Cod promoțional Lansare2 <span className="rounded-full bg-white px-2 py-1 text-[10px]">{open ? 'Înscrieri deschise' : 'Înscrieri închise'}</span></h2><p className="mt-2 text-sm">Durata gratuită și tariful ulterior sunt cele configurate în oferta activă și afișate la verificarea codului. Funcțiile PRO rămân disponibile cât timp înscrierea în campanie este activă.</p><p className="mt-2 text-xs text-gray-600">{enrolled} afaceri înscrise · {configuring} în configurare. Gratuitatea se acordă numai cu codul Lansare2, de la finalizarea configurării. Fără cod: abonament Standard.</p></div><button type="button" disabled={busy} className="btn-secondary text-xs" onClick={() => void toggle()}>{busy ? 'Se salvează…' : open ? 'Oprește înscrierile noi' : 'Redeschide înscrierile'}</button></div><p className="mt-3 text-xs text-gray-500">Închiderea înscrierilor păstrează oferta pentru toate afacerile deja înscrise.</p>{error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}</section>
 }
 
 export function LaunchBusinessCard({ details, businessId, admin = false }: { details: Details; businessId: string; admin?: boolean }) {

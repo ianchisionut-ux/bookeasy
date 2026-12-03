@@ -18,7 +18,7 @@ type Campaign = {
   deletedAt: string | null
   enrollments: number
 }
-type FunnelRow = { promoCode: string; utmCampaign: string; step: 'view' | 'start' | 'submit' | 'created'; count: number }
+type FunnelRow = { promoCode: string; utmCampaign: string; step: 'view' | 'start' | 'blocked' | 'submit' | 'rejected' | 'connection_error' | 'created'; count: number }
 type CampaignTarget = { id: string; archived: boolean }
 
 const blank = {
@@ -172,9 +172,9 @@ export default function PromotionManager() {
     }
   }
 
-  const funnelGroups = Object.values(funnel.reduce<Record<string, { promoCode: string; utmCampaign: string; view: number; start: number; submit: number; created: number }>>((groups, row) => {
+  const funnelGroups = Object.values(funnel.reduce<Record<string, { promoCode: string; utmCampaign: string; view: number; start: number; blocked: number; submit: number; rejected: number; connection_error: number; created: number }>>((groups, row) => {
     const key = `${row.promoCode}:${row.utmCampaign}`
-    const group = groups[key] ??= { promoCode: row.promoCode, utmCampaign: row.utmCampaign, view: 0, start: 0, submit: 0, created: 0 }
+    const group = groups[key] ??= { promoCode: row.promoCode, utmCampaign: row.utmCampaign, view: 0, start: 0, blocked: 0, submit: 0, rejected: 0, connection_error: 0, created: 0 }
     group[row.step] += row.count
     return groups
   }, {}))
@@ -276,15 +276,15 @@ export default function PromotionManager() {
 
     <section className="card p-5 xl:col-span-2">
       <h2 className="text-lg font-semibold">Traseul înscrierilor · ultimele 7 zile</h2>
-      <p className="mt-1 text-xs text-gray-500">Contoare agregate, nu persoane unice. Înregistrarea este numărată după crearea contului, înainte de confirmarea emailului. Datele apar de la activarea măsurării.</p>
+      <p className="mt-1 text-xs text-gray-500">Contoare agregate, nu persoane unice. Blocat înseamnă verificare eșuată a codului sau formular invalid/incomplet; respins înseamnă răspuns fără succes al serverului. Contul creat se numără înainte de autentificarea automată. Datele apar de la activarea măsurării.</p>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[650px] text-left text-sm">
+        <table className="w-full min-w-[900px] text-left text-sm">
           <thead><tr className="border-b text-gray-500">
-            <th className="pb-2">Cod / campanie UTM</th><th className="pb-2">Vizite</th><th className="pb-2">Formular început</th><th className="pb-2">Trimis</th><th className="pb-2">Cont creat</th>
+            <th className="pb-2">Cod / campanie UTM</th><th className="pb-2">Vizite</th><th className="pb-2">Formular început</th><th className="pb-2">Blocat</th><th className="pb-2">Trimis</th><th className="pb-2">Respins</th><th className="pb-2">Eroare conexiune</th><th className="pb-2">Cont creat</th>
           </tr></thead>
           <tbody>{funnelGroups.map(group => <tr key={`${group.promoCode}:${group.utmCampaign}`} className="border-b last:border-0">
             <td className="py-2 font-medium">{group.promoCode} <span className="block text-xs font-normal text-gray-500">{group.utmCampaign}</span></td>
-            <td>{group.view}</td><td>{group.start}</td><td>{group.submit}</td><td className="font-semibold">{group.created}</td>
+            <td>{group.view}</td><td>{group.start}</td><td>{group.blocked}</td><td>{group.submit}</td><td>{group.rejected}</td><td>{group.connection_error}</td><td className="font-semibold">{group.created}</td>
           </tr>)}</tbody>
         </table>
         {loaded && !funnelGroups.length && <p className="py-4 text-sm text-gray-500">Nu există încă date de măsurare.</p>}

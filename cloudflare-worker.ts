@@ -115,6 +115,8 @@ export default {
     if (env.BOOKEASY_CLOUDFLARE_PREVIEW === 'true' || env.ENABLE_CRON_TRIGGERS !== 'true') return
     const route = event.cron === '*/5 * * * *'
       ? '/api/cron/billing-payments'
+      : event.cron === '*/15 * * * *'
+        ? '/api/cron/google-calendar-sync'
       : event.cron === '0 3-7 * * *'
         ? dailyCronRoutes[new Date(event.scheduledTime).getUTCHours()]
         : undefined

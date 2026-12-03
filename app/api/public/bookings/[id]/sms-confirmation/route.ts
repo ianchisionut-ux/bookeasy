@@ -27,8 +27,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const data = input.data.action === 'CONFIRM'
-    ? { status: 'CONFIRMED' as const, customerConfirmed: true, confirmationSeenByAdmin: false }
-    : { status: 'CANCELLED' as const, customerConfirmed: false, confirmationSeenByAdmin: false }
+    ? { status: 'CONFIRMED' as const, customerConfirmed: true, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null }
+    : { status: 'CANCELLED' as const, customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null }
   const updated = await prisma.booking.updateMany({
     where: { id, confirmationRequestToken: input.data.token, confirmationRequestSent: true, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
     data,

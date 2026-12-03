@@ -25,6 +25,7 @@ export function resetIpayPaymentFields() {
     billingIpayPaymentState: null,
     billingIpayPaymentError: null,
     billingIpayStartedAt: null,
+    billingIpayNextCheckAt: null,
     billingIpayAmountMinor: null,
     billingIpayCurrency: null,
     billingIpayInvoiceReference: null,
