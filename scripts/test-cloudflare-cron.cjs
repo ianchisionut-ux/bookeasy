@@ -26,6 +26,7 @@ async function main() {
   assert.equal(calls.length, 0)
   const routes = [
     ['*/5 * * * *', 0, 'billing-payments'],
+    ['*/15 * * * *', 0, 'google-calendar-sync'],
     ['0 3-7 * * *', 3, 'launch-campaign'],
     ['0 3-7 * * *', 4, 'account-cleanup'],
     ['0 3-7 * * *', 5, 'billing'],
@@ -42,7 +43,7 @@ async function main() {
     assert.equal(call.ctx, ctx)
   }
   const productionConfig = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'))
-  assert.deepEqual(productionConfig.triggers.crons, ['0 3-7 * * *', '*/5 * * * *'])
+  assert.deepEqual(productionConfig.triggers.crons, ['0 3-7 * * *', '*/5 * * * *', '*/15 * * * *'])
   const previewConfig = JSON.parse(fs.readFileSync('wrangler.preview.jsonc', 'utf8'))
   assert.equal(previewConfig.routes, undefined)
   assert.equal(previewConfig.triggers, undefined)
