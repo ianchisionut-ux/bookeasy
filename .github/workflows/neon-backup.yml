@@ -1,0 +1,44 @@
+name: Encrypted Neon backup
+
+on:
+  schedule:
+    - cron: '40 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bookeasy-neon-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dump PostgreSQL and encrypt before upload
+        env:
+          DATABASE_URL: ${{ secrets.BOOKEASY_BACKUP_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo 'Missing BOOKEASY_BACKUP_DATABASE_URL'; exit 1; }
+          docker run --rm --env DATABASE_URL postgres:18-alpine \
+            sh -c 'pg_dump --format=custom --no-owner --no-acl "$DATABASE_URL"' > backup.dump
+          test -s backup.dump
+          docker run --rm --volume "$PWD:/backup:ro" postgres:18-alpine \
+            pg_restore --list /backup/backup.dump > /dev/null
+          node scripts/backup-crypto.cjs encrypt \
+            .github/backup-public-key.pem backup.dump "bookeasy-$(date -u +%Y%m%dT%H%M%SZ).dump.enc"
+          rm backup.dump
+      - name: Store encrypted backup for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: bookeasy-neon-${{ github.run_id }}
+          path: bookeasy-*.dump.enc
+          if-no-files-found: error
+          retention-days: 30
