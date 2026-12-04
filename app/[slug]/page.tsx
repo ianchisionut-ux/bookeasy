@@ -6,6 +6,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import NearbyBusinesses from '@/components/nearby-businesses'
 import BusinessDirections from '@/components/business-directions'
+import ShareBookingLink from '@/components/share-booking-link'
 import { BusinessPhotoGallery } from '@/components/business-photo-gallery'
 import { PublicHeader } from '@/components/ui/public-header'
 import { BackLink } from '@/components/ui/back-link'
@@ -95,6 +96,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
                 <CalendarCheck2 size={17} /> {bookingLabel} <ArrowRight size={16} />
               </Link>
               {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/20"><Phone size={15} /> Sună acum</a>}
+              {!preview && <ShareBookingLink businessName={business.name} url={`${SITE_URL}/${encodeURIComponent(business.slug)}/rezerva`} />}
             </div>
           </div>
         </section>

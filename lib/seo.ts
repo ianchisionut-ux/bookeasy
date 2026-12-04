@@ -4,16 +4,18 @@ import { withoutDiacritics } from './public-marketplace'
 
 export const SITE_URL = 'https://bookeasy.ro'
 export const SITE_DESCRIPTION = 'Programari online la saloane, frizerii si clinici. Pentru rezervari online, alege orasul, serviciul si ora disponibila pe BookEasy.'
+const SOCIAL_IMAGE_URL = `${SITE_URL}/bookeasy-social.png`
 
-export function publicMetadata(title: string, description: string, path: string): Metadata {
+export function publicMetadata(title: string, description: string, path: string, socialImage?: { url: string; width: number; height: number; alt: string }): Metadata {
   const url = `${SITE_URL}${path}`
   const seoTitle = withoutDiacritics(title)
   const seoDescription = withoutDiacritics(description)
+  const image = socialImage ?? { url: SOCIAL_IMAGE_URL, width: 1200, height: 630, alt: 'BookEasy - descopera servicii locale si programeaza-te online' }
   return {
     title: seoTitle, description: seoDescription,
     alternates: { canonical: url },
-    openGraph: { title: seoTitle, description: seoDescription, url, siteName: 'BookEasy', type: 'website', locale: 'ro_RO', images: [{ url: `${SITE_URL}/hero-bookeasy.png`, width: 1672, height: 941, alt: 'BookEasy - programari si rezervari online' }] },
-    twitter: { card: 'summary_large_image', title: seoTitle, description: seoDescription, images: [`${SITE_URL}/hero-bookeasy.png`] },
+    openGraph: { title: seoTitle, description: seoDescription, url, siteName: 'BookEasy', type: 'website', locale: 'ro_RO', images: [image] },
+    twitter: { card: 'summary_large_image', title: seoTitle, description: seoDescription, images: [image.url] },
   }
 }
 

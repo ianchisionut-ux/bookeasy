@@ -4,7 +4,7 @@ export const dynamic='force-dynamic'
 import Link from 'next/link'
 import AccessRequestForm from '@/components/access-request-form'
 import { PublicFooter } from '@/components/ui/public-footer'
-import { publicMetadata } from '@/lib/seo'
+import { jsonLd, publicMetadata, SITE_URL } from '@/lib/seo'
 import MarketplaceHeroVideos from '@/components/marketplace-hero-videos'
 import BusinessInteractiveDemo from './business-interactive-demo'
 import './business-page.css'
@@ -25,6 +25,7 @@ export const metadata = publicMetadata(
   'Sistem de programari online pentru afaceri | BookEasy',
   'Primeste rezervari online si gestioneaza calendarul, echipa si clientii. BookEasy include notificari, reconfirmari si o pagina de rezervare pentru afacerea ta.',
   '/pentru-afaceri',
+  { url: `${SITE_URL}/bookeasy-business-social.png`, width: 1200, height: 630, alt: 'BookEasy pentru afaceri - programarile intr-un singur loc' },
 )
 
 const capabilities = [
@@ -117,11 +118,53 @@ const plans = [
   },
 ] as const
 
+const commonQuestions = [
+  {
+    question: 'Ce este BookEasy pentru afaceri?',
+    answer: 'BookEasy este o platformă de programări online pentru afaceri locale. Îți configurezi serviciile și programul, primești solicitările de rezervare în calendar și urmărești programările din panoul afacerii.',
+  },
+  {
+    question: 'Cum pot primi programări online?',
+    answer: 'După configurarea afacerii, distribui linkul direct către pagina ta de rezervare. Vizitatorii aleg serviciul, data și ora disponibile, iar solicitările apar în calendarul și lista de programări a afacerii.',
+  },
+  {
+    question: 'Pot gestiona programul mai multor persoane?',
+    answer: 'Da, planurile care includ echipă permit configurarea membrilor, serviciilor și disponibilității pentru fiecare persoană. Calendarul arată programările în funcție de programul stabilit.',
+  },
+  {
+    question: 'Pot începe fără card?',
+    answer: 'Da. Înscrierea Standard nu presupune debitare automată. Condițiile de plată sunt prezentate la activarea afacerii.',
+  },
+  {
+    question: 'Pot primi luni gratuite?',
+    answer: 'Da, dacă ai un cod promoțional valid. Durata, tariful ulterior și condițiile exacte apar în formular înainte să creezi contul.',
+  },
+  {
+    question: 'Pot conecta mesageria și calendarul?',
+    answer: 'Da, dacă integrarea este disponibilă pentru afacerea ta. Conectarea canalelor Meta și a Google Calendar necesită conturile și aprobările furnizorilor respectivi. Notificările prin canale externe funcționează după configurarea acestora.',
+  },
+] as const
+
 export default async function ForBusinessesPage() {
   const prices=await getPlanPrices()
   const pricedPlans=plans.map(plan=>plan.name==='STANDARD'?{...plan,price:String(prices.standardMinor/100)}:plan.name==='PRO'&&prices.proMinor!==null?{...plan,price:String(prices.proMinor/100),suffix:'lei / lună'}:plan)
+  const softwareSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'BookEasy',
+    url: `${SITE_URL}/pentru-afaceri`,
+    image: `${SITE_URL}/hero-bookeasy.png`,
+    description: 'Platforma de programari online pentru afaceri locale. Gestioneaza serviciile, programul, echipa si solicitarile de rezervare intr-un singur panou.',
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    offers: [
+      { '@type': 'Offer', name: 'Free', price: 0, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
+      { '@type': 'Offer', name: 'Standard', price: prices.standardMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
+    ],
+  }
   return (
     <main className="min-h-screen bg-[#f6f8f7] text-[#193c3e]">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(softwareSchema) }} />
       <header className="sticky top-0 z-30 border-b border-[#e2eae8] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
           <Link href="/descopera" className="flex items-center gap-2.5" aria-label="BookEasy - Descoperă afaceri">
@@ -263,13 +306,13 @@ export default async function ForBusinessesPage() {
 
       <section id="intrebari" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
         <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[.75fr_1.25fr]">
-          <div><p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">Răspunsuri rapide</p><h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em]">Întrebări frecvente.</h2></div>
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">Răspunsuri rapide</p>
+            <h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em]">Întrebări frecvente.</h2>
+            <p className="mt-4 max-w-md text-sm leading-7 text-[#607474]">BookEasy îți oferă o pagină de rezervare cu link direct și un panou pentru servicii, program, clienți și solicitările primite. Funcțiile de echipă și integrările depind de planul activ și de configurarea conturilor externe.</p>
+          </div>
           <div className="space-y-3">
-            {[
-              ['Pot începe fără card?', 'Da. Înscrierea Standard nu presupune debitare automată. Condițiile de plată sunt prezentate la activarea afacerii.'],
-              ['Pot primi luni gratuite?', 'Da, dacă ai un cod promoțional valid. Durata, tariful ulterior și condițiile exacte apar în formular înainte să creezi contul.'],
-              ['Pot conecta mesageria?', 'Da, unde integrarea este disponibilă pentru afacerea ta. Sunt necesare conturile și aprobările furnizorilor respectivi.'],
-            ].map(([question, answer]) => (
+            {commonQuestions.map(({ question, answer }) => (
               <details key={question} className="group rounded-2xl border border-[#dceae6] bg-white p-5">
                 <summary className="cursor-pointer list-none pr-6 text-sm font-bold marker:hidden">{question}<span className="float-right text-[#168d8d] group-open:rotate-90">›</span></summary>
                 <p className="mt-3 text-sm leading-7 text-[#6f8580]">{answer}</p>

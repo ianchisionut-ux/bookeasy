@@ -58,6 +58,13 @@ export default async function CityPage({ params }: CityPageProps) {
   const { city, businesses, seo } = data
   const path = publicCityPath(city.slug)
   if (oras !== city.slug) permanentRedirect(path)
+  const categories = [...new Set(businesses.map((business) => withoutDiacritics(CATEGORY_LABEL[business.category])))]
+  const serviceNames = [...new Set(businesses.flatMap((business) => business.services.map((service) => service.name.trim()).filter(Boolean)))].slice(0, 8)
+  const businessesByCategory = [...new Set(businesses.map((business) => business.category))].map((category) => ({
+    category,
+    label: withoutDiacritics(CATEGORY_LABEL[category]),
+    businesses: businesses.filter((business) => business.category === category),
+  }))
 
   const breadcrumbs = {
     '@context': 'https://schema.org',
@@ -67,10 +74,22 @@ export default async function CityPage({ params }: CityPageProps) {
       { '@type': 'ListItem', position: 2, name: city.name, item: `${SITE_URL}${path}` },
     ],
   }
+  const businessList = businesses.length ? {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    '@id': `${SITE_URL}${path}#afaceri`,
+    name: `Afaceri publicate in ${city.name}`,
+    itemListElement: businesses.slice(0, 30).map((business, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      item: { '@id': `${SITE_URL}/${encodeURIComponent(business.slug)}#business`, name: business.name, url: `${SITE_URL}/${encodeURIComponent(business.slug)}` },
+    })),
+  } : null
 
   return (
     <div className="themed-static-bg min-h-screen">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }} />
+      {businessList && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(businessList) }} />}
       <PublicHeader />
       <main className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pt-10">
         <nav aria-label="Locatia paginii" className="flex flex-wrap items-center gap-2 text-sm">
@@ -83,30 +102,52 @@ export default async function CityPage({ params }: CityPageProps) {
 
         {businesses.length ? <section aria-labelledby="city-businesses-heading" className="mt-8">
           <h2 id="city-businesses-heading" className="text-xl font-semibold sm:text-2xl">Afaceri in {city.name}</h2>
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {businesses.map((business) => {
-              const businessPath = `/${encodeURIComponent(business.slug)}`
-              return (
-                <li key={business.id} className="card flex min-w-0 flex-col p-4 sm:p-5">
-                  <p className="text-sm font-medium text-[var(--brand-teal-dark)]">{withoutDiacritics(CATEGORY_LABEL[business.category])}</p>
-                  <h3 className="mt-1 break-words text-lg font-semibold"><Link href={businessPath} className="hover:underline">{business.name}</Link></h3>
-                  <p className="mt-2 flex items-start gap-2 text-sm text-gray-600"><MapPin size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{business.address || city.name}</p>
-                  {business.services.length > 0 && <p className="mt-2 break-words text-sm text-gray-600">{business.services.map(({ name }) => name).join(' · ')}</p>}
-                  <div className="mt-auto pt-4">
-                    <Link href={`${businessPath}/rezerva`} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
-                      {onlineBookingAction(business.category)} <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <div className="mt-5 space-y-8">
+            {businessesByCategory.map(({ category, label, businesses: categoryBusinesses }) => <section key={category} aria-labelledby={`category-${category}`}>
+              <h3 id={`category-${category}`} className="text-lg font-semibold">{label} in {city.name}</h3>
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {categoryBusinesses.map((business) => {
+                  const businessPath = `/${encodeURIComponent(business.slug)}`
+                  return (
+                    <li key={business.id} className="card flex min-w-0 flex-col p-4 sm:p-5">
+                      <p className="text-sm font-medium text-[var(--brand-teal-dark)]">{withoutDiacritics(CATEGORY_LABEL[business.category])}</p>
+                      <h4 className="mt-1 break-words text-lg font-semibold"><Link href={businessPath} className="hover:underline">{business.name}</Link></h4>
+                      <p className="mt-2 flex items-start gap-2 text-sm text-gray-600"><MapPin size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{business.address || city.name}</p>
+                      {business.services.length > 0 && <p className="mt-2 break-words text-sm text-gray-600">{business.services.map(({ name }) => name).join(' · ')}</p>}
+                      <div className="mt-auto pt-4">
+                        <Link href={`${businessPath}/rezerva`} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+                          {onlineBookingAction(business.category)} <ArrowRight size={16} aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>)}
+          </div>
         </section> : (
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href={`${PUBLIC_CITY_DIRECTORY_PATH}#disponibile`} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">Vezi orasele cu rezervari <ArrowRight size={16} aria-hidden="true" /></Link>
             <Link href="/pentru-afaceri#cere-acces" className="btn-secondary inline-flex min-h-11 items-center px-4 text-sm">Adauga o afacere in {city.name}</Link>
           </div>
         )}
+        {businesses.length > 0 && <section aria-labelledby="city-answers-heading" className="mt-10 border-t border-[var(--border-soft)] pt-8">
+          <h2 id="city-answers-heading" className="text-xl font-semibold sm:text-2xl">Despre programarile online in {city.name}</h2>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="card p-4 sm:p-5">
+              <h3 className="font-semibold">Ce afaceri gasesc in {city.name}?</h3>
+              <p className="mt-2 text-sm leading-relaxed text-gray-600">Aici sunt {businesses.length} {businesses.length === 1 ? 'afacere publicata' : 'afaceri publicate'} in {city.name}. Categorii disponibile: {categories.join(', ')}. Deschide profilul unei afaceri pentru adresa, servicii si detalii.</p>
+            </div>
+            {serviceNames.length > 0 && <div className="card p-4 sm:p-5">
+              <h3 className="font-semibold">Ce servicii pot alege?</h3>
+              <p className="mt-2 break-words text-sm leading-relaxed text-gray-600">Printre serviciile publicate in {city.name} se numara {serviceNames.join(', ')}. Oferta si intervalele se verifica pe pagina fiecarei afaceri.</p>
+            </div>}
+            <div className="card p-4 sm:p-5">
+              <h3 className="font-semibold">Cum fac o rezervare online?</h3>
+              <p className="mt-2 text-sm leading-relaxed text-gray-600">Alege afacerea si apasa butonul de programare. Vezi serviciile si orele disponibile, apoi trimite solicitarea direct din pagina ei BookEasy.</p>
+            </div>
+          </div>
+        </section>}
       </main>
       <PublicFooter />
     </div>
