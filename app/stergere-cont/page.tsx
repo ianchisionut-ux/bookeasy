@@ -6,7 +6,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import AccountDeletionCard from '@/components/account-deletion-card'
 
-export const metadata: Metadata = { title: 'Ștergerea contului BookEasy', description: 'Solicită ștergerea contului personal BookEasy și a datelor asociate, inclusiv fără aplicația instalată.' }
+export const metadata: Metadata = { title: 'Stergerea contului BookEasy', description: 'Solicita stergerea contului personal BookEasy si a datelor asociate, inclusiv fara aplicatia instalata.' }
 
 export const dynamic = 'force-dynamic'
 export default async function AccountDeletionPage() {

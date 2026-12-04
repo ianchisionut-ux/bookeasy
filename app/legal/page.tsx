@@ -5,8 +5,8 @@ import { PublicHeader } from '@/components/ui/public-header'
 import { company, consumerAuthorities } from '@/lib/company'
 
 export const metadata: Metadata = {
-  title: 'Informații legale | BookEasy',
-  description: 'Datele operatorului și documentele juridice aplicabile platformei BookEasy.',
+  title: 'Informatii legale | BookEasy',
+  description: 'Datele operatorului si documentele juridice aplicabile platformei BookEasy.',
 }
 
 const documents = [

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { LegalPage } from '@/components/ui/legal-page'
 import { company } from '@/lib/company'
 
-export const metadata: Metadata = { title: 'Politică de confidențialitate | BookEasy', description: 'Cum prelucrează BookEasy datele cu caracter personal și cum îți poți exercita drepturile.' }
+export const metadata: Metadata = { title: 'Politica de confidentialitate | BookEasy', description: 'Cum prelucreaza BookEasy datele cu caracter personal si cum iti poti exercita drepturile.' }
 
 const processors = [
   ['Cloudflare', 'Găzduire și distribuție prin Workers, stocarea fișierelor în R2 și statistici Web Analytics după acord', 'Conform regiunii configurate și operațiunilor furnizorului'],

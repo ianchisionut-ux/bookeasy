@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { LegalPage } from '@/components/ui/legal-page'
 import { company } from '@/lib/company'
 
-export const metadata: Metadata = { title: 'Politică de cookie-uri | BookEasy', description: 'Cookie-urile și stocarea locală folosite de BookEasy.' }
+export const metadata: Metadata = { title: 'Politica de cookie-uri | BookEasy', description: 'Cookie-urile si stocarea locala folosite de BookEasy.' }
 
 export default function CookiesPage() {
   return (

@@ -4,7 +4,7 @@ import { LegalPage } from '@/components/ui/legal-page'
 import {FREE_CAMPAIGN_TERMS} from '@/lib/free-campaign-terms'
 import { company, consumerAuthorities } from '@/lib/company'
 
-export const metadata: Metadata = { title: 'Termeni și condiții | BookEasy', description: 'Condițiile de utilizare a platformei SaaS BookEasy.' }
+export const metadata: Metadata = { title: 'Termeni si conditii | BookEasy', description: 'Conditiile de utilizare a platformei SaaS BookEasy.' }
 
 export default function TermsPage() {
   return (

@@ -6,8 +6,8 @@ import { publicMetadata } from '@/lib/seo'
 import { ArrowLeft, Mail, Phone } from 'lucide-react'
 
 export const metadata = publicMetadata(
-  'Contact și suport | BookEasy',
-  'Contactează echipa BookEasy pentru ajutor cu platforma, contul sau programările tale.',
+  'Contact si suport | BookEasy',
+  'Contacteaza echipa BookEasy pentru ajutor cu platforma, contul sau programarile tale.',
   '/contact',
 )
 

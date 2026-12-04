@@ -7,11 +7,13 @@ export const SITE_DESCRIPTION = 'Programari online la saloane, frizerii si clini
 
 export function publicMetadata(title: string, description: string, path: string): Metadata {
   const url = `${SITE_URL}${path}`
+  const seoTitle = withoutDiacritics(title)
+  const seoDescription = withoutDiacritics(description)
   return {
-    title, description,
+    title: seoTitle, description: seoDescription,
     alternates: { canonical: url },
-    openGraph: { title, description, url, siteName: 'BookEasy', type: 'website', locale: 'ro_RO', images: [{ url: `${SITE_URL}/hero-bookeasy.png`, width: 1672, height: 941, alt: 'BookEasy - programari si rezervari online' }] },
-    twitter: { card: 'summary_large_image', title, description, images: [`${SITE_URL}/hero-bookeasy.png`] },
+    openGraph: { title: seoTitle, description: seoDescription, url, siteName: 'BookEasy', type: 'website', locale: 'ro_RO', images: [{ url: `${SITE_URL}/hero-bookeasy.png`, width: 1672, height: 941, alt: 'BookEasy - programari si rezervari online' }] },
+    twitter: { card: 'summary_large_image', title: seoTitle, description: seoDescription, images: [`${SITE_URL}/hero-bookeasy.png`] },
   }
 }
 
