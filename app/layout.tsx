@@ -7,6 +7,7 @@ import CookieConsent from '@/components/cookie-consent'
 import ClientBottomNav from '@/components/client-bottom-nav'
 import ClientArrivalMonitor from '@/components/client-arrival-monitor'
 import SiteAnalytics from '@/components/site-analytics'
+import GoogleAnalytics from '@/components/google-analytics'
 import { SITE_DESCRIPTION, SITE_URL } from '@/lib/seo'
 
 const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope' })
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ClientBottomNav />
         <ClientArrivalMonitor />
         <SiteAnalytics />
+        <GoogleAnalytics />
         </CustomerSession>
       </body>
     </html>
