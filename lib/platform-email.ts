@@ -24,7 +24,7 @@ function apiKey() {
   return process.env.RESEND_API_KEY
 }
 
-async function resendGet<T>(path: string): Promise<T> {
+export async function resendGet<T>(path: string): Promise<T> {
   const response = await fetch(`${RESEND_API}${path}`, {
     headers: { Authorization: `Bearer ${apiKey()}` },
     cache: 'no-store',

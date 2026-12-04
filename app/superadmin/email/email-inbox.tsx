@@ -10,6 +10,7 @@ type EmailRow = {
 type Attachment = { id: string; filename: string; contentType: string; contentId: string | null; size: number | null; available: boolean }
 type EmailDetail = EmailRow & { replyTo: string | null; bodyHtml: string | null; attachments: Attachment[] }
 type ListResponse = { rows: EmailRow[]; total: number; unread: number; page: number; pages: number; configured: boolean; address: string }
+type SyncResult = { imported: number; matched: number; suppressed: number; remaining: number; complete: boolean }
 type Folder = 'inbox' | 'sent' | 'archive' | 'trash'
 const folders: { id: Folder; label: string }[] = [
   { id: 'inbox', label: 'Primite' }, { id: 'sent', label: 'Trimise' },
@@ -20,6 +21,18 @@ function displayDate(email: EmailRow) {
   return new Date(email.receivedAt || email.sentAt || email.createdAt).toLocaleString('ro-RO', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Bucharest',
   })
+}
+
+function syncResultMessage(result: SyncResult) {
+  const count = (value: number) => `${value} ${value === 1 ? 'invitație' : 'invitații'}`
+  const parts: string[] = []
+  if (result.imported > 0) parts.push(`${count(result.imported)} ${result.imported === 1 ? 'recuperată' : 'recuperate'} în Trimise.`)
+  else if (result.matched > result.suppressed) parts.push('Nu sunt mesaje noi; invitațiile găsite există deja în Trimise.')
+  else if (result.remaining === 0 && result.matched === 0) parts.push('Nu există invitații recente de sincronizat.')
+  if (result.suppressed > 0) parts.push(`${count(result.suppressed)} ${result.suppressed === 1 ? 'a fost ștearsă definitiv și nu a fost reimportată' : 'au fost șterse definitiv și nu au fost reimportate'}.`)
+  if (result.remaining > 0) parts.push(`${count(result.remaining)} ${result.remaining === 1 ? 'nu a fost găsită' : 'nu au fost găsite'} în Resend. Verifică dacă sunt folosite contul și cheia Resend corecte.`)
+  if (!result.complete) parts.push('Scanarea Resend a fost parțială; verifică mesajele mai vechi în Resend.')
+  return { message: parts.join(' '), warning: result.remaining > 0 || !result.complete }
 }
 
 async function api(path: string, init?: RequestInit) {
@@ -42,6 +55,7 @@ export default function EmailInbox() {
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [syncNotice, setSyncNotice] = useState<{ message: string; warning: boolean } | null>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -97,6 +111,23 @@ export default function EmailInbox() {
     finally { setBusy(false) }
   }
 
+  async function syncInvitations() {
+    setBusy(true)
+    setError('')
+    setSyncNotice(null)
+    try {
+      const response = await api('/api/superadmin/email/sync-invitations', { method: 'POST' }) as { result: SyncResult }
+      setSelected(null)
+      setQuery('')
+      setPage(1)
+      setSyncNotice(syncResultMessage(response.result))
+      try {
+        setList(await api('/api/superadmin/email?folder=sent&page=1&q='))
+      } catch { setError('Sincronizarea s-a încheiat, dar lista nu a putut fi reîncărcată. Apasă Actualizează.') }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Sincronizarea a eșuat.') }
+    finally { setBusy(false) }
+  }
+
   return <div className="dashboard-page">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
       <div><h1 className="text-2xl font-semibold">Email · contact@bookeasy.ro</h1>
@@ -105,10 +136,12 @@ export default function EmailInbox() {
     </div>
     {list && !list.configured && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 mb-4">Configurarea emailului nu este completă. Verifică Resend și conexiunea Cloudflare R2.</p>}
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 mb-4">{error}</p>}
+    {syncNotice && <p role={syncNotice.warning ? 'alert' : 'status'} className={`rounded-xl p-3 text-sm mb-4 ${syncNotice.warning ? 'bg-amber-50 text-amber-800' : 'bg-teal-50 text-teal-800'}`}>{syncNotice.message}</p>}
     <div className="flex flex-wrap gap-2 mb-4">
-      {folders.map((item) => <button key={item.id} onClick={() => { setFolder(item.id); setPage(1); setSelected(null); setCompose(false) }}
+      {folders.map((item) => <button key={item.id} onClick={() => { setFolder(item.id); setPage(1); setSelected(null); setCompose(false); setSyncNotice(null) }}
         className={folder === item.id ? 'btn-primary' : 'btn-secondary'}>{item.label}{item.id === 'inbox' && list?.unread ? ` (${list.unread})` : ''}</button>)}
       <button className="btn-secondary" onClick={refresh}>Actualizează</button>
+      {folder === 'sent' && <button className="btn-secondary" disabled={busy} onClick={syncInvitations}>{busy ? 'Se sincronizează...' : 'Sincronizează invitațiile'}</button>}
     </div>
     <input className="input-field w-full mb-4" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }} placeholder="Caută după expeditor, subiect sau conținut" />
     <div className="grid gap-4 lg:grid-cols-[minmax(250px,1fr)_minmax(350px,2fr)]">

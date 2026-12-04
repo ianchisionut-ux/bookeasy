@@ -7,6 +7,7 @@ import {launchSignupData} from './launch-campaign'
 import {findPromotion,normalizePromoCode,promotionIsOpen} from './promotion-campaigns'
 import {sendInvitationMail} from './invitation-mail'
 import {businessInvitationEmail,validInvitationHeader} from './business-invitation-email'
+import {archiveSentBusinessInvitation,BUSINESS_INVITATION_SUBJECT,INVITATION_ARCHIVE_WARNING} from './business-invitation-history'
 export class InvitationError extends Error{constructor(message:string,public status=400){super(message)}}
 
 function accountConflictMessage(role:string,businessId:string|null){
@@ -42,8 +43,15 @@ export async function sendBusinessInvitation(email:string,name='',requestedPromo
  })
  const prices=await getPlanPrices()
  const offerDescription=owner?'Invitația nu modifică planul afacerii existente.':offeredPlan==='CAMPAIGN'&&campaign?campaign.freeUntilNotice?`Campania ${campaign.code}: ${FREE_CAMPAIGN_TERMS}`:`Invitația include campania ${campaign.code}: ${campaign.freeMonths} ${campaign.freeMonths===1?'lună gratuită':'luni gratuite'} după configurare și acces PRO cât timp campania este activă. După oferta gratuită, tariful este de ${formatPlanPrice(campaign.regularMinor)}. Oferta se aplică doar dacă o accepți în formular.`:offeredPlan==='FREE'?'Invitația oferă acces la planul FREE, fără abonament lunar.':offeredPlan==='PRO'?`Invitația oferă acces la planul PRO: ${formatPlanPrice(prices.proMinor)}. Oferta se confirmă la înrolare.`:`Invitația oferă acces la planul STANDARD, la tariful de ${formatPlanPrice(prices.standardMinor)} după configurare.`
- try{await sendInvitationMail({to:email,subject:'Descoperă BookEasy — invitație pentru afacerea ta',message:'',content:businessInvitationEmail({businessName:name,offerDescription,ctaUrl:`https://bookeasy.ro/invitatie-afacere/${token}`,existing:Boolean(owner),headerImageUrl}),idempotencyKey:`business-invite/${invitation}/${hash}`});await prisma.$executeRaw`UPDATE "BusinessInvitation" SET "sentAt"=clock_timestamp(),"lastError"=NULL WHERE "id"=${invitation} AND "tokenHash"=${hash}`}
+ const content=businessInvitationEmail({businessName:name,offerDescription,ctaUrl:`https://bookeasy.ro/invitatie-afacere/${token}`,existing:Boolean(owner),headerImageUrl})
+ let providerEmailId:string
+ try{providerEmailId=await sendInvitationMail({to:email,subject:BUSINESS_INVITATION_SUBJECT,message:'',content,idempotencyKey:`business-invite/${invitation}/${hash}`})}
  catch{await prisma.$executeRaw`UPDATE "BusinessInvitation" SET "lastError"='Trimiterea emailului nu a fost confirmată. Poți retrimite invitația.' WHERE "id"=${invitation} AND "tokenHash"=${hash}`;throw new InvitationError('Invitația a fost salvată, dar trimiterea emailului nu a fost confirmată. Poți retrimite după un minut.',503)}
+ const sentAt=new Date()
+ try{await prisma.$executeRaw`UPDATE "BusinessInvitation" SET "sentAt"=${sentAt},"lastError"=NULL WHERE "id"=${invitation} AND "tokenHash"=${hash}`}
+ catch(error){console.error('Invitation accepted by Resend but status update failed',providerEmailId,error);throw new InvitationError('Resend a acceptat invitația, dar statusul nu a putut fi salvat. Nu o retrimite înainte de verificare.',503)}
+ try{await archiveSentBusinessInvitation({providerEmailId,recipient:email,subject:BUSINESS_INVITATION_SUBJECT,content,sentAt})}
+ catch(error){console.error('Invitation sent but local sent-mail archive failed',providerEmailId,error);await prisma.$executeRaw`UPDATE "BusinessInvitation" SET "lastError"=${INVITATION_ARCHIVE_WARNING} WHERE "id"=${invitation} AND "tokenHash"=${hash}`.catch(()=>{})}
  return invitation
 }
 export async function invitationDetails(token:string){
