@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Căutare firme locale</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="core.js" defer></script>
+  <script src="store.js" defer></script>
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="dashboard.html" aria-label="Căutare firme locale, pagina principală"><span class="brand-symbol">FL</span><span>Firme locale<small>PROSPECTARE</small></span></a>
+      <nav aria-label="Secțiuni">
+        <button class="nav-button active" data-view="searches" type="button"><span class="nav-mark" aria-hidden="true">01</span>Căutări<span id="nav-search-count" class="nav-count">0</span></button>
+        <button class="nav-button" data-view="leads" type="button"><span class="nav-mark" aria-hidden="true">02</span>Candidați<span id="nav-lead-count" class="nav-count">0</span></button>
+        <button class="nav-button" data-view="guide" type="button"><span class="nav-mark" aria-hidden="true">03</span>Ghid de utilizare</button>
+      </nav>
+      <div class="sidebar-bottom"><span class="small-label">DATE ÎN ACEST BROWSER</span><p>Exportul JSON păstrează o copie a listei și a notițelor tale.</p><button id="backup-side" class="button button-quiet" type="button">Salvează copie JSON</button></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><span class="eyebrow">INSTRUMENT LOCAL</span><span class="status-pill"><span class="status-dot" aria-hidden="true"></span>Fără abonament sau chei API</span></header>
+      <div id="app-message" class="notice notice-error" role="alert" hidden></div>
+      <section id="view-searches" class="view">
+        <div class="page-heading"><div><h1>Găsește firme locale.</h1><p>Caută după domeniu și localitate. Păstrează rezultatele relevante într-un singur loc.</p></div><button id="next-search-top" class="button button-primary" type="button">Deschide următoarea căutare <span aria-hidden="true">↗</span></button></div>
+        <div class="stats"><div class="stat"><span>Căutări generate</span><strong id="stat-total">0</strong><small>Variante distincte</small></div><div class="stat"><span>Căutări deschise</span><strong id="stat-opened">0</strong><small>Progres păstrat automat</small></div><div class="stat"><span>Candidați salvați</span><strong id="stat-leads">0</strong><small>Nume, telefoane și e-mailuri</small></div></div>
+        <div class="search-layout">
+          <section class="panel config-panel" aria-labelledby="config-title">
+            <div class="panel-heading"><h2 id="config-title">Configurează căutarea</h2><span class="step-label">PASUL 1</span></div>
+            <form id="settings-form">
+              <label for="cities">Localități <span class="label-hint">una pe rând</span></label><textarea id="cities" rows="2" maxlength="1200" required placeholder="Zalău"></textarea>
+              <div class="field-title"><label for="categories">Domenii <span class="label-hint">unul pe rând</span></label><button id="preset-categories" type="button" class="text-button">Domenii uzuale</button></div><textarea id="categories" rows="8" maxlength="5000" required></textarea>
+              <fieldset><legend>Unde cauți</legend><label class="check-row"><input id="source-facebook" type="checkbox" value="facebook" checked><span>Pagini Facebook</span></label><label class="check-row"><input id="source-google" type="checkbox" value="google" checked><span>Google · pagini Facebook</span></label><label class="check-row"><input id="source-ads" type="checkbox" value="ads"><span>Meta Ad Library</span></label></fieldset>
+              <label class="check-row variant-row"><input id="variants" type="checkbox" checked><span>Include forma fără diacritice</span></label><p class="field-help">Păstrează forma introdusă și adaugă varianta fără diacritice, când este diferită.</p>
+              <button class="button button-primary full" type="submit">Generează căutările</button><p id="settings-feedback" class="field-help" aria-live="polite"></p>
+            </form>
+          </section>
+          <section class="panel queue-panel" aria-labelledby="queue-title">
+            <div class="panel-heading"><div><h2 id="queue-title">Lista de căutări</h2><p id="queue-summary" class="muted">Alege domeniile și localitățile.</p></div><span class="step-label">PASUL 2</span></div>
+            <div class="capture-tip"><span class="tip-number">3</span><p>După deschiderea rezultatelor, apasă iconița extensiei și <strong>„Preia rezultatele vizibile”</strong>. Derulează manual pentru a afișa alte rezultate.</p></div>
+            <div class="filter-bar"><label class="sr-only" for="query-source-filter">Filtrează sursa</label><select id="query-source-filter"><option value="all">Toate sursele</option value="facebook">Facebook</option value="google">Google</option value="ads">Meta Ad Library</option></select><label class="check-row compact"><input id="only-pending" type="checkbox"><span>Doar nedeschise</span></label><span id="query-visible-count" class="muted"></span></div>
+            <div id="query-list" class="query-list"></div><div id="query-empty" class="empty-state" hidden><h3>Nicio căutare în acest filtru.</h3><p>Schimbă sursa sau afișează și căutările deschise.</p></div>
+            <div class="queue-footer"><button id="next-search-bottom" class="button button-primary" type="button">Deschide următoarea</button><span class="muted">Se deschide un singur tab.</span></div>
+          </section>
+        </div>
+      </section>
+      <section id="view-leads" class="view" hidden>
+        <div class="page-heading"><div><h1>Firme și date de contact.</h1><p>Date reunite din pagini Facebook, căutări și reclame. Linkul „Despre / Contact” deschide pagina pentru completarea datelor lipsă.</p></div><div class="button-group"><button id="add-manual" class="button button-secondary" type="button">Adaugă manual</button><button id="export-csv" class="button button-primary" type="button">Exportă CSV</button></div></div>
+        <div class="panel leads-panel"><div class="lead-toolbar"><div class="search-input-wrap"><label class="sr-only" for="lead-search">Caută în candidați</label><input id="lead-search" type="search" placeholder="Nume, telefon, e-mail, oraș…"></div><label class="sr-only" for="lead-status-filter">Stare candidat</label><select id="lead-status-filter"><option value="all">Toate stările</option><option value="de-verificat">De verificat</option><option value="potrivita">Potrivite</option><option value="nerelevanta">Nerelevante</option></select><label class="sr-only" for="lead-contact-filter">Filtru contacte</label><select id="lead-contact-filter"><option value="all">Toate contactele</option><option value="phone">Cu telefon</option><option value="email">Cu e-mail</option><option value="both">Cu telefon și e-mail</option><option value="missing">Cu date lipsă</option><option value="none">Fără telefon și e-mail</option></select><span id="lead-visible-count" class="muted"></span></div>
+          <div id="lead-contact-summary" class="contact-summary" aria-live="polite"></div>
+          <div class="table-scroll"><table class="contacts-table"><thead><tr><th>Firmă / pagină</th><th>Localitate</th><th>Telefon</th><th>E-mail</th><th>Website</th><th>Stare</th><th><span class="sr-only">Acțiuni</span></th></tr></thead><tbody id="lead-table-body"></tbody></table></div>
+          <div id="lead-empty" class="empty-state"><div class="empty-symbol" aria-hidden="true">FL</div><h3>Lista începe cu prima captură.</h3><p>Deschide o căutare, afișează rezultatele și preia-le din iconița extensiei.</p><button id="empty-to-search" class="button button-primary" type="button">Vezi căutările</button></div>
+          <div class="leads-footer"><span class="muted">CSV exportă lista filtrată. JSON salvează întreaga listă.</span><div class="button-group"><button id="export-json" type="button" class="button button-quiet">Exportă JSON</button><button id="import-json" type="button" class="button button-quiet">Importă JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></div></div>
+        </div>
+      </section>
+      <section id="view-guide" class="view guide" hidden>
+        <div class="page-heading"><div><h1>De la căutare la contacte.</h1><p>Navighezi la firmele relevante și preiei numele, telefoanele și e-mailurile afișate.</p></div></div>
+        <div class="guide-grid">
+          <article class="panel guide-card"><span class="guide-step">01</span><h2>Generează căutările</h2><p>Introdu localitatea cu diacritice, de exemplu „Zalău”, și domeniile, câte unul pe rând. Extensia păstrează forma originală și adaugă forma „Zalau”. Dacă introduci direct „Zalau”, nu reconstruiește automat diacriticele.</p><p>Limite: 10 localități, 50 de domenii și 1.000 de căutări distincte. Pentru o listă mai mare, lucrează în loturi.</p></article>
+          <article class="panel guide-card"><span class="guide-step">02</span><h2>Preia din toate sursele</h2><p>Deschide o căutare Facebook, Google sau Meta Ad Library. Așteaptă afișarea rezultatelor, apoi apasă iconița extensiei și „Preia rezultatele vizibile”. Se preiau numele, linkul Facebook și contactele recunoscute în fiecare rezultat vizibil.</p><p>Telefonul și e-mailul pot lipsi din descrierea rezultatului. Derulează manual și repetă captura pentru alte rezultate. Duplicatele cu același URL sunt reunite.</p></article>
+          <article class="panel guide-card"><span class="guide-step">03</span><h2>Completează din pagina firmei</h2><p>În listă, apasă „Despre / Contact”. Folosește contul Facebook în care ești deja autentificat. Afișează secțiunea cu datele firmei, deschide iconița extensiei și apasă „Preia datele paginii”. Contactele noi completează aceeași înregistrare.</p><p>În „Detalii” poți corecta numele, telefoanele, e-mailurile, website-ul și localitatea. Câmpurile de contact modificate manual sunt păstrate la capturile următoare. Înregistrările cu URL-uri diferite nu sunt unite doar după nume.</p></article>
+          <article class="panel guide-card"><span class="guide-step">04</span><h2>Exportă și păstrează</h2><p>CSV este compatibil cu Excel și folosește UTF-8 și separatorul punct și virgulă. Exportul respectă filtrele din lista de candidați. JSON păstrează toate înregistrările, notițele și configurația pentru reimport.</p><p>Datele rămân în profilul browserului și se pierd la dezinstalarea extensiei. Exportă JSON înainte de mutarea pe alt calculator sau dezinstalare.</p></article>
+        </div>
+        <div class="panel guide-notes"><h2>Ce înseamnă o captură</h2><p>Instrumentul citește elementele afișate în pagina curentă la apăsarea butonului. În rezultate, fiecare contact trebuie să aparțină blocului firmei. Pe pagina firmei, sunt căutate secțiunile de prezentare și contact. Extensia nu navighează automat prin toate paginile și nu deduce adrese de e-mail sau numere lipsă.</p><p>„Negăsit” nu confirmă că firma nu are telefon sau e-mail. Datele pot fi mai jos, într-o altă secțiune sau pot lipsi din pagina afișată. Contactele din imagini nu sunt recunoscute. Un rezultat Google poate conține informații vechi; firma, localitatea și contactele se confirmă în pagina sursă.</p><h3>O captură nu găsește nimic</h3><p>Afișează numele și datele de contact în tabul firmei sau al rezultatelor. Închide ferestrele care acoperă conținutul. Deschide popup-ul din acel tab și repetă captura. Dacă secțiunea nu este recunoscută, câmpurile se pot completa din „Detalii”. Structura paginilor poate varia; versiunea nu a fost validată într-un cont Facebook real.</p><h3>Actualizarea extensiei</h3><p>Înlocuiește fișierele în același folder instalat, apoi apasă „Reîncarcă” în chrome://extensions și redeschide dashboardul. Datele existente rămân compatibile. Exportul JSON păstrează o copie pentru restaurare.</p></div>
+      </section>
+      <footer class="app-footer"><span>Căutare firme locale · v1.1</span><span>Lista se păstrează în acest profil de browser.</span></footer>
+    </main>
+  </div>
+  <dialog id="lead-dialog" class="edit-dialog">
+    <form id="lead-form">
+      <div class="dialog-heading"><div><span class="eyebrow">CANDIDAT</span><h2 id="lead-dialog-title">Editează detaliile</h2></div><button id="close-dialog" class="icon-button" type="button" aria-label="Închide">×</button></div>
+      <input id="edit-id" type="hidden">
+      <label for="edit-name">Nume</label><input id="edit-name" type="text" maxlength="200" required>
+      <label for="edit-facebook">Link Facebook</label><input id="edit-facebook" type="url" maxlength="2048" placeholder="https://www.facebook.com/numelepaginii/" required>
+      <a id="edit-about" class="lead-about editor-about" href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer" hidden>Deschide Despre / Contact ↗</a>
+      <div class="form-row contact-fields">
+        <div><label for="edit-phones">Telefoane</label><textarea id="edit-phones" rows="2" maxlength="400" placeholder="Un număr pe rând" spellcheck="false" aria-describedby="edit-contact-help"></textarea></div>
+        <div><label for="edit-emails">E-mailuri</label><textarea id="edit-emails" rows="2" maxlength="3000" placeholder="O adresă pe rând" spellcheck="false" aria-describedby="edit-contact-help"></textarea></div>
+      </div>
+      <p id="edit-contact-help" class="field-help contact-help"></p>
+      <div class="form-row"><div><label for="edit-city">Localitate verificată</label><input id="edit-city" type="text" maxlength="120" placeholder="Se completează după verificare"></div><div><label for="edit-status">Stare</label><select id="edit-status"><option value="de-verificat">De verificat</option><option value="potrivita">Potrivită</option><option value="nerelevanta">Nerelevantă</option></select></div></div>
+      <label for="edit-website">Website</label><input id="edit-website" type="text" maxlength="2048" placeholder="https://exemplu.ro">
+      <label for="edit-note">Notițe</label><textarea id="edit-note" rows="4" maxlength="4000" placeholder="Servicii, probleme observate, informații de verificat…"></textarea>
+      <div id="edit-context" class="context-box" hidden></div><p id="edit-error" class="inline-error" role="alert"></p>
+      <div class="dialog-actions"><button id="delete-lead" class="button button-danger" type="button" hidden>Șterge candidatul</button><span class="spacer"></span><button id="cancel-edit" class="button button-secondary" type="button">Anulează</button><button id="save-lead" class="button button-primary" type="submit">Salvează</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -1278,3 +1278,27 @@ model SignupFunnelDaily {
  count Int @default(0)
  @@id([day, promoCode, utmCampaign, step])
 }
+
+// Admin-only prospecting records. They are separate from registered businesses.
+model ProspectLead {
+  id              String   @id @default(uuid()) @db.Uuid
+  version         Int      @default(1)
+  name            String
+  facebookUrl     String?  @unique
+  phones          String[] @default([])
+  emails          String[] @default([])
+  phonesEdited    Boolean  @default(false)
+  emailsEdited    Boolean  @default(false)
+  website         String   @default("")
+  cityQuery       String   @default("")
+  confirmedCity   String   @default("")
+  categoryQuery   String   @default("")
+  status          String   @default("de-verificat")
+  note            String   @default("")
+  sources         Json     @default("[]")
+  evidenceText    String   @default("")
+  addedAt         DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([lastSeenAt(sort: Desc), id])
+}

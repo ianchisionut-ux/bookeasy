@@ -24,11 +24,11 @@ export default async function CustomerAccountPage({ searchParams }: { searchPara
   return (
     <div className="themed-static-bg min-h-screen">
       <PublicHeader />
-      <main className="public-flow-page mx-auto max-w-md px-4 py-8 sm:py-12">
-        <h1 className="mb-6 text-3xl font-semibold tracking-tight">{customer ? 'Contul meu' : 'Intră în cont'}</h1>
-        {!session && query.registered === '1' && <p role="status" className="mb-5 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">Contul de afacere a fost creat. Intră în cont cu emailul și parola alese.</p>}
-        {!session && ['customer', 'business'].includes(query.deleted ?? '') && <p role="status" className="mb-5 rounded-xl bg-teal-50 p-4 text-sm text-teal-900">{query.deleted === 'business' ? 'Contul afacerii a fost șters. Accesul echipei și pagina publică au fost eliminate.' : 'Contul personal BookEasy a fost șters. Ai fost deconectat.'}</p>}
-        {hasFitness && <Link href="/fitness" className="card mb-5 flex items-center gap-3 p-5 text-[var(--brand-teal-dark)]"><Dumbbell size={24} /><span className="flex-1"><strong className="block text-sm">Programul meu Fitness</strong><span className="text-xs text-gray-500">Antrenamente, nutriție și sarcini zilnice</span></span><ArrowRight size={18} /></Link>}
+      <main className="ui-safe-inline ui-stack mx-auto max-w-md py-8 sm:py-12">
+        <h1 className="ui-page-title mb-2 text-center">{customer ? 'Contul meu' : 'Intră în cont'}</h1>
+        {!session && query.registered === '1' && <p role="status" className="ui-feedback" data-tone="success">Contul de afacere a fost creat. Intră în cont cu emailul și parola alese.</p>}
+        {!session && ['customer', 'business'].includes(query.deleted ?? '') && <p role="status" className="ui-feedback" data-tone="info">{query.deleted === 'business' ? 'Contul afacerii a fost șters. Accesul echipei și pagina publică au fost eliminate.' : 'Contul personal BookEasy a fost șters. Ai fost deconectat.'}</p>}
+        {hasFitness && <Link href="/fitness" className="card card-interactive ui-touch-target flex items-center gap-3 p-5 text-[var(--accent-hover)]"><Dumbbell size={24} className="shrink-0" aria-hidden /><span className="min-w-0 flex-1"><strong className="block text-sm">Programul meu Fitness</strong><span className="ui-caption ui-muted">Antrenamente, nutriție și sarcini zilnice</span></span><ArrowRight size={18} className="shrink-0" aria-hidden /></Link>}
         <CustomerAccount
           email={customer ? session?.user?.email ?? null : null}
           name={profile ? [profile.firstName, profile.lastName].filter(Boolean).join(' ') || null : null}
@@ -39,7 +39,7 @@ export default async function CustomerAccountPage({ searchParams }: { searchPara
           profile={profile}
           returnTo={query.next === '/fitness' ? '/fitness' : '/cont'}
         />
-        <ClientPageLinks className="mt-6" />
+        <ClientPageLinks className="mt-2" />
       </main>
     </div>
   )

@@ -5,6 +5,9 @@ import { company, consumerAuthorities } from '@/lib/company'
 import { CookiePreferencesButton } from '@/components/cookie-preferences-button'
 import { IntegrationsMarquee } from '@/components/ui/integrations-marquee'
 
+const footerFocus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+const footerNavLink = `flex min-h-[var(--control-min-height,44px)] min-w-0 items-center rounded-[var(--radius-control,12px)] py-2 text-left leading-snug [overflow-wrap:anywhere] transition-colors hover:text-white ${footerFocus}`
+
 export function PublicFooter({ cityNavigation }: { cityNavigation?: ReactNode } = {}) {
   const compact = Boolean(cityNavigation)
   const disputeLink = (
@@ -13,14 +16,14 @@ export function PublicFooter({ cityNavigation }: { cityNavigation?: ReactNode } 
       target="_blank"
       rel="nofollow noopener noreferrer"
       aria-label="Soluționarea Alternativă a Litigiilor prin ANPC"
-      className="block rounded-xl bg-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+      className={`block max-w-full rounded-xl bg-[var(--surface,#fff)] shadow-sm ${footerFocus}`}
     >
       <Image
         src="/legal/anpc-sal-250x50.png"
         alt="Soluționarea Alternativă a Litigiilor"
         width={250}
         height={50}
-        className="h-[50px] w-[250px]"
+        className="h-auto w-[250px] max-w-full"
         unoptimized
       />
     </a>
@@ -28,14 +31,14 @@ export function PublicFooter({ cityNavigation }: { cityNavigation?: ReactNode } 
 
   return <>
     <IntegrationsMarquee />
-    <footer className={`border-t border-[var(--border-soft)] bg-[var(--brand-ink)] px-4 text-white sm:px-6 ${compact ? 'py-4' : 'py-6'}`}>
+    <footer className={`border-t border-[var(--border-soft)] bg-[var(--brand-ink)] pl-[calc(var(--layout-gutter,1rem)_+_env(safe-area-inset-left,0px))] pr-[calc(var(--layout-gutter,1rem)_+_env(safe-area-inset-right,0px))] text-white ${compact ? 'py-4' : 'py-6'}`}>
       {cityNavigation}
       <div className={`mx-auto grid max-w-6xl border-b border-white/10 ${compact ? 'gap-3 pb-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]' : 'gap-5 pb-5 md:grid-cols-[1.2fr_1fr_1fr]'}`}>
-        <div>
-          {!compact && <p className="max-w-sm text-sm leading-relaxed text-white/65">Platformă SaaS pentru programări, clienți, echipe și comunicare automată.</p>}
+        <div className="min-w-0">
+          {!compact && <p className="max-w-sm text-sm leading-relaxed text-white/75">Platformă SaaS pentru programări, clienți, echipe și comunicare automată.</p>}
           <a
             href="https://play.google.com/store/apps/details?id=ro.bookeasy.app"
-            className={`inline-flex max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${compact ? '' : 'mt-3'}`}
+            className={`inline-flex max-w-full rounded-md ${footerFocus} ${compact ? '' : 'mt-3'}`}
           >
             <Image
               src="/google-play-badge-ro.png"
@@ -46,25 +49,25 @@ export function PublicFooter({ cityNavigation }: { cityNavigation?: ReactNode } 
               unoptimized
             />
           </a>
-          <p className="mt-2 text-xs text-white/50">{company.legalName} · CUI {company.cui}<br />{company.tradeRegistryNumber}</p>
+          <p className="mt-2 break-words text-xs leading-relaxed text-white/70">{company.legalName} · CUI {company.cui}<br />{company.tradeRegistryNumber}</p>
         </div>
-        <div>
+        <div className="min-w-0">
           <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand-green)]">Legal</h2>
-          <nav className={`mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-white/70 ${compact ? 'lg:grid-cols-1' : 'md:grid-cols-1'}`} aria-label="Documente legale">
-            <Link href="/contact" className="hover:text-white">Contact și suport</Link>
-            <Link href="/legal/termeni" className="hover:text-white">Termeni și condiții</Link>
-            <Link href="/legal/confidentialitate" className="hover:text-white">Confidențialitate</Link>
-            <Link href="/legal/cookies" className="hover:text-white">Politica de cookie-uri</Link>
-            <CookiePreferencesButton className="text-left hover:text-white" />
-            <Link href="/dpa" className="hover:text-white">DPA - Art. 28 GDPR</Link>
-            <Link href="/legal" className="hover:text-white">Informații legale</Link>
+          <nav className={`mt-1 grid grid-cols-2 gap-x-3 text-sm text-white/85 ${compact ? 'lg:grid-cols-1' : 'md:grid-cols-1'}`} aria-label="Documente legale">
+            <Link href="/contact" className={footerNavLink}>Contact și suport</Link>
+            <Link href="/legal/termeni" className={footerNavLink}>Termeni și condiții</Link>
+            <Link href="/legal/confidentialitate" className={footerNavLink}>Confidențialitate</Link>
+            <Link href="/legal/cookies" className={footerNavLink}>Politica de cookie-uri</Link>
+            <CookiePreferencesButton className={footerNavLink} />
+            <Link href="/dpa" className={footerNavLink}>DPA - Art. 28 GDPR</Link>
+            <Link href="/legal" className={footerNavLink}>Informații legale</Link>
           </nav>
         </div>
         <div className={compact ? 'sm:col-span-2 lg:col-span-1' : undefined}>
           <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand-green)]">Drepturi consumatori</h2>
-          <p className="mt-2 text-xs leading-relaxed text-white/65">Consumatorii pot sesiza ANPC sau pot consulta procedura de soluționare alternativă a litigiilor (SAL).</p>
+          <p className="mt-2 text-xs leading-relaxed text-white/75">Consumatorii pot sesiza ANPC sau pot consulta procedura de soluționare alternativă a litigiilor (SAL).</p>
           <div className={`mt-2 flex flex-wrap gap-2 text-xs ${compact ? 'items-center' : ''}`}>
-            <a href={consumerAuthorities.anpc} target="_blank" rel="nofollow noopener noreferrer" className="rounded-full border border-white/15 px-3 py-1.5 text-white/80 hover:border-white/35 hover:text-white">ANPC</a>
+            <a href={consumerAuthorities.anpc} target="_blank" rel="nofollow noopener noreferrer" className={`inline-flex min-h-[var(--control-min-height,44px)] items-center rounded-[var(--radius-control,12px)] border border-white/30 px-3 text-white/90 hover:border-white/60 hover:text-white ${footerFocus}`}>ANPC</a>
             {compact && disputeLink}
           </div>
         </div>
@@ -74,21 +77,21 @@ export function PublicFooter({ cityNavigation }: { cityNavigation?: ReactNode } 
           {disputeLink}
         </div>
       )}
-      <div className={`mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 text-center text-xs text-white/45 sm:flex-row sm:text-left ${compact ? 'mt-3' : 'mt-4'}`}>
-        <p>
+      <div className={`mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 text-center text-xs text-white/70 sm:flex-row sm:text-left ${compact ? 'mt-3' : 'mt-4'}`}>
+        <p className="min-w-0 break-words">
           © {new Date().getFullYear()} BookEasy · {!compact && <>{company.legalName} · CUI {company.cui} · </>}
           <a
             href="https://www.nextlevel-agency.ro"
             target="_blank"
             rel="noopener noreferrer"
-            className="transition hover:text-white"
+            className={`inline-flex min-h-[var(--control-min-height,44px)] items-center rounded-[var(--radius-control,12px)] transition-colors hover:text-white ${footerFocus}`}
           >
             Created by Nextlevel
           </a>
         </p>
-        <nav aria-label="Informații juridice" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-          <a href={`mailto:${company.legalEmail}`} className="transition hover:text-white">{company.legalEmail}</a>
-          {!compact && <Link href="/legal" className="transition hover:text-white">Documente legale</Link>}
+        <nav aria-label="Informații juridice" className="flex min-w-0 flex-wrap items-center justify-center gap-x-4">
+          <a href={`mailto:${company.legalEmail}`} className={footerNavLink}>{company.legalEmail}</a>
+          {!compact && <Link href="/legal" className={footerNavLink}>Documente legale</Link>}
         </nav>
       </div>
     </footer>

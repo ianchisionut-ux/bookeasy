@@ -127,12 +127,12 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   const promoField = <PromoCodeField value={promoCode} onChange={setPromoCode} open={launchOpen} onValidated={setPromoOffer} onVerificationError={markBlocked} locked={Boolean(lockedPromoCode)} />
   const SignupSurface = embedded ? 'div' : Card
   const signupCard = (
-    <SignupSurface className="w-full">
-      {embedded ? <h3 id="signup-title" className="mb-3 text-lg font-semibold">Datele contului</h3> : <>
-        <h1 id="signup-title" className="text-lg font-semibold mb-1">Creează contul afacerii</h1>
-        <p className="text-sm text-gray-500 mb-4">Primești un calendar de programări, link de rezervare și evidența clienților. Configurarea începe imediat, fără confirmare prin email.</p>
-      </>}
-      {lockedPromoCode && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm leading-6 text-emerald-950" role="status">
+    <SignupSurface className="ui-stack w-full">
+      {embedded ? <h3 id="signup-title" className="ui-section-title">Datele contului</h3> : <header className="space-y-2 text-center">
+        <h1 id="signup-title" className="ui-page-title">Creează contul afacerii</h1>
+        <p className="ui-muted text-sm leading-relaxed">Primești un calendar de programări, link de rezervare și evidența clienților. Configurarea începe imediat, fără confirmare prin email.</p>
+      </header>}
+      {lockedPromoCode && <div className="ui-feedback" data-tone={promoOffer ? 'success' : 'info'} role="status">
         <strong>Oferta din link: {lockedPromoCode}</strong>
         <p>{promoOffer
           ? promoOffer.freeUntilNotice
@@ -144,14 +144,14 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
       <form ref={formRef} aria-labelledby="signup-title" method="post" onSubmit={handleSubmit} onFocusCapture={event => {
         if (embedded) markEmbeddedView()
         if (event.target instanceof HTMLInputElement && !event.target.readOnly && !event.target.disabled) markStarted()
-      }} onInvalidCapture={() => markBlocked(lockedPromoCode ?? promoCode)} className="flex flex-col gap-3">
-        <div className={embedded ? 'grid gap-3 sm:grid-cols-2' : 'contents'}>
-          <div>
-            <label htmlFor="signup-email" className="text-sm text-gray-500 block mb-1.5">Email</label>
+      }} onInvalidCapture={() => markBlocked(lockedPromoCode ?? promoCode)} className="ui-stack">
+        <div className={embedded ? 'ui-form-grid' : 'ui-stack'}>
+          <div className="ui-form-field">
+            <label htmlFor="signup-email" className="ui-form-label">Email</label>
             <Input id="signup-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
-          <div>
-            <label htmlFor="signup-password" className="text-sm text-gray-500 block mb-1.5">Parolă</label>
+          <div className="ui-form-field">
+            <label htmlFor="signup-password" className="ui-form-label">Parolă</label>
             <Input
               type="password"
               id="signup-password"
@@ -169,10 +169,10 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
           <div className="pb-3">{promoField}</div>
         </details> : promoField}
         {promoOffer && !lockedPromoCode && <p className="text-xs leading-relaxed text-emerald-800">Ai acces la funcțiile PRO cât timp înscrierea ta în campanie este activă. Tariful ulterior afișat în ofertă este separat de acest acces.</p>}
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="ui-feedback" data-tone="error">{error}</p>}
         <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-gray-600"><input type="checkbox" checked={termsAccepted} onChange={event => {setTermsAccepted(event.target.checked);setPromoAccepted(event.target.checked&&hasPromo)}} disabled={Boolean(promoCode.trim())&&!promoOffer} required className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" /><span>Accept <Link href="/termeni-si-conditii" className="underline" target="_blank" rel="noopener noreferrer">termenii de utilizare</Link>{promoOffer?.freeUntilNotice?<> și <Link href="/legal/termeni#campanie-gratuita" className="underline" target="_blank" rel="noopener noreferrer">condițiile campaniei gratuite</Link>, fără obligație de plată. Un plan plătit viitor necesită notificare cu minimum 30 de zile înainte și acordul meu expres.</>:promoCode.trim()&&!promoOffer?' și oferta care va fi afișată după verificarea codului.':promoOffer?` și oferta validată: ${promoOffer.freeMonths} luni gratuite, apoi ${formatPlanPrice(promoOffer.regularMinor)}.`:` și abonamentul Standard de ${formatPlanPrice(prices.standardMinor)}. Pot solicita oprirea înaintea următoarei perioade.`}</span></label>
 
-        <Button type="submit" disabled={loading} className="mt-2">
+        <Button type="submit" disabled={loading} className="mt-1 w-full">
           {loading ? 'Se creează contul...' : 'Creează cont'}
         </Button>
       </form>
@@ -182,16 +182,16 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   if (embedded) return signupCard
 
   return (
-    <main className="public-flow-page themed-static-bg flex min-h-screen items-center justify-center px-3 py-6 sm:px-6 sm:py-10">
-      <div className="w-full max-w-sm flex flex-col items-center gap-6">
-        <Link href="/" className="flex items-center gap-2">
+    <main className="themed-static-bg ui-safe-inline flex min-h-screen items-center justify-center py-6 sm:py-10">
+      <div className="ui-stack w-full max-w-sm justify-items-center">
+        <Link href="/" className="ui-touch-target flex items-center gap-2">
           <Image src="/logo-mark-square.png" alt="bookeasy.ro" width={32} height={32} />
           <span className="font-semibold text-lg">bookeasy.ro</span>
         </Link>
         {signupCard}
-        <Link href="/login" className="text-sm text-[var(--accent-hover)] hover:underline">Ai deja o afacere? Intră în cont</Link>
+        <Link href="/login" className="ui-touch-target inline-flex items-center text-center text-sm text-[var(--accent-hover)] hover:underline">Ai deja o afacere? Intră în cont</Link>
         <ClientPageLinks />
-        <CookiePreferencesButton className="text-xs text-gray-500 underline hover:text-[var(--accent-hover)]" />
+        <CookiePreferencesButton className="ui-touch-target ui-muted text-xs underline hover:text-[var(--accent-hover)]" />
       </div>
     </main>
   )

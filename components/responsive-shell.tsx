@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { User, PanelLeftClose, PanelLeftOpen, Menu, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import {
   Calendar,
   MessagesSquare,
@@ -28,7 +29,7 @@ import { SidebarClock } from './sidebar-clock'
 import { CookiePreferencesButton } from './cookie-preferences-button'
 import type { BusinessPlan } from '@/lib/business-plans'
 
-const NAV_ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
+const NAV_ICONS: Record<string, LucideIcon> = {
   calendar: Calendar,
   fitness: Dumbbell,
   mesaje: MessagesSquare,
@@ -95,21 +96,61 @@ export function ResponsiveShell({
   const [accountOpen, setAccountOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const accountPanelId = useId()
+  const morePanelId = useId()
+  const drawer = useRef<HTMLDivElement>(null)
+  const drawerOpener = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()
   useEffect(() => {
     if (!accountOpen && !mobileMenuOpen) return
+    const panel = drawer.current
+    const opener = drawerOpener.current
+    const desktop = window.matchMedia('(min-width: 1024px)')
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const closeOnEscape = (event: KeyboardEvent) => {
+    function closeDrawers() {
+      setAccountOpen(false)
+      setMobileMenuOpen(false)
+    }
+    function onViewportChange(event: MediaQueryListEvent) {
+      if (event.matches) closeDrawers()
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || (event.key !== 'Escape' && event.key !== 'Tab')) return
+      // The support drawer is portaled above the account panel and handles its own keyboard events.
+      const anotherDialog = Array.from(document.querySelectorAll('[aria-modal="true"]')).some(
+        (dialog) => dialog !== panel && !panel?.contains(dialog) && dialog.getClientRects().length > 0,
+      )
+      if (anotherDialog) return
+
       if (event.key === 'Escape') {
-        setAccountOpen(false)
-        setMobileMenuOpen(false)
+        event.preventDefault()
+        closeDrawers()
+        return
+      }
+      if (!panel) return
+
+      const focusable = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'))
+        .filter((element) => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0)
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!first || !last) return
+      if (!panel.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault()
+        const target = event.shiftKey ? last : first
+        target.focus()
       }
     }
-    window.addEventListener('keydown', closeOnEscape)
+    panel?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+    window.addEventListener('keydown', onKeyDown)
+    desktop.addEventListener('change', onViewportChange)
     return () => {
       document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', closeOnEscape)
+      window.removeEventListener('keydown', onKeyDown)
+      desktop.removeEventListener('change', onViewportChange)
+      if (!desktop.matches && (document.activeElement === document.body || panel?.contains(document.activeElement))) {
+        opener?.focus({ preventScroll: true })
+      }
     }
   }, [accountOpen, mobileMenuOpen])
   const accent = accentColor || 'var(--accent)'
@@ -171,76 +212,80 @@ export function ResponsiveShell({
   const otherMobileItems = displayNavItems.filter((item) => !primaryMobileItems.some((primary) => primary.href === item.href))
 
   return (
-    <div className={`app-shell-theme ${nativeIos ? 'native-ios-shell' : ''} min-h-screen lg:grid transition-[grid-template-columns] ${sidebarCollapsed ? 'lg:grid-cols-[76px_1fr]' : 'lg:grid-cols-[188px_1fr]'}`}>
+    <div className={`app-shell-theme ${nativeIos ? 'native-ios-shell' : ''} min-h-screen lg:grid motion-safe:transition-[grid-template-columns] ${sidebarCollapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[188px_minmax(0,1fr)]'}`}>
       {/* header mobil, doar sub lg */}
-      <div className="app-shell-mobile-header lg:hidden sticky top-0 z-40 border-b border-white/70 bg-white screen-only">
-        <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-2">
-          <Link href={logoHref} prefetch={false} className="flex min-w-0 items-center gap-2">
-            <Image src="/logo-mark-square.png" alt="bookeasy.ro" width={28} height={28} className="shrink-0" />
-            <span className="min-w-0 leading-tight"><span className="block text-xs font-semibold text-gray-500">{logoLabel}</span>{profileName && <span className="block truncate text-sm font-bold">{profileName}</span>}</span>
+      <header className="app-shell-mobile-header sticky top-0 z-40 border-b border-[var(--border-soft)] bg-[var(--surface,#fff)] screen-only lg:hidden">
+        <div className="flex min-h-[60px] items-center justify-between gap-3 px-[var(--layout-gutter,1rem)] py-2">
+          <Link href={logoHref} prefetch={false} className="flex min-h-[var(--control-min-height,44px)] min-w-0 items-center gap-2 rounded-[var(--radius-control,12px)]">
+            <Image src="/logo-mark-square.png" alt="" width={28} height={28} className="shrink-0" />
+            <span className="min-w-0 leading-tight"><span className="block truncate text-xs font-semibold text-[var(--foreground-muted,#5d6d70)]">{logoLabel}</span>{profileName && <span className="block truncate text-sm font-bold">{profileName}</span>}</span>
           </Link>
           <button
-            onClick={() => setAccountOpen(true)}
+            type="button"
+            onClick={(event) => { drawerOpener.current = event.currentTarget; setAccountOpen(true) }}
             aria-label="Cont"
-            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm"
+            aria-haspopup="dialog"
+            aria-expanded={accountOpen}
+            aria-controls={accountOpen ? accountPanelId : undefined}
+            className="relative flex size-[var(--control-min-height,44px)] shrink-0 items-center justify-center rounded-full text-sm"
             style={{ background: accentColor ? `${accentColor}22` : 'var(--accent-soft)' }}
           >
-            <User size={16} />
+            <User size={18} aria-hidden="true" />
             {supportUnread>0&&notificationScope==='business'&&<span aria-label="Răspuns nou la suport" className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-600"/>}
           </button>
         </div>
 
-      </div>
+      </header>
 
       <nav aria-label="Navigare principală" className={`mobile-bottom-nav lg:hidden screen-only ${dashboardMobileItems.length > 0 ? 'mobile-bottom-nav--five' : ''}`}>
         {primaryMobileItems.map((item) => {
           const Icon = item.icon ? NAV_ICONS[item.icon] : null
           return <Link key={item.href} href={item.href} prefetch={false} aria-current={item.href === activeHref ? 'page' : undefined} className={'mobile-bottom-nav-item' + (item.href === activeHref ? ' is-active' : '')}>
-            <span className="relative">{Icon && <Icon size={21} />}{!!item.badge && <span className="mobile-bottom-nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>}</span>
+            <span className="relative">{Icon && <Icon size={21} aria-hidden="true" />}{!!item.badge && <span className="mobile-bottom-nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>}</span>
             <span>{item.href === '/superadmin/cereri' ? 'Cereri' : item.href === '/superadmin/tichete' ? 'Suport' : item.label}</span>
             {item.lockedTo && <span className="text-[9px] font-bold text-[#147f83]">{item.lockedTo}</span>}
           </Link>
         })}
-        <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Mai mult" aria-expanded={mobileMenuOpen} className={'mobile-bottom-nav-item' + (otherMobileItems.some((item) => item.href === activeHref) ? ' is-active' : '')}>
-          <Menu size={21} /><span>Mai mult</span>
+        <button type="button" onClick={(event) => { drawerOpener.current = event.currentTarget; setMobileMenuOpen(true) }} aria-label="Mai mult" aria-haspopup="dialog" aria-expanded={mobileMenuOpen} aria-controls={mobileMenuOpen ? morePanelId : undefined} className={'mobile-bottom-nav-item' + (otherMobileItems.some((item) => item.href === activeHref) ? ' is-active' : '')}>
+          <Menu size={21} aria-hidden="true" /><span>Mai mult</span>
         </button>
       </nav>
 
       {mobileMenuOpen && <div className="lg:hidden fixed inset-0 z-50 screen-only">
-        <button type="button" className="absolute inset-0 w-full bg-black/40" aria-label="Închide meniul" onClick={() => setMobileMenuOpen(false)} />
-        <div className="mobile-more-sheet absolute inset-x-0 bottom-0 bg-white p-4 overflow-y-auto">
-          <div className="flex items-center justify-between mb-3"><h2 className="text-lg font-semibold">Mai mult</h2><button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Închide meniul" className="p-2"><X size={20}/></button></div>
+        <button type="button" className="absolute inset-0 w-full bg-black/40" aria-label="Închide meniul" tabIndex={-1} onClick={() => setMobileMenuOpen(false)} />
+        <div ref={drawer} id={morePanelId} role="dialog" aria-modal="true" aria-label="Mai mult" className="mobile-more-sheet absolute inset-x-0 bottom-0 overflow-y-auto overscroll-contain bg-[var(--surface,#fff)] px-[var(--layout-gutter,1rem)] pt-3">
+          <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Mai mult</h2><button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Închide meniul" className="grid size-[var(--control-min-height,44px)] shrink-0 place-items-center rounded-[var(--radius-control,12px)] hover:bg-[var(--surface-muted)]"><X size={20} aria-hidden="true" /></button></div>
           <div className="grid grid-cols-2 gap-2">
             {otherMobileItems.map((item) => {
               const Icon = item.icon ? NAV_ICONS[item.icon] : null
-              return <Link key={item.href} href={item.href} prefetch={false} onClick={() => setMobileMenuOpen(false)} className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl bg-[var(--surface-muted)] px-3 text-sm font-medium">
-                {Icon && <Icon size={18}/>}<span className="min-w-0 break-words">{item.label}</span>{item.lockedTo && <span className="ml-auto rounded-full bg-[#e8f7f4] px-2 py-0.5 text-[10px] font-bold text-[#147f83]">{item.lockedTo}</span>}{!!item.badge && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-xs text-white">{item.badge}</span>}
+              return <Link key={item.href} href={item.href} prefetch={false} onClick={() => setMobileMenuOpen(false)} aria-current={item.href === activeHref ? 'page' : undefined} className="flex min-h-[max(3rem,var(--control-min-height,44px))] min-w-0 flex-wrap items-center gap-2 rounded-[var(--radius-control,12px)] bg-[var(--surface-muted)] px-3 py-2 text-sm font-medium leading-snug aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--accent-hover)]">
+                {Icon && <Icon size={18} className="shrink-0" aria-hidden="true" />}<span className="min-w-0 flex-[1_1_3rem] break-words">{item.label}</span>{item.lockedTo && <span className="ml-auto rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-hover)]">{item.lockedTo}</span>}{!!item.badge && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-xs text-white">{item.badge}</span>}
               </Link>
             })}
-            <CookiePreferencesButton onOpen={() => setMobileMenuOpen(false)} className="flex min-h-12 items-center rounded-xl bg-[var(--surface-muted)] px-3 text-left text-sm font-medium" />
+            <CookiePreferencesButton onOpen={() => setMobileMenuOpen(false)} className="flex min-h-[max(3rem,var(--control-min-height,44px))] min-w-0 items-center rounded-[var(--radius-control,12px)] bg-[var(--surface-muted)] px-3 py-2 text-left text-sm font-medium leading-snug break-words" />
           </div>
         </div>
       </div>}
 
       {/* popover de cont, doar sub lg, doar cand e deschis */}
       {accountOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex justify-end screen-only lg:hidden">
           <div className="absolute inset-0 bg-black/30" onClick={() => setAccountOpen(false)} />
-          <aside className="relative w-64 max-w-[80vw] bg-white h-full p-4 app-shell-account-sheet flex flex-col gap-1 overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
+          <div ref={drawer} id={accountPanelId} role="dialog" aria-modal="true" aria-label="Cont" className="app-shell-account-sheet relative flex h-full w-64 max-w-[85vw] flex-col gap-1 overflow-y-auto overscroll-contain bg-[var(--surface,#fff)] px-[var(--layout-gutter,1rem)]">
+            <div className="mb-4 flex items-center justify-between gap-2">
               <span className="font-semibold">Cont</span>
-              <button onClick={() => setAccountOpen(false)} aria-label="Închide" className="w-8 h-8 flex items-center justify-center">
-                ✕
+              <button type="button" onClick={() => setAccountOpen(false)} aria-label="Închide" className="grid size-[var(--control-min-height,44px)] shrink-0 place-items-center rounded-[var(--radius-control,12px)] hover:bg-[var(--surface-muted)]">
+                <X size={20} aria-hidden="true" />
               </button>
             </div>
             <div>{accountContent}</div>
-          </aside>
+          </div>
         </div>
       )}
 
       {/* sidebar fix, doar de la lg in sus */}
       <aside className="app-shell-sidebar hidden lg:flex flex-col gap-1 p-3" style={{ '--sidebar-tint': softTint } as React.CSSProperties}>
-        <button onClick={() => setSidebarCollapsed(v => !v)} className="self-start ml-1 w-9 h-9 rounded-xl flex items-center justify-center hover:bg-white/70" aria-label={sidebarCollapsed ? 'Extinde meniul' : 'Restrânge meniul'}>{sidebarCollapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button>
+        <button type="button" onClick={() => setSidebarCollapsed(v => !v)} className="ml-1 grid size-[var(--control-min-height,44px)] place-items-center self-start rounded-[var(--radius-control,12px)] hover:bg-[var(--surface,#fff)]" aria-label={sidebarCollapsed ? 'Extinde meniul' : 'Restrânge meniul'} aria-expanded={!sidebarCollapsed}>{sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}</button>
         {!sidebarCollapsed && profileName && <p className="font-semibold text-base px-3 mb-1 truncate">{profileName}</p>}
         {!sidebarCollapsed && <SidebarClock />}
         {displayNavItems.map((item) => {
@@ -251,19 +296,22 @@ export function ResponsiveShell({
               key={item.href}
               href={item.href}
               prefetch={false}
-              className="flex items-center gap-2.5 rounded-xl border-l-[3px] px-3 py-2.5 text-sm font-medium transition"
+              aria-current={active ? 'page' : undefined}
+              aria-label={sidebarCollapsed ? item.label : undefined}
+              title={sidebarCollapsed ? item.label : undefined}
+              className="flex min-h-[var(--control-min-height,44px)] min-w-0 items-center gap-2.5 rounded-[var(--radius-control,12px)] border-l-[3px] px-3 py-2.5 text-sm font-medium leading-snug transition-colors hover:bg-[var(--surface,#fff)]"
               style={
                 active
                   ? { background: 'var(--brand-teal-dark)', color: 'white', borderLeftColor: accent, boxShadow: '0 9px 22px -12px rgba(20,127,131,.7)' }
                   : { color: 'var(--foreground-muted, #4b5563)', borderLeftColor: 'transparent' }
               }
             >
-              {Icon && <Icon size={16} />}
-              {!sidebarCollapsed && <span className="flex-1">{item.label}</span>}
+              {Icon && <Icon size={16} className="shrink-0" aria-hidden="true" />}
+              {!sidebarCollapsed && <span className="min-w-0 flex-1 break-words">{item.label}</span>}
               {item.lockedTo && !sidebarCollapsed && <span className="rounded-full bg-[#e8f7f4] px-2 py-0.5 text-[9px] font-bold text-[#147f83]">{item.lockedTo}</span>}
               {!!item.badge && (
                 <span
-                  className={`text-xs bg-red-600 text-white rounded-full px-1.5 py-0.5 min-w-[18px] text-center ${item.href === '/dashboard/mesaje' || item.href === '/dashboard/programari' ? 'animate-pulse' : ''}`}
+                  className={`text-xs bg-red-600 text-white rounded-full px-1.5 py-0.5 min-w-[18px] text-center ${item.href === '/dashboard/mesaje' || item.href === '/dashboard/programari' ? 'motion-safe:animate-pulse' : ''}`}
                 >
                   {item.badge}
                 </span>
@@ -279,7 +327,7 @@ export function ResponsiveShell({
           <Image src="/logo.png" alt="bookeasy.ro" width={800} height={471} className="w-full h-auto opacity-50" />
         </div>}
         {!sidebarCollapsed && accountContent}
-        {!sidebarCollapsed && <CookiePreferencesButton className="px-3 py-2 text-left text-xs text-gray-600 hover:underline" />}
+        {!sidebarCollapsed && <CookiePreferencesButton className="min-h-[var(--control-min-height,44px)] rounded-[var(--radius-control,12px)] px-3 py-2 text-left text-xs text-[var(--foreground-muted,#5d6d70)] hover:underline" />}
       </aside>
 
       <main className="app-shell-content min-w-0 pb-20 lg:pb-0">{children}</main>

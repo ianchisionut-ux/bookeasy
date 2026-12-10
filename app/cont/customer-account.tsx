@@ -162,67 +162,67 @@ export default function CustomerAccount({ email, name, googleAccount, businessSe
   }
 
   if (email) return (
-    <section className="card p-6">
-      <div className="mb-4 flex items-center gap-3">
+    <section className="card ui-stack p-4 sm:p-6">
+      <div className="flex items-center gap-3">
         <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-hover)]"><UserRound size={24} /></span>
-        <div className="min-w-0"><h2 className="font-semibold">{name || 'Bine ai revenit!'}</h2><p className="break-all text-sm text-gray-600">{email}</p></div>
+        <div className="min-w-0"><h2 className="ui-section-title">{name || 'Bine ai revenit!'}</h2><p className="ui-muted break-words text-sm">{email}</p></div>
       </div>
-      <p className="mb-5 text-sm text-gray-600">{googleAccount ? 'Ești conectat cu Google. Folosește acest cont la rezervare pentru recenzii verificate după vizită.' : 'Ești conectat cu email și parolă. Alege o afacere și rezervă serviciul dorit.'}</p>
+      <p className="ui-muted text-sm leading-relaxed">{googleAccount ? 'Ești conectat cu Google. Folosește acest cont la rezervare pentru recenzii verificate după vizită.' : 'Ești conectat cu email și parolă. Alege o afacere și rezervă serviciul dorit.'}</p>
       {profile && <ClientProfileForm profile={profile} />}
       <Link href="/descopera" className="btn-primary flex min-h-11 items-center justify-center">Descoperă și rezervă</Link>
-      <button type="button" onClick={() => signOut({ callbackUrl: '/cont' })} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 text-sm text-gray-600"><LogOut size={17} /> Deconectare</button>
+      <button type="button" onClick={() => signOut({ callbackUrl: '/cont' })} className="ui-touch-target ui-muted flex w-full items-center justify-center gap-2 text-sm"><LogOut size={17} aria-hidden /> Deconectare</button>
       <AccountDeletionCard kind="customer" accountName={email} />
     </section>
   )
 
   if (businessSession) return (
-    <section className="card space-y-4 p-6">
-      <p className="text-sm text-gray-600">Ești conectat la contul unei afaceri. Pentru a folosi contul personal, deconectează-te mai întâi.</p>
+    <section className="card ui-stack p-4 sm:p-6">
+      <p className="ui-muted text-sm leading-relaxed">Ești conectat la contul unei afaceri. Pentru a folosi contul personal, deconectează-te mai întâi.</p>
       <Link href="/dashboard" className="btn-primary flex min-h-11 w-full items-center justify-center">Deschide afacerea</Link>
       <button type="button" onClick={() => signOut({ callbackUrl: '/cont' })} className="btn-secondary min-h-11 w-full">Deconectare</button>
     </section>
   )
 
   return (
-    <section className="card p-5 sm:p-6">
+    <section className="card ui-stack p-4 sm:p-6">
       {googleAvailable && (
-        <div className="mb-5">
-          <button type="button" disabled={busy} onClick={googleLogin} aria-describedby="google-account-note" className="btn-secondary flex min-h-12 w-full items-center justify-center gap-2.5 bg-white disabled:opacity-60">
+        <div>
+          <button type="button" disabled={busy} onClick={googleLogin} aria-describedby="google-account-note" className="btn-secondary flex min-h-12 w-full items-center justify-center gap-2.5">
             <Image src="/google-sign-in-g.png" alt="" width={200} height={204} unoptimized className="h-auto w-5 shrink-0" />
             Continuă cu Google
           </button>
-          <p id="google-account-note" className="mt-1 text-xs text-gray-600">Pentru contul personal</p>
+          <p id="google-account-note" className="ui-form-hint mt-1 text-center">Pentru contul personal</p>
         </div>
       )}
-      {notice && <div role="status" className="mb-4 text-sm text-teal-800"><p>{notice}</p>{nativeFlow && <a href={`/api/auth/native/login?flow=${encodeURIComponent(nativeFlow.id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block underline">Deschide Google</a>}</div>}
-      <form method="post" onSubmit={event => {
+      {notice && <div role="status" className="ui-feedback" data-tone="info"><p>{notice}</p>{nativeFlow && <a href={`/api/auth/native/login?flow=${encodeURIComponent(nativeFlow.id)}`} target="_blank" rel="noopener noreferrer" className="ui-touch-target inline-flex items-center underline">Deschide Google</a>}</div>}
+      <form method="post" aria-label={register ? 'Date cont personal' : 'Date de autentificare'} onSubmit={event => {
         event.preventDefault()
         if (!busy && !needsAccountChoice) void submitCredentials()
-      }} className="space-y-4">
-        {register && <h2 className="text-lg font-semibold">Creează cont personal</h2>}
-        <div><label htmlFor="customer-email" className="mb-1.5 block text-sm font-medium">Email</label><input id="customer-email" className="input-field w-full" type="email" autoComplete="email" maxLength={254} required value={address} disabled={busy} onChange={(event) => { setAddress(event.target.value); setNeedsAccountChoice(false) }} /></div>
-        <div><label htmlFor="customer-password" className="mb-1.5 block text-sm font-medium">Parolă</label><input id="customer-password" className="input-field w-full" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} maxLength={register ? 72 : undefined} required value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setNeedsAccountChoice(false) }} />{register && <p className="mt-1 text-xs text-gray-500">Cel puțin 8 caractere.</p>}</div>
-        {register && <div><label htmlFor="customer-confirm" className="mb-1.5 block text-sm font-medium">Confirmă parola</label><input id="customer-confirm" className="input-field w-full" type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={confirm} disabled={busy} onChange={(event) => setConfirm(event.target.value)} /></div>}
-        {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      }} className="ui-stack">
+        {register && <h2 className="ui-section-title">Creează cont personal</h2>}
+        <div className="ui-form-field"><label htmlFor="customer-email" className="ui-form-label">Email</label><input id="customer-email" className="input-field w-full" type="email" autoComplete="email" maxLength={254} required value={address} disabled={busy} onChange={(event) => { setAddress(event.target.value); setNeedsAccountChoice(false) }} /></div>
+        <div className="ui-form-field"><label htmlFor="customer-password" className="ui-form-label">Parolă</label><input id="customer-password" className="input-field w-full" type="password" aria-describedby={register ? 'customer-password-hint' : undefined} autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} maxLength={register ? 72 : undefined} required value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setNeedsAccountChoice(false) }} />{register && <p id="customer-password-hint" className="ui-form-hint">Cel puțin 8 caractere.</p>}</div>
+        {register && <div className="ui-form-field"><label htmlFor="customer-confirm" className="ui-form-label">Confirmă parola</label><input id="customer-confirm" className="input-field w-full" type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={confirm} disabled={busy} onChange={(event) => setConfirm(event.target.value)} /></div>}
+        {error && <p role="alert" className="ui-feedback" data-tone="error">{error}</p>}
         {needsAccountChoice ? (
-          <div className="space-y-2 rounded-xl bg-teal-50 p-3">
-            <p role="status" className="text-sm text-teal-900">Datele se potrivesc ambelor conturi. Alege contul pe care vrei să-l deschizi.</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="ui-feedback space-y-2" data-tone="info">
+            <p role="status">Datele se potrivesc ambelor conturi. Alege contul pe care vrei să-l deschizi.</p>
+            <div className="ui-form-grid">
               <button type="button" className="btn-secondary min-h-11 text-sm" disabled={busy} onClick={() => void submitCredentials('customer')}>Cont personal</button>
               <button type="button" className="btn-secondary min-h-11 text-sm" disabled={busy} onClick={() => void submitCredentials('business')}>Afacerea mea</button>
             </div>
           </div>
         ) : (
-          <button type="submit" disabled={busy} className="btn-primary min-h-12 w-full disabled:opacity-60">{busy ? 'Se procesează...' : register ? 'Creează contul' : 'Intră în cont'}</button>
+          <button type="submit" disabled={busy} className="btn-primary min-h-12 w-full">{busy ? 'Se procesează...' : register ? 'Creează contul' : 'Intră în cont'}</button>
         )}
-        {!register && <Link href="/forgot-password" className="block text-center text-sm text-[var(--accent-hover)] hover:underline">Ai uitat parola?</Link>}
+        {!register && <Link href="/forgot-password" className="ui-touch-target inline-flex items-center justify-center text-sm text-[var(--accent-hover)] hover:underline">Ai uitat parola?</Link>}
       </form>
-      <div className="mt-5 flex flex-wrap justify-center gap-x-4 border-t border-[var(--border-soft)] pt-2 text-sm font-semibold text-[var(--accent-hover)]">
-        <button type="button" disabled={busy} onClick={() => changeRegister(!register)} className="min-h-11 underline">{register ? 'Înapoi la autentificare' : 'Creează cont personal'}</button>
-        <Link href="/signup" className="inline-flex min-h-11 items-center underline">Creează cont de afacere</Link>
+      <div className="ui-cluster justify-center border-t border-[var(--border-soft)] pt-2 text-sm font-semibold text-[var(--accent-hover)]">
+        <button type="button" disabled={busy} onClick={() => changeRegister(!register)} className="ui-touch-target underline">{register ? 'Înapoi la autentificare' : 'Creează cont personal'}</button>
+        <Link href="/signup" className="ui-touch-target inline-flex items-center underline">Creează cont de afacere</Link>
       </div>
-      <p className="mt-5 text-center text-xs leading-relaxed text-gray-500">Prin continuare accepți <Link href="/termeni-si-conditii" className="underline">Termenii</Link> și <Link href="/politica-de-confidentialitate" className="underline">Politica de confidențialitate</Link>.</p>
-      <Link href="/stergere-cont" className="mt-3 block py-2 text-center text-xs text-gray-600 underline">Ștergerea unui cont existent și a datelor</Link>
+      <p className="ui-caption ui-muted text-center">Prin continuare accepți <Link href="/termeni-si-conditii" className="underline">Termenii</Link> și <Link href="/politica-de-confidentialitate" className="underline">Politica de confidențialitate</Link>.</p>
+      <Link href="/stergere-cont" className="ui-touch-target ui-caption ui-muted inline-flex items-center justify-center text-center underline">Ștergerea unui cont existent și a datelor</Link>
     </section>
   )
 }

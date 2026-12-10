@@ -1,108 +1,5 @@
 @import "tailwindcss";
-
-:root {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-
-  /* Identitatea BookEasy este extrasă exclusiv din noul logo. */
-  --brand-teal: #1aa2a5;
-  --brand-teal-dark: #147f83;
-  --brand-teal-soft: #e8f7f6;
-  --brand-green: #7fbd42;
-  --brand-green-dark: #5f9630;
-  --brand-green-soft: #eff8e7;
-  --brand-gray: #858b8e;
-  --brand-ink: #263b3f;
-
-  --accent: var(--brand-teal);
-  --accent-hover: var(--brand-teal-dark);
-  --accent-soft: var(--brand-teal-soft);
-
-  --surface: #ffffff;
-  --surface-muted: #f4f8f7;
-  --border-soft: #dfe9e7;
-  --foreground: var(--brand-ink);
-  --foreground-muted: #5d6d70;
-
-  --radius-card: 20px;
-  --radius-pill: 999px;
-
-  --shadow-card: 0 2px 8px rgba(38, 59, 63, 0.04), 0 12px 24px -8px rgba(38, 59, 63, 0.09);
-  --shadow-card-hover: 0 4px 12px rgba(38, 59, 63, 0.06), 0 16px 32px -8px rgba(38, 59, 63, 0.14);
-}
-
-button, input, select, textarea {
-  font-family: var(--font-sans);
-}
-
-body {
-  font-family: var(--font-sans);
-  color: var(--brand-ink);
-  background: var(--surface-muted);
-}
-
-.card {
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: var(--radius-card);
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  box-shadow: var(--shadow-card);
-}
-
-.card-interactive {
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
-}
-.card-interactive:hover {
-  box-shadow: var(--shadow-card-hover);
-}
-
-.pill {
-  border-radius: var(--radius-pill);
-}
-
-.btn-primary {
-  text-align: center;
-  background: linear-gradient(135deg, var(--brand-teal-dark), var(--brand-teal));
-  color: white;
-  border-radius: var(--radius-pill);
-  padding: 0.65rem 1.5rem;
-  font-weight: 600;
-  font-size: 0.875rem;
-  box-shadow: 0 8px 22px -10px rgba(20, 127, 131, 0.7);
-  transition: opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
-}
-.btn-primary:hover {
-  opacity: 0.92;
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px -10px rgba(20, 127, 131, 0.78);
-}
-.btn-primary:disabled {
-  background: #b8c5c4;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  text-align: center;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(38, 59, 63, 0.13);
-  border-radius: var(--radius-pill);
-  padding: 0.65rem 1.5rem;
-  font-weight: 600;
-  font-size: 0.875rem;
-  box-shadow: 0 5px 16px -12px rgba(38, 59, 63, 0.5);
-  transition: background 0.15s ease, transform 0.15s ease;
-}
-.btn-secondary:hover {
-  background: white;
-  transform: translateY(-1px);
-}
-
-/* Layout utilities such as flex, block and w-full can override these defaults. */
-@layer components {
-  .btn-primary, .btn-secondary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-}
+@import "./design-system.css";
 
 .public-flow-actions {
   display: flex;
@@ -114,7 +11,7 @@ body {
 }
 .public-flow-actions > :is(a, button) {
   max-width: 100%;
-  min-height: 44px;
+  min-height: var(--control-min-height);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -123,51 +20,6 @@ body {
 .public-flow-page { text-align:center; }
 .public-flow-page :is(h1,h2,h3,p,label) { text-align:center; }
 .public-flow-page form > :is(.btn-primary,.btn-secondary) { margin-inline:auto; }
-
-.accent-pill {
-  background: var(--accent);
-  color: white;
-  border-radius: var(--radius-pill);
-}
-
-.input-field {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(38, 59, 63, 0.14);
-  border-radius: 12px;
-  padding: 0.6rem 0.9rem;
-  font-size: 0.875rem;
-  transition: border-color 0.15s ease;
-}
-.input-field:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-/* Cadru unic pentru toate paginile de administrare: fluid și pe telefon,
-   și pe desktop, cu margini interioare constante. */
-.dashboard-page {
-  width: 100%;
-  max-width: none;
-  padding: 1rem;
-}
-
-.dashboard-card-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-}
-
-@media (min-width: 1024px) {
-  .dashboard-page {
-    padding: 2rem;
-  }
-
-  .dashboard-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-  }
-}
 
 .themed-static-bg,
 .app-shell-theme {
@@ -673,14 +525,6 @@ body {
     font-size: 0.8rem;
   }
 
-  /* Safari (iPhone) dă zoom automat la focus pe inputuri sub 16px — foarte deranjant */
-  .input-field,
-  input[type='date'],
-  input[type='datetime-local'],
-  input[type='time'],
-  select {
-    font-size: 16px !important;
-  }
 }
 /* Navigare și comenzi optimizate pentru telefon */
 .mobile-bottom-nav {
@@ -735,7 +579,7 @@ body {
 }
 .mobile-more-sheet {
   max-height: 75dvh;
-  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  padding-bottom: max(20px, var(--app-safe-bottom, var(--safe-area-bottom)));
   border-radius: 22px 22px 0 0;
 }
 @media (min-width: 1024px) {

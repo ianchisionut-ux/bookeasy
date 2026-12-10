@@ -82,7 +82,7 @@ export default async function CalendarPage() {
     <div key={business.slug} className="min-w-0 space-y-2">
       {hasPublicPages && <BusinessPublicLinks slug={business.slug} category={business.category} compact includeBooking />}
       {(!hasPublicPages || !business.publicListed || !business.accountActive) && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-amber-900">
+        <p className="ui-feedback ui-cluster" data-tone="warning">
           {!hasPublicPages ? 'Linkurile publice sunt indisponibile pentru această categorie.'
             : !business.accountActive ? 'Previzualizare · cont suspendat.'
             : 'Previzualizare · pagina este ascunsă pentru clienți.'}

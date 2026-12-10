@@ -3,18 +3,19 @@ import Image from 'next/image'
 
 export function PublicHeader() {
   return (
-    <header className="client-public-header border-b border-[var(--border-soft)] flex items-center justify-between bg-white/95 backdrop-blur gap-3">
-      <Link href="/descopera" className="flex items-center gap-2 min-w-0">
-        <Image src="/logo-mark-square.png" alt="bookeasy.ro" width={34} height={34} className="shrink-0" /><span className="font-semibold text-sm text-[var(--brand-ink)] sm:text-base truncate">bookeasy.ro</span>
+    <header className="client-public-header flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[var(--border-soft)] bg-[var(--surface,#fff)]">
+      <Link href="/descopera" className="flex min-h-[var(--control-min-height,44px)] min-w-0 items-center gap-2 rounded-[var(--radius-control,12px)]">
+        <Image src="/logo-mark-square.png" alt="" width={34} height={34} className="shrink-0" />
+        <span className="truncate text-sm font-semibold text-[var(--foreground,var(--brand-ink))] sm:text-base">bookeasy.ro</span>
       </Link>
-      <nav className="flex items-center gap-2 sm:gap-4 text-sm shrink-0">
+      <nav aria-label="Navigare publică" className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1 text-xs sm:gap-3 sm:text-sm">
         <Link
           href="/descopera"
-          className="text-gray-500 hover:text-[var(--brand-teal-dark)] transition whitespace-nowrap"
+          className="inline-flex min-h-[var(--control-min-height,44px)] items-center rounded-[var(--radius-control,12px)] px-2 font-medium whitespace-nowrap text-[var(--foreground-muted,#5d6d70)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--accent-hover)]"
         >
           Descoperă
         </Link>
-        <Link href="/cont" className="btn-secondary text-xs sm:text-sm py-1.5 px-3 sm:px-4 whitespace-nowrap">
+        <Link href="/cont" className="btn-secondary min-h-[var(--control-min-height,44px)] whitespace-nowrap px-3 text-xs sm:px-4 sm:text-sm">
           Intră în cont
         </Link>
       </nav>
