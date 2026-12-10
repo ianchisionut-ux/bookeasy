@@ -5,6 +5,7 @@ import { CONTACT_EMAIL, resendGet } from './platform-email'
 
 const LEGACY_BUSINESS_INVITATION_SUBJECT = 'Descoperă BookEasy — invitație pentru afacerea ta'
 export const INVITATION_ARCHIVE_WARNING = 'Invitația a fost trimisă, dar nu apare încă în Trimise. Folosește sincronizarea din Email.'
+export const INVITATION_PRIVATE_LINK_PLACEHOLDER = '[link privat disponibil în emailul destinatarului]'
 
 const invitationUrl = /https?:\/\/(?:www\.)?bookeasy\.ro\/invitatie-afacere\/([a-f0-9]{64})/gi
 
@@ -19,10 +20,10 @@ export function invitationTokenFromContent(text: string | null | undefined, html
 // Only the recipient's copy should contain the one-time enrollment credential.
 export function redactInvitationContent(content: { text: string; html: string }) {
   return {
-    text: content.text.replace(invitationUrl, '[link privat disponibil în emailul destinatarului]'),
+    text: content.text.replace(invitationUrl, INVITATION_PRIVATE_LINK_PLACEHOLDER),
     html: content.html
       .replace(/href=(['"])https?:\/\/(?:www\.)?bookeasy\.ro\/invitatie-afacere\/[a-f0-9]{64}\1/gi, 'href="#"')
-      .replace(invitationUrl, '[link privat disponibil în emailul destinatarului]'),
+      .replace(invitationUrl, INVITATION_PRIVATE_LINK_PLACEHOLDER),
   }
 }
 

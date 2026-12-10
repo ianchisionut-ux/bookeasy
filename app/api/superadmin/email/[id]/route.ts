@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { deleteR2File, r2Url } from '@/lib/r2-storage'
 import { restoreReceivedEmailHtml } from '@/lib/platform-email'
-import { BUSINESS_INVITATION_SUBJECT } from '@/lib/business-invitation-history'
+import { INVITATION_PRIVATE_LINK_PLACEHOLDER } from '@/lib/business-invitation-history'
 
 async function authorized() {
   const session = await auth()
@@ -62,9 +62,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     if (attachment.storageKey) await deleteR2File(r2Url(attachment.storageKey)).catch((error) =>
       console.error('[email] R2 cleanup failed:', error))
   }
-  if (email.direction === 'outbound' && email.subject === BUSINESS_INVITATION_SUBJECT &&
-      (email.bodyText.includes('[link privat disponibil în emailul destinatarului]') ||
-       email.bodyHtml?.includes('[link privat disponibil în emailul destinatarului]'))) {
+  if (email.direction === 'outbound' && (email.bodyText.includes(INVITATION_PRIVATE_LINK_PLACEHOLDER) ||
+      email.bodyHtml?.includes(INVITATION_PRIVATE_LINK_PLACEHOLDER))) {
     // Keep only the opaque provider ID so a later Resend synchronization cannot
     // recreate an invitation the administrator permanently deleted.
     await prisma.$transaction([
