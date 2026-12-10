@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
+import { resolveInvitationSubject } from './business-invitation-email'
 import { prisma } from './prisma'
 import { CONTACT_EMAIL, resendGet } from './platform-email'
 
-export const BUSINESS_INVITATION_SUBJECT = 'Descoperă BookEasy — invitație pentru afacerea ta'
+const LEGACY_BUSINESS_INVITATION_SUBJECT = 'Descoperă BookEasy — invitație pentru afacerea ta'
 export const INVITATION_ARCHIVE_WARNING = 'Invitația a fost trimisă, dar nu apare încă în Trimise. Folosește sincronizarea din Email.'
 
 const invitationUrl = /https?:\/\/(?:www\.)?bookeasy\.ro\/invitatie-afacere\/([a-f0-9]{64})/gi
@@ -49,7 +50,10 @@ export async function archiveSentBusinessInvitation(input: {
   })
 }
 
-type InvitationForSync = { id: string; email: string; tokenHash: string; sentAt: Date | null; candidateAt: Date }
+type InvitationForSync = {
+  id: string; email: string; name: string; emailSubject: string | null
+  tokenHash: string; sentAt: Date | null; candidateAt: Date
+}
 type ResendSentEmail = {
   id: string; message_id?: string | null; to: string[]; from: string;
   subject: string; created_at: string; text?: string | null; html?: string | null
@@ -60,17 +64,19 @@ function address(value: string) {
 }
 
 function isCandidate(email: ResendSentEmail, invitations: InvitationForSync[]) {
-  if (email.subject !== BUSINESS_INVITATION_SUBJECT || address(email.from) !== CONTACT_EMAIL) return false
+  if (address(email.from) !== CONTACT_EMAIL) return false
   const sentAt = Date.parse(email.created_at)
   if (!Number.isFinite(sentAt)) return false
   return invitations.some((invitation) =>
     email.to.some((recipient) => address(recipient) === invitation.email.toLowerCase()) &&
-    Math.abs(sentAt - invitation.candidateAt.getTime()) < 60 * 60 * 1000)
+    Math.abs(sentAt - invitation.candidateAt.getTime()) < 60 * 60 * 1000 &&
+    (email.subject === resolveInvitationSubject(invitation.emailSubject, invitation.name) ||
+      (!invitation.emailSubject && email.subject === LEGACY_BUSINESS_INVITATION_SUBJECT)))
 }
 
 export async function syncSentBusinessInvitations() {
   const invitations = await prisma.$queryRaw<InvitationForSync[]>`
-    SELECT "id", "email", "tokenHash", "sentAt",
+    SELECT "id", "email", "name", "emailSubject", "tokenHash", "sentAt",
       COALESCE("sentAt", "attemptedAt") AS "candidateAt" FROM "BusinessInvitation"
     WHERE COALESCE("sentAt", "attemptedAt") >= NOW() - INTERVAL '30 days'
       AND "deletedAt" IS NULL

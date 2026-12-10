@@ -18,11 +18,13 @@ function load(file: string, mocks: Record<string, unknown>) {
   return module.exports
 }
 
-const { businessInvitationEmail } = load('lib/business-invitation-email.ts', {
+const renderer = load('lib/business-invitation-email.ts', {
   './invitation-mail': { escapeEmail: (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[char]) },
 })
+const { businessInvitationEmail, resolveInvitationSubject } = renderer
 const { invitationTokenFromContent, redactInvitationContent } = load('lib/business-invitation-history.ts', {
   './prisma': { prisma: {} },
+  './business-invitation-email': renderer,
   './platform-email': { CONTACT_EMAIL: 'contact@bookeasy.ro', resendGet: async () => { throw Error('Network access forbidden in test') } },
 })
 
@@ -57,8 +59,9 @@ assert.equal(invitationTokenFromContent(redacted.text, redacted.html), null)
 const sentAt = new Date()
 let saved: { id: string; folder: string } | null = null
 let archivedBody: { bodyText: string; bodyHtml: string } | null = null
+let storedEmailSubject: string | null = null
 const fakePrisma = {
-  $queryRaw: async () => [{ id: 'invite-1', email: 'salon@example.com', tokenHash: savedHash, sentAt, candidateAt: sentAt }],
+  $queryRaw: async () => [{ id: 'invite-1', email: 'salon@example.com', name: 'Salon de test', emailSubject: storedEmailSubject, tokenHash: savedHash, sentAt, candidateAt: sentAt }],
   $executeRaw: async () => 1,
   platformEmail: {
     findUnique: async () => saved,
@@ -77,6 +80,7 @@ const sentMessage = {
 }
 const history = load('lib/business-invitation-history.ts', {
   './prisma': { prisma: fakePrisma },
+  './business-invitation-email': renderer,
   './platform-email': {
     CONTACT_EMAIL: 'contact@bookeasy.ro',
     resendGet: async (path: string) => path.startsWith('/emails?')
@@ -100,5 +104,26 @@ saved = { id: 'mail-1', folder: 'purged' }
 const afterDeletion = await history.syncSentBusinessInvitations()
 assert.equal(afterDeletion.imported, 0, 'Un email sters definitiv nu este reimportat')
 assert.equal(afterDeletion.suppressed, 1)
+
+saved = null
+storedEmailSubject = 'Invitație pentru {afacere}'
+sentMessage.subject = resolveInvitationSubject(storedEmailSubject, 'Salon de test')
+assert.equal(sentMessage.subject, 'Invitație pentru Salon de test')
+const customSubjectSync = await history.syncSentBusinessInvitations()
+assert.equal(customSubjectSync.imported, 1, 'Subiectul personalizat se recuperează din Resend')
+assert.equal(customSubjectSync.matched, 1)
+
+saved = null
+storedEmailSubject = null
+sentMessage.subject = resolveInvitationSubject(null, 'Salon de test')
+const defaultSubjectSync = await history.syncSentBusinessInvitations()
+assert.equal(defaultSubjectSync.imported, 1, 'Subiectul implicit nou se recuperează din Resend')
+
+saved = null
+sentMessage.text = 'Mesaj fără linkul privat'
+sentMessage.html = '<p>Mesaj fără linkul privat</p>'
+const unrelatedMessage = await history.syncSentBusinessInvitations()
+assert.equal(unrelatedMessage.imported, 0, 'Un subiect identic fără token nu este suficient pentru import')
+assert.equal(unrelatedMessage.matched, 0)
 
 console.log('Business invitation history: safe archiving, verified recovery, idempotency and deletion suppression passed.')
