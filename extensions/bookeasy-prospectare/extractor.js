@@ -67,6 +67,27 @@
     if (source === "google" && !heading) return "";
     return usableName(heading ? heading.innerText : anchor.innerText || anchor.getAttribute("aria-label"));
   }
+  function facebookPageName(scope, target) {
+    var headings = scope.querySelectorAll('h1,[role="heading"][aria-level="1"]');
+    for (var hi = 0; hi < headings.length && hi < 20; hi += 1) {
+      // The visible profile header can sit above the current scroll position.
+      if (!rendered(headings[hi], false, true)) continue;
+      var headingName = usableName(headings[hi].innerText);
+      if (headingName) return headingName;
+    }
+    // On About, Facebook can repeat the name in links to the profile without a heading.
+    // Ignore navigation tabs and require all named links to the profile to agree.
+    var profileLinks = scope.querySelectorAll('a[href]');
+    var names = new Map();
+    for (var index = 0; index < profileLinks.length && index < 1000; index += 1) {
+      var link = profileLinks[index];
+      if (link.getAttribute("role") === "tab" || !rendered(link, false, true)
+        || link.closest('[role="tablist"]') || canonical(link.href) !== target) continue;
+      var linkName = usableName(link.innerText);
+      if (linkName) names.set(plain(linkName), linkName);
+    }
+    return names.size === 1 ? names.values().next().value : "";
+  }
   function hasOtherPage(node, target) {
     var links = node.querySelectorAll("a[href]");
     if (links.length > 100) return true;
@@ -188,14 +209,7 @@
 
   if (source === "facebook-page") {
     var pageUrl = Core.canonicalFacebookUrl(current.href);
-    var headings = scope.querySelectorAll('h1,[role="heading"][aria-level="1"]');
-    var name = "";
-    for (var hi = 0; hi < headings.length && hi < 20; hi += 1) {
-      // The rendered Page heading may be above the viewport. No account name,
-      // document title, hidden metadata or URL slug is substituted.
-      if (rendered(headings[hi], false, true)) name = usableName(headings[hi].innerText);
-      if (name) break;
-    }
+    var name = facebookPageName(scope, pageUrl);
     if (!name) {
       result.warnings.push("Numele paginii nu a fost identificat în antet. Încarcă pagina firmei și secțiunea Despre/Contact, apoi repetă capturarea.");
       return result;
