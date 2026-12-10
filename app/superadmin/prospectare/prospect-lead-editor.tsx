@@ -40,7 +40,13 @@ export default function ProspectLeadEditor({ lead, busy, error, onClose, onSave 
 
   useEffect(() => {
     const element = dialog.current
-    if (element && !element.open) element.showModal()
+    if (!element || element.open) return
+    const trigger = document.activeElement
+    element.showModal()
+    return () => {
+      if (element.open) element.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
+    }
   }, [])
 
   function update<Key extends keyof Draft>(key: Key, value: Draft[Key]) {
