@@ -41,7 +41,7 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
     return `/superadmin/afaceri?${params}`
   }
   return <div className="dashboard-page">
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Afaceri</h1><div className="flex flex-wrap gap-2"><Link href="/superadmin/afaceri-locale" className="btn-secondary">Găsește afaceri locale</Link><Link href="/superadmin/invitatii" className="btn-secondary">Invită prin email</Link><CreateBusinessButton /></div></div>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Afaceri</h1><div className="flex flex-wrap gap-2"><Link href="/superadmin/invitatii" className="btn-secondary">Invită prin email</Link><CreateBusinessButton /></div></div>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-gray-500">{count} afaceri pentru selecția curentă · pagina {page} din {totalPages}</p><BusinessListRefresh /></div>
     <BusinessOverview />
     <form method="get" className="mb-5 flex flex-wrap items-end gap-3">
