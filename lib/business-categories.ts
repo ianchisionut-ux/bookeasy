@@ -3,7 +3,7 @@ export const APPOINTMENT_CATEGORIES = [
   'EPILARE', 'MASAJ', 'FITNESS', 'NUTRITIE_WELLNESS',
   'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MEDICAL_ESTETIC', 'SPORT_BAZE',
   'CURSURI', 'LOC_JOACA', 'ACCES_CLUB', 'CLINICA',
-  'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE', 'VETERINAR',
+  'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE', 'VETERINAR', 'GROOMING',
   'AVOCATURA', 'MEDITATII', 'LIMBI_STRAINE', 'SERVICE_AUTO', 'DETAILING_AUTO',
 ] as const
 export const PUBLIC_CATEGORIES = [...APPOINTMENT_CATEGORIES, 'EVENT_VENUE'] as const
@@ -20,8 +20,8 @@ const LEGACY_CATEGORY_CANONICAL = {
 const LEGACY_PUBLIC_CATEGORIES = Object.keys(LEGACY_CATEGORY_CANONICAL) as Array<keyof typeof LEGACY_CATEGORY_CANONICAL>
 export const PUBLIC_CATEGORY_DATABASE_VALUES = [...PUBLIC_CATEGORIES, ...LEGACY_PUBLIC_CATEGORIES] as const
 
-// Read historical records without offering the unfinished accommodation modules.
-export type BusinessCategory = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number] | 'HOTEL' | 'PENSIUNE' | 'GROOMING' | 'MUZICA'
+// Read historical records for categories not currently offered.
+export type BusinessCategory = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number] | 'HOTEL' | 'PENSIUNE' | 'MUZICA'
 export type PublicCategory = typeof PUBLIC_CATEGORIES[number]
 export type PublicCategoryDatabaseValue = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number]
 
@@ -42,7 +42,7 @@ export const PUBLIC_CATEGORY_GROUPS = [
   { id: 'health', label: 'Sănătate & recuperare', categories: ['CLINICA', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE'] },
   { id: 'sport', label: 'Sport & timp liber', categories: ['FITNESS', 'SPORT_BAZE', 'ACCES_CLUB', 'LOC_JOACA', 'EVENT_VENUE'] },
   { id: 'education', label: 'Educație & lecții', categories: ['CURSURI', 'MEDITATII', 'LIMBI_STRAINE'] },
-  { id: 'services', label: 'Servicii specializate', categories: ['VETERINAR', 'AVOCATURA', 'SERVICE_AUTO', 'DETAILING_AUTO'] },
+  { id: 'services', label: 'Servicii specializate', categories: ['VETERINAR', 'GROOMING', 'AVOCATURA', 'SERVICE_AUTO', 'DETAILING_AUTO'] },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; categories: readonly PublicCategory[] }>
 
 export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
@@ -75,7 +75,7 @@ export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
   KINETOTERAPIE: 'Kinetoterapie & recuperare',
   LOGOPEDIE: 'Logopedie',
   VETERINAR: 'Cabinete veterinare',
-  GROOMING: 'Grooming animale',
+  GROOMING: 'Pet care',
   AVOCATURA: 'Avocatură',
   MEDITATII: 'Meditații',
   LIMBI_STRAINE: 'Limbi străine',
