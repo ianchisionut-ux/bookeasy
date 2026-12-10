@@ -11,6 +11,7 @@ import { auth } from '@/lib/auth'
 import CustomerGoogleAccount from '@/components/customer-google-account'
 import { canPreviewBusiness, businessSetupHref } from '@/lib/business-preview'
 import BusinessPreviewNotice from '@/components/business-preview-notice'
+import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { businessMetadata } from '@/lib/seo'
@@ -87,7 +88,18 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
       <div className="px-3 pt-3 sm:px-6 sm:pt-8">
         <div className="mx-auto max-w-6xl overflow-hidden rounded-[18px] px-4 py-3 shadow-lg sm:rounded-[26px] sm:px-8 sm:py-8" style={{ background: `linear-gradient(125deg, var(--brand-ink) 0%, ${accent} 150%)` }}>
           <div className="flex items-center gap-4">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-white/20 bg-white/15 text-base font-semibold text-white shadow-inner backdrop-blur sm:h-16 sm:w-16 sm:text-xl">{initials}</div>
+            <div aria-hidden className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/20 bg-white/15 text-base font-semibold text-white shadow-inner backdrop-blur sm:h-16 sm:w-16 sm:text-xl">
+              {business.heroImageUrl ? (
+                <Image
+                  src={business.heroImageUrl}
+                  alt=""
+                  fill
+                  sizes="(min-width: 640px) 64px, 48px"
+                  className="object-cover"
+                  unoptimized={business.heroImageUrl.startsWith('/api/storage/public/') || /^https?:\/\//i.test(business.heroImageUrl)}
+                />
+              ) : initials}
+            </div>
             <div className="min-w-0">
               <p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-white/60">{booking.heading} online</p>
               <h1 className="truncate text-xl font-semibold text-white sm:text-2xl">{business.name}</h1>
