@@ -8,15 +8,15 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ROMANIAN_CITIES } from '@/lib/romanian-cities'
-import { CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, isPublicCategory, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 
 export default function Step1Form({ currentCategory, categoryLocked }: { currentCategory: string; categoryLocked: boolean }) {
   const router = useRouter()
-  const categoryIsFixed = categoryLocked || !PUBLIC_CATEGORIES.some((category) => category === currentCategory)
+  const categoryIsFixed = categoryLocked || !isPublicCategory(currentCategory)
 
   const [form, setForm] = useState({
     name: '',
-    category: (PUBLIC_CATEGORIES.some((category) => category === currentCategory) ? currentCategory : 'SALON') as PublicCategory,
+    category: (isPublicCategory(currentCategory) ? canonicalCategory(currentCategory) : 'SALON') as PublicCategory,
     contactPhone: '',
     city: '',
     address: '',

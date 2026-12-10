@@ -4,13 +4,13 @@ import { getClientLocation } from '@/lib/client-geolocation'
 import { loadOsmMap, addOsmTiles } from '@/lib/osm-map'
 
 import { useEffect, useRef, useState } from 'react'
-import { CATEGORY_LABEL, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, PUBLIC_CATEGORY_GROUPS, type BusinessCategory, type PublicCategory } from '@/lib/business-categories'
 
 type Business = {
   id: string
   name: string
   slug: string
-  category: PublicCategory
+  category: BusinessCategory
   city: string | null
   address: string | null
   latitude: number
@@ -28,12 +28,12 @@ const MARKER_THEMES = {
   services: { color: '#6d55a5', icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 15h8"/>' },
 } as const
 
-function markerTheme(category: PublicCategory) {
-  const group = PUBLIC_CATEGORY_GROUPS.find(item => item.categories.some(value => value === category))?.id
+function markerTheme(category: BusinessCategory) {
+  const group = PUBLIC_CATEGORY_GROUPS.find(item => item.categories.some(value => value === canonicalCategory(category)))?.id
   return group ? MARKER_THEMES[group] : MARKER_THEMES.services
 }
 
-function markerIcon(L: any, category: PublicCategory) {
+function markerIcon(L: any, category: BusinessCategory) {
   const { color, icon } = markerTheme(category)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="58" viewBox="0 0 56 68"><path d="M28 2C13 2 2 13 2 28c0 21 26 38 26 38s26-17 26-38C54 13 43 2 28 2Z" fill="${color}" stroke="white" stroke-width="3"/><g transform="translate(16 16)" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`
   return L.divIcon({ className: '', html: svg, iconSize: [48,58], iconAnchor: [24,56], popupAnchor: [0,-55] })

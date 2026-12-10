@@ -6,7 +6,7 @@ import { publicSlugFromName } from '@/lib/public-slug'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { Card } from '@/components/ui/card'
 import { businessSetupHref } from '@/lib/business-preview'
-import { bookingTerminology, PUBLIC_CATEGORIES } from '@/lib/business-categories'
+import { bookingTerminology, isPublicCategory } from '@/lib/business-categories'
 
 function CopyableLink({ path, label }: { path: string; label: string }) {
   const [copied, setCopied] = useState(false)
@@ -50,7 +50,7 @@ export function PublicPageLinkCard({ slug, businessName, canEdit, category, isCl
   }
   const available = publicListed && accountActive
   const booking = bookingTerminology(category)
-  const canBookOnline = PUBLIC_CATEGORIES.some(item => item === category)
+  const canBookOnline = isPublicCategory(category)
   return (
     <Card className="mb-5 break-inside-avoid">
       <h2 className="font-medium mb-1">Pagina ta publică</h2>

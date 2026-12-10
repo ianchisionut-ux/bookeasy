@@ -9,7 +9,7 @@ import './marketplace.css'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
-import { CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 import { ArrowRight, ArrowUpRight, CalendarDays, Heart, MapPin, Menu, Navigation, Search, ShieldCheck, Star, X } from 'lucide-react';
 
 type Category = 'ALL' | PublicCategory
@@ -27,12 +27,10 @@ type Business = {
 
 const categories = [{value: 'ALL' as const, label: 'Toate'}, ...PUBLIC_CATEGORIES.map(value => ({ value, label: CATEGORY_LABEL[value] }))]
 const categoryLabels: Record<string, string> = CATEGORY_LABEL
-const featuredCategories: PublicCategory[] = ['COAFURA_FRIZERIE', 'NAILS', 'MASAJ', 'SPA_WELLNESS', 'CLINICA', 'SALON', 'BARBER_SHOP', 'EVENT_VENUE']
+const featuredCategories: PublicCategory[] = ['COAFURA_FRIZERIE', 'NAILS', 'COSMETICA', 'MASAJ', 'CLINICA', 'SALON', 'EVENT_VENUE']
 type CategoryGroup = 'ALL' | typeof PUBLIC_CATEGORY_GROUPS[number]['id']
 function groupForCategory(value: string): CategoryGroup {
-  if (value === 'STUDIO_BEAUTY') return 'beauty'
-  if (value === 'ACCES_CLUB') return 'sport'
-  return PUBLIC_CATEGORY_GROUPS.find((group) => group.categories.some((item) => item === value))?.id ?? 'ALL'
+  return PUBLIC_CATEGORY_GROUPS.find((group) => group.categories.some((item) => item === canonicalCategory(value)))?.id ?? 'ALL'
 }
 function shortGroupLabel(label: string) {
   return label === 'Beauty & îngrijire' ? 'Beauty' : label === 'Relaxare & wellness' ? 'Wellness' : label === 'Sport & mișcare' ? 'Sport' : label
@@ -140,7 +138,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
     const normalized = query.trim().toLocaleLowerCase('ro-RO')
     return businesses.filter((business) =>
       (activeGroup === 'ALL' || groupForCategory(business.category) === activeGroup) &&
-      (category === 'ALL' || business.category === category || (category === 'SALON' && business.category === 'STUDIO_BEAUTY')) &&
+      (category === 'ALL' || canonicalCategory(business.category) === category) &&
       (city === 'ALL' || (business.city && normalizeCity(business.city) === normalizeCity(city))) &&
       (!favoritesOnly || favorites.includes(business.slug)) &&
       (!normalized || [business.name, business.city, business.address, CATEGORY_LABEL[business.category as keyof typeof CATEGORY_LABEL]].some((value) => value?.toLocaleLowerCase('ro-RO').includes(normalized)))

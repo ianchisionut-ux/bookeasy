@@ -1,21 +1,45 @@
 export const APPOINTMENT_CATEGORIES = [
-  'SALON', 'COAFURA_FRIZERIE', 'BARBER_SHOP', 'NAILS', 'COSMETICA', 'LASHES',
-  'MAKE_UP', 'EPILARE', 'MASAJ', 'SPA_WELLNESS', 'FITNESS', 'NUTRITIE_WELLNESS',
+  'SALON', 'COAFURA_FRIZERIE', 'NAILS', 'COSMETICA',
+  'EPILARE', 'MASAJ', 'FITNESS', 'NUTRITIE_WELLNESS',
   'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MEDICAL_ESTETIC', 'SPORT_BAZE',
-  'MEDICAL', 'CURSURI', 'LOC_JOACA', 'ACCES_CLUB', 'STUDIO_BEAUTY', 'CLINICA',
+  'CURSURI', 'LOC_JOACA', 'ACCES_CLUB', 'CLINICA',
   'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE', 'VETERINAR',
   'AVOCATURA', 'MEDITATII', 'LIMBI_STRAINE', 'SERVICE_AUTO', 'DETAILING_AUTO',
 ] as const
 export const PUBLIC_CATEGORIES = [...APPOINTMENT_CATEGORIES, 'EVENT_VENUE'] as const
 export const BUSINESS_CATEGORIES = [...PUBLIC_CATEGORIES] as const
 
+const LEGACY_CATEGORY_CANONICAL = {
+  STUDIO_BEAUTY: 'SALON',
+  BARBER_SHOP: 'COAFURA_FRIZERIE',
+  LASHES: 'COSMETICA',
+  MAKE_UP: 'COSMETICA',
+  SPA_WELLNESS: 'MASAJ',
+  MEDICAL: 'CLINICA',
+} as const satisfies Record<string, typeof PUBLIC_CATEGORIES[number]>
+const LEGACY_PUBLIC_CATEGORIES = Object.keys(LEGACY_CATEGORY_CANONICAL) as Array<keyof typeof LEGACY_CATEGORY_CANONICAL>
+export const PUBLIC_CATEGORY_DATABASE_VALUES = [...PUBLIC_CATEGORIES, ...LEGACY_PUBLIC_CATEGORIES] as const
+
 // Read historical records without offering the unfinished accommodation modules.
-export type BusinessCategory = typeof BUSINESS_CATEGORIES[number] | 'HOTEL' | 'PENSIUNE' | 'GROOMING' | 'MUZICA'
+export type BusinessCategory = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number] | 'HOTEL' | 'PENSIUNE' | 'GROOMING' | 'MUZICA'
 export type PublicCategory = typeof PUBLIC_CATEGORIES[number]
+export type PublicCategoryDatabaseValue = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number]
+
+export function canonicalCategory(category: string): string {
+  return LEGACY_CATEGORY_CANONICAL[category as keyof typeof LEGACY_CATEGORY_CANONICAL] ?? category
+}
+
+export function categoryDatabaseValues(category: PublicCategory): PublicCategoryDatabaseValue[] {
+  return PUBLIC_CATEGORY_DATABASE_VALUES.filter(value => canonicalCategory(value) === category)
+}
+
+export function isPublicCategory(category: string): category is PublicCategoryDatabaseValue {
+  return PUBLIC_CATEGORY_DATABASE_VALUES.some(value => value === category)
+}
 
 export const PUBLIC_CATEGORY_GROUPS = [
-  { id: 'beauty', label: 'Beauty & wellness', categories: ['SALON', 'COAFURA_FRIZERIE', 'BARBER_SHOP', 'NAILS', 'COSMETICA', 'LASHES', 'MAKE_UP', 'EPILARE', 'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'STUDIO_BEAUTY', 'MASAJ', 'SPA_WELLNESS', 'NUTRITIE_WELLNESS'] },
-  { id: 'health', label: 'Sănătate & recuperare', categories: ['MEDICAL', 'CLINICA', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE'] },
+  { id: 'beauty', label: 'Beauty & wellness', categories: ['SALON', 'COAFURA_FRIZERIE', 'NAILS', 'COSMETICA', 'EPILARE', 'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MASAJ', 'NUTRITIE_WELLNESS'] },
+  { id: 'health', label: 'Sănătate & recuperare', categories: ['CLINICA', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE'] },
   { id: 'sport', label: 'Sport & timp liber', categories: ['FITNESS', 'SPORT_BAZE', 'ACCES_CLUB', 'LOC_JOACA', 'EVENT_VENUE'] },
   { id: 'education', label: 'Educație & lecții', categories: ['CURSURI', 'MEDITATII', 'LIMBI_STRAINE'] },
   { id: 'services', label: 'Servicii specializate', categories: ['VETERINAR', 'AVOCATURA', 'SERVICE_AUTO', 'DETAILING_AUTO'] },
@@ -24,26 +48,26 @@ export const PUBLIC_CATEGORY_GROUPS = [
 export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
   SALON: 'Salon',
   COAFURA_FRIZERIE: 'Coafură & frizerie',
-  BARBER_SHOP: 'Barber Shop',
-  COSMETICA: 'Cosmetică & ten',
+  BARBER_SHOP: 'Coafură & frizerie',
+  COSMETICA: 'Cosmetică, gene & machiaj',
   NAILS: 'Unghii',
-  LASHES: 'Gene & sprâncene',
-  MAKE_UP: 'Make-up',
+  LASHES: 'Cosmetică, gene & machiaj',
+  MAKE_UP: 'Cosmetică, gene & machiaj',
   EPILARE: 'Epilare',
-  MASAJ: 'Masaj & terapii',
-  SPA_WELLNESS: 'Spa & wellness',
+  MASAJ: 'Masaj & spa',
+  SPA_WELLNESS: 'Masaj & spa',
   FITNESS: 'Fitness & personal training',
   NUTRITIE_WELLNESS: 'Nutriție & wellness',
   ESTETICA_REMODELARE: 'Estetică & remodelare',
   TATUAJE_PIERCING: 'Tatuaje & piercing',
   MEDICAL_ESTETIC: 'Servicii medical-estetice',
   SPORT_BAZE: 'Sport / Baze sportive',
-  MEDICAL: 'Medical',
+  MEDICAL: 'Clinică / cabinet medical',
   CURSURI: 'Cursuri',
   LOC_JOACA: 'Loc de joacă',
   ACCES_CLUB: 'Acces club',
-  STUDIO_BEAUTY: 'Studio de beauty',
-  CLINICA: 'Clinică',
+  STUDIO_BEAUTY: 'Salon',
+  CLINICA: 'Clinică / cabinet medical',
   EVENT_VENUE: 'Spații evenimente',
   HOTEL: 'Hotel',
   PENSIUNE: 'Pensiune',
@@ -61,7 +85,7 @@ export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
 }
 
 export function isAppointmentCategory(category: string | null | undefined): boolean {
-  return APPOINTMENT_CATEGORIES.some((item) => item === category)
+  return category != null && isPublicCategory(category) && canonicalCategory(category) !== 'EVENT_VENUE'
 }
 
 export function bookingTerminology(category: string | null | undefined): { singular: string; plural: string; heading: string } {

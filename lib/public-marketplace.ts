@@ -1,4 +1,4 @@
-import { PUBLIC_CATEGORIES } from './business-categories'
+import { PUBLIC_CATEGORY_DATABASE_VALUES } from './business-categories'
 import { canonicalCity, ROMANIAN_CITIES } from './romanian-cities'
 
 export const PUBLIC_CITY_DIRECTORY_PATH = '/descopera/orase'
@@ -6,7 +6,7 @@ export const PUBLIC_CITY_DIRECTORY_PATH = '/descopera/orase'
 export const publicMarketplaceWhere = {
   publicListed: true,
   accountActive: true,
-  category: { in: [...PUBLIC_CATEGORIES] },
+  category: { in: [...PUBLIC_CATEGORY_DATABASE_VALUES] },
 }
 
 export function withoutDiacritics(value: string) {
