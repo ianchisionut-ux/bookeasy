@@ -51,7 +51,6 @@ const scripts = [
   'prepare-recurring-bookings.mjs',
   'prepare-business-map-location.mjs',
   'prepare-booking-sequences.mjs',
-  'prepare-prospect-leads.mjs',
 ]
 
 const cwd = fileURLToPath(new URL('../', import.meta.url))
