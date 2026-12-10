@@ -2,7 +2,8 @@ import Image from 'next/image'
 import {getPlanPrices} from '@/lib/plan-pricing'
 export const dynamic='force-dynamic'
 import Link from 'next/link'
-import AccessRequestForm from '@/components/access-request-form'
+import SignupForm from '@/app/signup/signup-form'
+import AssistedAccess from './assisted-access'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { jsonLd, publicMetadata, SITE_URL } from '@/lib/seo'
 import MarketplaceHeroVideos from '@/components/marketplace-hero-videos'
@@ -76,7 +77,7 @@ const plans = [
     ],
     note: 'Accesul gratuit este acordat manual, după evaluarea cererii.',
     action: 'Solicită acces',
-    href: '#cere-acces',
+    href: '#cere-acces-asistat',
     featured: false,
   },
   {
@@ -95,7 +96,7 @@ const plans = [
     ],
     note: 'Fără debitare automată. Lunile gratuite, dacă există, sunt cele din oferta validată cu cod promoțional.',
     action: 'Creează contul afacerii',
-    href: '/signup',
+    href: '#cere-acces',
     featured: true,
   },
   {
@@ -113,7 +114,7 @@ const plans = [
     ],
     note: 'Fără cod promoțional, înscrierea începe pe Standard. Un cod valid poate oferi acces la funcțiile PRO pe durata campaniei; integrările speciale se configurează separat.',
     action: 'Discută cu noi',
-    href: '#cere-acces',
+    href: '#cere-acces-asistat',
     featured: false,
   },
 ] as const
@@ -179,9 +180,9 @@ export default async function ForBusinessesPage() {
           </nav>
           <div className="flex items-center gap-2">
             <Link href="/login" className="hidden px-3 py-2 text-sm font-semibold text-[#526365] hover:text-[#147f83] md:inline-flex">Intră în cont</Link>
-            <Link href="/signup" className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#168b8b] px-4 text-xs font-bold text-white shadow-[0_7px_15px_#0a6e7022] transition hover:bg-[#0e7476] sm:text-sm">
+            <a href="#cere-acces" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#168b8b] px-4 text-xs font-bold text-white shadow-[0_7px_15px_#0a6e7022] transition hover:bg-[#0e7476] sm:text-sm">
               Creează afacerea <ArrowRight size={16} />
-            </Link>
+            </a>
           </div>
         </div>
       </header>
@@ -294,9 +295,9 @@ export default async function ForBusinessesPage() {
                   ))}
                 </ul>
                 <p className="mt-7 min-h-16 text-xs leading-6 text-[#718681]">{plan.note}</p>
-                <Link href={plan.href} className={`mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition ${plan.featured ? 'bg-[#168d8d] text-white hover:bg-[#0c7174]' : 'border border-[#a8d7ce] bg-white text-[#16817f] hover:bg-[#eef8f5]'}`}>
+                <a href={plan.href} className={`mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition ${plan.featured ? 'bg-[#168d8d] text-white hover:bg-[#0c7174]' : 'border border-[#a8d7ce] bg-white text-[#16817f] hover:bg-[#eef8f5]'}`}>
                   {plan.action} <ArrowRight size={16} />
-                </Link>
+                </a>
               </article>
             ))}
           </div>
@@ -322,15 +323,17 @@ export default async function ForBusinessesPage() {
         </div>
       </section>
 
-      <section id="cere-acces" className="scroll-mt-24 bg-[#193c3e] px-5 py-16 text-white sm:px-8 sm:py-20">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[.85fr_1.15fr]">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#79d1bc]">Hai să discutăm</p>
-            <h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Spune-ne cum lucrează afacerea ta.</h2>
-            <p className="mt-5 max-w-lg text-sm leading-7 text-white/70">Te ajutăm să alegi configurarea potrivită, inclusiv dacă ai nevoie de acces Free sau de o ofertă Pro.</p>
-            <Link href="/signup" className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-[#9ce2d0] hover:text-white">Preferi să începi cu Standard? Creează contul <ArrowRight size={16} /></Link>
+      <section id="cere-acces" aria-labelledby="inscriere-afacere" className="scroll-mt-24 bg-[#193c3e] px-4 py-9 text-white sm:px-8 sm:py-14">
+        <div className="mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[.8fr_1.2fr] lg:gap-10">
+          <div className="lg:pt-7">
+            <h2 id="inscriere-afacere" className="text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Creează contul afacerii</h2>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-white/85">Începi cu adresa de e-mail și o parolă. După înscriere, configurezi serviciile și programul direct în BookEasy.</p>
+            <Link href="/login" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#9ce2d0] hover:text-white">Ai deja cont? Intră în cont <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
-          <div className="rounded-[26px] bg-white p-4 text-[#193c3e] sm:p-6"><AccessRequestForm /></div>
+          <div className="min-w-0 rounded-[26px] bg-white p-4 text-[#193c3e] sm:p-6">
+            <SignupForm prices={prices} embedded launchOpen />
+            <AssistedAccess />
+          </div>
         </div>
       </section>
       <PublicFooter />
