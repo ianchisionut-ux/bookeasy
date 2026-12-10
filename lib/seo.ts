@@ -28,6 +28,7 @@ const localServiceNames: Partial<Record<BusinessCategory, string>> = {
   FITNESS: 'antrenamente de fitness',
   MEDICAL: 'cabinete medicale',
   CLINICA: 'clinici medicale',
+  GROOMING: 'servicii de ingrijire si cosmetica pentru animale',
   SPORT_BAZE: 'terenuri si baze sportive',
   EVENT_VENUE: 'sali si spatii pentru evenimente',
   LOC_JOACA: 'locuri de joaca',

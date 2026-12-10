@@ -19,7 +19,11 @@ export default function HelpChat({admin=false,open=true}:{admin?:boolean;open?:b
   if(!response.ok)throw Error(data.error||'Conversația nu poate fi încărcată.')
   if(selection.current!==id||!alive.current)return
   setThreads(data.threads);setLoaded(true)
-  if(!id&&data.threads.length&&!newThread.current&&(!admin||window.matchMedia('(min-width: 768px)').matches)){setSelected(data.threads[0].id);return}
+  if(!id&&data.threads.length&&!newThread.current&&(!admin||window.matchMedia('(min-width: 768px)').matches)){
+   const nextThread=admin?data.threads[0]:data.threads.find((thread:Thread)=>thread.unread)??data.threads[0]
+   setSelected(nextThread.id)
+   return
+  }
   setMessages(data.messages??[])
   const thread=data.threads.find((t:Thread)=>t.id===id),last=data.messages?.at(-1)
   if(thread?.unread&&last&&document.visibilityState==='visible'){
