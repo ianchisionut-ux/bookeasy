@@ -5,33 +5,9 @@ import { useRouter } from 'next/navigation'
 import { publicSlugFromName } from '@/lib/public-slug'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { Card } from '@/components/ui/card'
+import { BusinessPublicLinks } from '@/components/business-public-links'
 import { businessSetupHref } from '@/lib/business-preview'
 import { bookingTerminology, isPublicCategory } from '@/lib/business-categories'
-
-function CopyableLink({ path, label }: { path: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  const url = typeof window !== 'undefined' ? `${window.location.origin}${path}` : path
-
-  function copy() {
-    navigator.clipboard.writeText(url)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  return (
-    <div>
-      <p className="text-xs text-gray-500 mb-1">{label}</p>
-      <div className="flex items-center gap-2">
-        <a href={path} target="_blank" rel="noopener noreferrer" className="input-field flex-1 truncate text-[var(--accent)]">
-          bookeasy.ro{path}
-        </a>
-        <button onClick={copy} className="btn-secondary text-sm whitespace-nowrap">
-          {copied ? 'Copiat!' : 'Copiază'}
-        </button>
-      </div>
-    </div>
-  )
-}
 
 export function PublicPageLinkCard({ slug, businessName, canEdit, category, isClinic, publicListed, accountActive, onboardingDone, onboardingStep, activeServiceCount }: { slug: string; businessName: string; canEdit: boolean; category: string; isClinic: boolean; publicListed: boolean; accountActive: boolean; onboardingDone: boolean; onboardingStep: number; activeServiceCount: number }) {
   const router = useRouter()
@@ -57,10 +33,7 @@ export function PublicPageLinkCard({ slug, businessName, canEdit, category, isCl
       {available ? <><p className="text-sm text-gray-500 mb-3">
         Link-urile pe care le trimiți {isClinic ? 'pacienților' : 'clienților'} sau le pui pe rețele sociale.
       </p>
-      <div className="flex flex-col gap-3">
-        <CopyableLink path={`/${slug}`} label="Profil public" />
-        {canBookOnline && <CopyableLink path={`/${slug}/rezerva`} label={`${booking.heading} online`} />}
-      </div>
+      <BusinessPublicLinks slug={slug} category={category} />
       {canBookOnline && activeServiceCount === 0 && <p className="mt-3 text-sm text-amber-800">Adaugă oferte active pentru a primi {booking.plural}.</p>}
       {canEdit && <div className="mt-4 border-t border-[var(--border-soft)] pt-3">
         {editing ? <div className="space-y-3">

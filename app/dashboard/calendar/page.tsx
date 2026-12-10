@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { Apple, CalendarDays, Dumbbell } from 'lucide-react'
 import '@/components/fitness/fitness.css'
 import { isPlatformSmsReady } from '@/lib/sms-routing'
+import { BusinessPublicLinks } from '@/components/business-public-links'
 
 function computeMinMax(hours: { startTime: string; endTime: string }[], fallbackMin = '08:00', fallbackMax = '20:00') {
   if (hours.length === 0) return { minTime: fallbackMin, maxTime: fallbackMax }
@@ -21,8 +22,8 @@ function computeMinMax(hours: { startTime: string; endTime: string }[], fallback
 }
 
 export default async function CalendarPage() {
-  const session = await auth()
-  const businessId = (session as any)?.businessId ?? ''
+  const session = await auth() as { businessId?: string | null; role?: string; isSuperAdmin?: boolean } | null
+  const businessId = session?.businessId ?? ''
 
   const [business, platformSmsReady] = await Promise.all([prisma.business.findUnique({
     where: { id: businessId },
@@ -74,11 +75,16 @@ export default async function CalendarPage() {
   }))
 
   const { minTime, maxTime } = computeMinMax(business?.workingHours ?? [])
+  const canSharePublicLinks = session?.role === 'OWNER' || session?.isSuperAdmin === true
+  const publicLinks = canSharePublicLinks && business?.publicListed && business.accountActive
+    ? <BusinessPublicLinks key={business.slug} slug={business.slug} category={business.category} compact />
+    : null
 
   return (
     <>
     {business?.category === 'FITNESS' && <nav className="fitness-calendar-tabs" aria-label="Calendare Fitness"><Link href="/dashboard/calendar" aria-current="page"><CalendarDays size={15} />Ședințe</Link><Link href="/dashboard/fitness"><Dumbbell size={15} />Antrenamente</Link><Link href="/dashboard/fitness"><Apple size={15} />Nutriție</Link></nav>}
     <CalendarClient
+      publicLinks={publicLinks}
       initialSmsAvailable={Boolean(platformSmsReady && business?.smsGatewayEnabled && business?.accountActive)}
       category={business?.category ?? 'SALON'}
       services={(business?.services ?? []).map((service) => ({ id: service.id, name: service.name }))}

@@ -107,6 +107,7 @@ function shiftCalendarMonth(date: Date, direction: number) {
 }
 
 export default function CalendarClient({
+  publicLinks,
   initialSmsAvailable,
   category,
   services,
@@ -120,6 +121,7 @@ export default function CalendarClient({
   slotIntervalMinutes,
   practitioners,
 }: {
+  publicLinks?: ReactNode
   initialSmsAvailable: boolean
   category: BusinessCategory
   services: { id: string; name: string }[]
@@ -460,6 +462,7 @@ export default function CalendarClient({
     <div className={`calendar-page calendar-modern dashboard-page flex h-[calc(100dvh-138px)] min-h-[540px] flex-col gap-3 md:h-[calc(100vh-56px)] lg:h-screen ${showMobileAgenda ? 'calendar-mobile-agenda-active' : ''}`}>
       {showMobileAgenda ? (
         <MobileCalendar
+          publicLinks={publicLinks}
           date={currentDate}
           today={today}
           events={visibleEvents}
@@ -525,6 +528,7 @@ export default function CalendarClient({
           <CalendarSummary icon={<Clock3 size={18}/>} value={pendingToday} label="În așteptare" tone="amber" />
           <div className="hidden md:block"><CalendarSummary icon={<ClipboardCheck size={18}/>} value={completedToday} label="Finalizate azi" tone="green" /></div>
         </div>
+        {publicLinks && <div className="col-span-full mt-2 min-w-0 md:mt-0">{publicLinks}</div>}
       </header>
 
       <div className="calendar-commandbar calendar-modern-commandbar screen-only">

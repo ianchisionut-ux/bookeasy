@@ -23,6 +23,7 @@ const statusLabels: Record<string, string> = {
 type CalendarEvent = Event | BlockedEvent | BreakEvent
 
 type Props = {
+  publicLinks?: ReactNode
   date: Date
   today: Date
   events: Event[]
@@ -60,7 +61,7 @@ function agendaTime(time: Date, date: Date) {
 }
 
 export default function MobileCalendar({
-  date, today, events, blockedEvents, breaks, serviceColors, bookingSingular, bookingPlural, loading,
+  publicLinks, date, today, events, blockedEvents, breaks, serviceColors, bookingSingular, bookingPlural, loading,
   hasFilters, filters, onSelectDate, onChangeMonth, onSelectBooking, onUnblock, onAddBooking, onOpenTimeline,
 }: Props) {
   const [showOptions, setShowOptions] = useState(false)
@@ -113,6 +114,7 @@ export default function MobileCalendar({
             <ChevronRight size={22} aria-hidden="true" />
           </button>
         </div>
+        {publicLinks && <div className="min-w-0 px-2.5 pb-2">{publicLinks}</div>}
         <div className="calendar-mobile-weekdays" aria-hidden="true">
           {weekdays.map(([short, full]) => <span key={full} title={full}>{short}</span>)}
         </div>
