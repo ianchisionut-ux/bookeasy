@@ -76,8 +76,8 @@ const plans = [
       'Administrarea clienților',
     ],
     note: 'Accesul gratuit este acordat manual, după evaluarea cererii.',
-    action: 'Solicită acces',
-    href: '#cere-acces-asistat',
+    action: 'Solicită planul Free',
+    href: '#planuri-asistenta',
     featured: false,
   },
   {
@@ -96,7 +96,7 @@ const plans = [
     ],
     note: 'Fără debitare automată. Lunile gratuite, dacă există, sunt cele din oferta validată cu cod promoțional.',
     action: 'Creează contul afacerii',
-    href: '#cere-acces',
+    href: '#creare-cont',
     featured: true,
   },
   {
@@ -114,7 +114,7 @@ const plans = [
     ],
     note: 'Fără cod promoțional, înscrierea începe pe Standard. Un cod valid poate oferi acces la funcțiile PRO pe durata campaniei; integrările speciale se configurează separat.',
     action: 'Discută cu noi',
-    href: '#cere-acces-asistat',
+    href: '#planuri-asistenta',
     featured: false,
   },
 ] as const
@@ -180,8 +180,8 @@ export default async function ForBusinessesPage() {
           </nav>
           <div className="flex items-center gap-2">
             <Link href="/login" className="hidden px-3 py-2 text-sm font-semibold text-[#526365] hover:text-[#147f83] md:inline-flex">Intră în cont</Link>
-            <a href="#cere-acces" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#168b8b] px-4 text-xs font-bold text-white shadow-[0_7px_15px_#0a6e7022] transition hover:bg-[#0e7476] sm:text-sm">
-              Creează afacerea <ArrowRight size={16} />
+            <a href="#creare-cont" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#168b8b] px-4 text-xs font-bold text-white shadow-[0_7px_15px_#0a6e7022] transition hover:bg-[#0e7476] sm:text-sm">
+              Creează cont <ArrowRight size={16} />
             </a>
           </div>
         </div>
@@ -302,6 +302,7 @@ export default async function ForBusinessesPage() {
             ))}
           </div>
           <p className="mx-auto mt-7 max-w-3xl text-center text-xs leading-6 text-[#718681]">Prețul Standard este total în RON. SMS, WhatsApp, procesatorii de plată și alte servicii externe pot avea costuri proprii. Limitele și funcțiile fiecărui cont sunt confirmate la activare.</p>
+          <AssistedAccess />
         </div>
       </section>
 
@@ -323,16 +324,16 @@ export default async function ForBusinessesPage() {
         </div>
       </section>
 
-      <section id="cere-acces" aria-labelledby="inscriere-afacere" className="scroll-mt-24 bg-[#193c3e] px-4 py-9 text-white sm:px-8 sm:py-14">
+      <div id="cere-acces" className="scroll-mt-24" aria-hidden="true" />
+      <section id="creare-cont" aria-labelledby="inscriere-afacere" className="scroll-mt-24 bg-[#193c3e] px-4 py-9 text-white sm:px-8 sm:py-14">
         <div className="mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[.8fr_1.2fr] lg:gap-10">
           <div className="lg:pt-7">
-            <h2 id="inscriere-afacere" className="text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Creează contul afacerii</h2>
+            <h2 id="inscriere-afacere" className="text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Creare cont</h2>
             <p className="mt-3 max-w-lg text-sm leading-6 text-white/85">Începi cu adresa de e-mail și o parolă. După înscriere, configurezi serviciile și programul direct în BookEasy.</p>
             <Link href="/login" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#9ce2d0] hover:text-white">Ai deja cont? Intră în cont <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
           <div className="min-w-0 rounded-[26px] bg-white p-4 text-[#193c3e] sm:p-6">
             <SignupForm prices={prices} embedded launchOpen />
-            <AssistedAccess />
           </div>
         </div>
       </section>

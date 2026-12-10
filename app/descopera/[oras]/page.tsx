@@ -128,7 +128,7 @@ export default async function CityPage({ params }: CityPageProps) {
         </section> : (
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href={`${PUBLIC_CITY_DIRECTORY_PATH}#disponibile`} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">Vezi orasele cu rezervari <ArrowRight size={16} aria-hidden="true" /></Link>
-            <Link href="/pentru-afaceri#cere-acces" className="btn-secondary inline-flex min-h-11 items-center px-4 text-sm">Adauga o afacere in {city.name}</Link>
+            <Link href="/pentru-afaceri#creare-cont" className="btn-secondary inline-flex min-h-11 items-center px-4 text-sm">Adauga o afacere in {city.name}</Link>
           </div>
         )}
         {businesses.length > 0 && <section aria-labelledby="city-answers-heading" className="mt-10 border-t border-[var(--border-soft)] pt-8">

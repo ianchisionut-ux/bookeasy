@@ -68,7 +68,7 @@ export default function AccessRequestForm() {
       />
       {error && <p className="text-sm text-red-600">{error}</p>}
       <Button type="submit" disabled={loading}>
-        {loading ? 'Se trimite...' : 'Cere acces'}
+        {loading ? 'Se trimite...' : 'Trimite cererea'}
       </Button>
     </form>
   )
