@@ -35,17 +35,18 @@ function CopyableLink({ path, label, compact }: { path: string; label: string; c
       onClick={copy}
       disabled={status === 'copying'}
       className={compact
-        ? 'grid size-11 shrink-0 place-items-center rounded-lg border border-[var(--border-soft)] bg-white text-[var(--accent-hover)] hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]'
+        ? 'inline-flex h-11 w-24 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-soft)] bg-white text-xs font-medium text-[var(--accent-hover)] hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]'
         : 'btn-secondary text-sm whitespace-nowrap'}
     >
-      {compact ? <CopyIcon size={17} aria-hidden /> : status === 'copied' ? 'Copiat!' : 'Copiază'}
+      {compact && <CopyIcon size={15} aria-hidden />}
+      {status === 'copied' ? 'Copiat!' : 'Copiază'}
     </button>
   )
 
   return (
     <div className="min-w-0">
       {compact ? (
-        <div className="flex min-w-0 items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-white p-1">
+        <div className="flex h-14 min-w-0 items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-white p-1">
           <a
             href={path}
             target="_blank"
@@ -53,7 +54,7 @@ function CopyableLink({ path, label, compact }: { path: string; label: string; c
             title={address}
             className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1 text-[var(--foreground)] hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            <span className="break-words text-sm font-medium">{label}</span>
+            <span className="truncate text-xs font-semibold sm:text-sm">{label}</span>
             <span className="truncate text-xs text-gray-500">{address}</span>
           </a>
           {copyButton}
@@ -76,17 +77,17 @@ function CopyableLink({ path, label, compact }: { path: string; label: string; c
   )
 }
 
-export function BusinessPublicLinks({ slug, category, compact = false }: { slug: string; category: string; compact?: boolean }) {
+export function BusinessPublicLinks({ slug, category, compact = false, includeBooking = isPublicCategory(category) }: { slug: string; category: string; compact?: boolean; includeBooking?: boolean }) {
   const booking = bookingTerminology(category)
 
   return (
     <div
       role={compact ? 'group' : undefined}
       aria-label={compact ? 'Linkurile publice ale afacerii' : undefined}
-      className={compact ? 'grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2' : 'flex flex-col gap-3'}
+      className={compact ? 'grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-2' : 'flex flex-col gap-3'}
     >
       <CopyableLink path={`/${slug}`} label="Profil public" compact={compact} />
-      {isPublicCategory(category) && <CopyableLink path={`/${slug}/rezerva`} label={`${booking.heading} online`} compact={compact} />}
+      {includeBooking && <CopyableLink path={`/${slug}/rezerva`} label={`${booking.heading} online`} compact={compact} />}
     </div>
   )
 }

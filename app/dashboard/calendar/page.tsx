@@ -12,6 +12,7 @@ import { Apple, CalendarDays, Dumbbell } from 'lucide-react'
 import '@/components/fitness/fitness.css'
 import { isPlatformSmsReady } from '@/lib/sms-routing'
 import { BusinessPublicLinks } from '@/components/business-public-links'
+import { businessSetupHref, canPreviewBusiness } from '@/lib/business-preview'
 
 function computeMinMax(hours: { startTime: string; endTime: string }[], fallbackMin = '08:00', fallbackMax = '20:00') {
   if (hours.length === 0) return { minTime: fallbackMin, maxTime: fallbackMax }
@@ -75,10 +76,23 @@ export default async function CalendarPage() {
   }))
 
   const { minTime, maxTime } = computeMinMax(business?.workingHours ?? [])
-  const canSharePublicLinks = session?.role === 'OWNER' || session?.isSuperAdmin === true
-  const publicLinks = canSharePublicLinks && business?.publicListed && business.accountActive
-    ? <BusinessPublicLinks key={business.slug} slug={business.slug} category={business.category} compact />
-    : null
+  const canShowLinks = business && canPreviewBusiness(business.id, session)
+  const hasPublicPages = business?.category !== 'HOTEL' && business?.category !== 'PENSIUNE'
+  const publicLinks = canShowLinks && business ? (
+    <div key={business.slug} className="min-w-0 space-y-2">
+      {hasPublicPages && <BusinessPublicLinks slug={business.slug} category={business.category} compact includeBooking />}
+      {(!hasPublicPages || !business.publicListed || !business.accountActive) && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-amber-900">
+          {!hasPublicPages ? 'Linkurile publice sunt indisponibile pentru această categorie.'
+            : !business.accountActive ? 'Previzualizare · cont suspendat.'
+            : 'Previzualizare · pagina este ascunsă pentru clienți.'}
+          {business.accountActive && <Link href={businessSetupHref(business.onboardingDone, business.onboardingStep)} className="font-medium underline">
+            {business.onboardingDone ? 'Setări de vizibilitate' : 'Continuă configurarea'}
+          </Link>}
+        </p>
+      )}
+    </div>
+  ) : null
 
   return (
     <>
