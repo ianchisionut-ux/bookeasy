@@ -71,7 +71,6 @@
 .marketplace-business-image{position:relative;height:220px;overflow:hidden;background:#d9eeeb}
 .marketplace-business-image img{transition:transform .4s}
 .marketplace-business-card:hover .marketplace-business-image img{transform:scale(1.04)}
-.marketplace-business-placeholder{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(125deg,#d5f1eb,#edf7ee);font-size:70px;font-weight:800;color:#55a9a0}
 .marketplace-business-tag{position:absolute;left:15px;top:15px;display:inline-block;background:#fff;padding:8px 12px;border-radius:10px;box-shadow:0 3px 10px #00000010;color:#208985;font-size:11px;font-weight:800}
 .marketplace-favorite-heart{position:absolute;z-index:2;right:14px;top:13px;display:grid;place-items:center;width:41px;height:41px;border-radius:50%;color:#1a8181;background:#fffffff2;box-shadow:0 4px 15px #00000019;transition:transform .2s}
 .marketplace-favorite-heart:hover{transform:scale(1.08)}
