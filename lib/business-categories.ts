@@ -4,7 +4,7 @@ export const APPOINTMENT_CATEGORIES = [
   'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MEDICAL_ESTETIC', 'SPORT_BAZE',
   'CURSURI', 'LOC_JOACA', 'ACCES_CLUB', 'CLINICA',
   'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE', 'VETERINAR', 'GROOMING',
-  'AVOCATURA', 'MEDITATII', 'LIMBI_STRAINE', 'SERVICE_AUTO', 'DETAILING_AUTO',
+  'AVOCATURA', 'MEDITATII', 'LIMBI_STRAINE', 'SERVICE_AUTO', 'DETAILING_AUTO', 'CONSTRUCTII',
 ] as const
 export const PUBLIC_CATEGORIES = [...APPOINTMENT_CATEGORIES, 'EVENT_VENUE'] as const
 export const BUSINESS_CATEGORIES = [...PUBLIC_CATEGORIES] as const
@@ -42,7 +42,7 @@ export const PUBLIC_CATEGORY_GROUPS = [
   { id: 'health', label: 'Sănătate & recuperare', categories: ['CLINICA', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE'] },
   { id: 'sport', label: 'Sport & timp liber', categories: ['FITNESS', 'SPORT_BAZE', 'ACCES_CLUB', 'LOC_JOACA', 'EVENT_VENUE'] },
   { id: 'education', label: 'Educație & lecții', categories: ['CURSURI', 'MEDITATII', 'LIMBI_STRAINE'] },
-  { id: 'services', label: 'Servicii specializate', categories: ['VETERINAR', 'GROOMING', 'AVOCATURA', 'SERVICE_AUTO', 'DETAILING_AUTO'] },
+  { id: 'services', label: 'Servicii specializate', categories: ['VETERINAR', 'GROOMING', 'AVOCATURA', 'CONSTRUCTII', 'SERVICE_AUTO', 'DETAILING_AUTO'] },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; categories: readonly PublicCategory[] }>
 
 export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
@@ -80,6 +80,7 @@ export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
   MEDITATII: 'Meditații',
   LIMBI_STRAINE: 'Limbi străine',
   MUZICA: 'Lecții de muzică',
+  CONSTRUCTII: 'Construcții',
   SERVICE_AUTO: 'Service auto',
   DETAILING_AUTO: 'Detailing auto',
 }
