@@ -27,6 +27,28 @@ type Business = {
 
 const categories = [{value: 'ALL' as const, label: 'Toate'}, ...PUBLIC_CATEGORIES.map(value => ({ value, label: CATEGORY_LABEL[value] }))]
 const categoryLabels: Record<string, string> = CATEGORY_LABEL
+
+function BusinessCoverImage({ business }: { business: Business }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const ownImage = business.heroImageUrl?.trim() || null
+  const showOwnImage = Boolean(ownImage && ownImage !== failedUrl)
+  const src = showOwnImage && ownImage
+    ? ownImage
+    : '/categories/' + canonicalCategory(business.category).toLowerCase() + '.webp'
+
+  return (
+    <Image
+      key={src}
+      src={src}
+      alt={showOwnImage ? 'Fotografie ' + business.name : ''}
+      fill
+      sizes="(max-width: 640px) 100vw, (max-width: 1023px) 50vw, 25vw"
+      className="object-cover"
+      unoptimized={src.startsWith('/api/storage/public/')}
+      onError={() => { if (showOwnImage && ownImage) setFailedUrl(ownImage) }}
+    />
+  )
+}
 const featuredCategories: PublicCategory[] = ['COAFURA_FRIZERIE', 'NAILS', 'COSMETICA', 'MASAJ', 'CLINICA', 'SALON', 'EVENT_VENUE']
 type CategoryGroup = 'ALL' | typeof PUBLIC_CATEGORY_GROUPS[number]['id']
 function groupForCategory(value: string): CategoryGroup {
@@ -313,11 +335,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                       <article key={business.id} className="marketplace-business-card">
                         <Link href={'/' + business.slug} className="marketplace-business-card-link" aria-label={'Vezi afacerea ' + business.name} />
                         <div className="marketplace-business-image">
-                          {business.heroImageUrl ? (
-                            <Image src={business.heroImageUrl} alt={'Fotografie ' + business.name} fill sizes="(max-width: 640px) 100vw, (max-width: 1023px) 50vw, 25vw" className="object-cover" unoptimized={business.heroImageUrl.startsWith('/api/storage/public/')} />
-                          ) : (
-                            <div className="marketplace-business-placeholder" aria-hidden="true">{business.name.slice(0, 1).toLocaleUpperCase('ro-RO')}</div>
-                          )}
+                          <BusinessCoverImage business={business} />
                           <span className="marketplace-business-tag">{categoryLabels[business.category] || business.category}</span>
                           <button type="button" onClick={() => toggleFavorite(business.slug)} aria-label={isFavorite ? 'Elimină ' + business.name + ' din favorite' : 'Salvează ' + business.name + ' la favorite'} aria-pressed={isFavorite} className={'marketplace-favorite-heart' + (isFavorite ? ' is-active' : '')}>
                             <Heart size={20} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
