@@ -43,6 +43,7 @@ jobs:
           node scripts/test-account-deletion-r2.cjs
           node scripts/test-tutorial-r2.cjs
           node scripts/test-invitation-header.cjs
+          node scripts/test-cookie-consent-mobile.cjs
       - name: Build the isolated Worker
         run: npm run build:cloudflare -- --config wrangler.preview.jsonc
       - name: Package only the Worker and its assets

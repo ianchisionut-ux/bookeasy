@@ -788,3 +788,45 @@
 .calendar-booking-actions > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .calendar-booking-actions > div > button { width:100%; min-width:0; min-height:44px; padding-inline:12px; white-space:normal; }
 @media (min-width:640px) { .calendar-booking-datetime { grid-template-columns:minmax(0,1fr) 120px; } }
+
+/* Cookie choices are an overlay, never part of the document's sizing. */
+.cookie-consent-layer {
+  --cookie-safe-top: var(--native-safe-top, env(safe-area-inset-top, 0px));
+  --cookie-safe-bottom: var(--native-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --cookie-bottom-gap: calc(12px + var(--cookie-safe-bottom));
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: calc(12px + var(--cookie-safe-top)) max(12px, env(safe-area-inset-right, 0px)) var(--cookie-bottom-gap) max(12px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+.cookie-consent-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 42rem;
+  min-width: 0;
+  max-height: calc(100vh - var(--cookie-safe-top) - var(--cookie-bottom-gap) - 12px);
+  max-height: calc(100dvh - var(--cookie-safe-top) - var(--cookie-bottom-gap) - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.cookie-consent-sheet--compact { max-width: 28rem; }
+.cookie-consent-sheet :is(button, input, label, a) { touch-action: manipulation; }
+.cookie-consent-sheet :is(button, input) { font-size: 16px; }
+.cookie-consent-sheet button { min-height: 44px; white-space: normal; }
+.cookie-consent-close { display: grid; width: 44px; place-items: center; }
+.cookie-consent-sheet label { min-width: 0; }
+.cookie-consent-sheet input[type='checkbox'] { flex-shrink: 0; }
+@media (max-width: 767px) {
+  body:has(.client-bottom-nav) .cookie-consent-layer { --cookie-bottom-gap: calc(76px + var(--cookie-safe-bottom)); }
+}
+@media (max-width: 1023px) {
+  .cookie-consent-layer[data-admin] { --cookie-bottom-gap: calc(92px + var(--cookie-safe-bottom)); }
+}

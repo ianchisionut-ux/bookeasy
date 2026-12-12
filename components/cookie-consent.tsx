@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { Cookie, Settings2, X } from 'lucide-react'
 import { COOKIE_CONSENT_CHANGED_EVENT, COOKIE_CONSENT_KEY, COOKIE_PREFERENCES_OPEN_EVENT, readCookieConsent, type CookieConsentValue } from '@/lib/cookie-consent'
@@ -57,11 +58,17 @@ export default function CookieConsent() {
     setVisible(false)
   }
 
+  // Keep the touch dialog outside any page transforms or horizontal scrollers.
+  // Native/PWA viewports must not be resized when preferences are dismissed.
+  function isolateTap(event: MouseEvent<HTMLDivElement>) {
+    event.stopPropagation()
+  }
+
   if (!visible) return null
 
-  if (onSignup) return (
-    <div className="screen-only fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[110] mx-auto max-w-md rounded-2xl border border-[var(--border-soft)] bg-white p-3 shadow-xl" role="dialog" aria-label="Preferințe cookie-uri">
-      <button type="button" onClick={closePreferences} className="absolute right-3 top-2 text-gray-500 hover:text-gray-700" aria-label="Închide"><X size={16} /></button>
+  const dialog = onSignup ? (
+    <div className="cookie-consent-sheet cookie-consent-sheet--compact rounded-2xl border border-[var(--border-soft)] bg-white p-3 shadow-xl" role="dialog" aria-label="Preferințe cookie-uri">
+      <button type="button" onClick={closePreferences} className="cookie-consent-close absolute right-0 top-0 text-gray-500 hover:text-gray-700" aria-label="Închide"><X size={16} /></button>
       <p className="pr-6 text-sm font-semibold text-[var(--brand-ink)]">Preferințe de stocare</p>
       <p className="mt-1 pr-3 text-xs leading-snug text-gray-600">Alegi separat ce date se memorează și ce instrumente de analiză se activează. <Link href="/legal/cookies" className="font-semibold text-[var(--brand-teal-dark)] underline">Detalii</Link></p>
       <label className="mt-2 flex items-start gap-2 text-xs"><input type="checkbox" checked={functional} onChange={event => setFunctional(event.target.checked)} />Memorează numele și telefonul pentru rezervări viitoare</label>
@@ -69,15 +76,13 @@ export default function CookieConsent() {
       <label className="mt-1 flex items-start gap-2 text-xs"><input type="checkbox" checked={googleAnalytics} onChange={event => setGoogleAnalytics(event.target.checked)} />Permite statisticile de vizitare Google Analytics</label>
       <label className="mt-1 flex items-start gap-2 text-xs"><input type="checkbox" checked={marketing} onChange={event => setMarketing(event.target.checked)} />Permite măsurarea reclamelor prin Meta Pixel</label>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button type="button" onClick={rejectOptional} className="btn-secondary min-h-10 !px-2 !py-2 text-xs">Fără opționale</button>
-        <button type="button" onClick={saveSelection} className="btn-primary min-h-10 !px-2 !py-2 text-xs">Salvează alegerea</button>
+        <button type="button" onClick={rejectOptional} className="btn-secondary !px-2 !py-2">Fără opționale</button>
+        <button type="button" onClick={saveSelection} className="btn-primary !px-2 !py-2">Salvează alegerea</button>
       </div>
     </div>
-  )
-
-  return (
-    <div className={'screen-only fixed inset-x-3 z-[110] mx-auto max-w-2xl rounded-[22px] border border-[var(--border-soft)] bg-white p-4 shadow-2xl sm:p-5 ' + (inDashboard ? 'bottom-[calc(80px+env(safe-area-inset-bottom))] lg:bottom-3' : 'bottom-3')} role="dialog" aria-label="Preferințe cookie-uri">
-      <button type="button" onClick={closePreferences} className="absolute right-3 top-3 text-gray-400 hover:text-gray-700" aria-label="Închide"><X size={17} /></button>
+  ) : (
+    <div className="cookie-consent-sheet rounded-[22px] border border-[var(--border-soft)] bg-white p-4 shadow-2xl sm:p-5" role="dialog" aria-label="Preferințe cookie-uri">
+      <button type="button" onClick={closePreferences} className="cookie-consent-close absolute right-0 top-0 text-gray-400 hover:text-gray-700" aria-label="Închide"><X size={17} /></button>
       <div className="flex items-start gap-3 pr-7">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--brand-teal-soft)] text-[var(--brand-teal-dark)]"><Cookie size={19} /></span>
         <div>
@@ -97,5 +102,12 @@ export default function CookieConsent() {
         <button type="button" onClick={saveSelection} className="btn-primary w-full">Salvează alegerea</button>
       </div>
     </div>
+  )
+
+  return createPortal(
+    <div className="screen-only cookie-consent-layer" data-admin={inDashboard || undefined} onClick={isolateTap}>
+      {dialog}
+    </div>,
+    document.body,
   )
 }
