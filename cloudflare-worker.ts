@@ -2,6 +2,7 @@
 import handler from './.open-next/worker.js'
 // @ts-ignore Generated after OpenNext emits the static assets.
 import publicVideoSizes from './.open-next/public-video-sizes.json'
+import { canSkipGoogleCalendarCron, markGoogleCalendarCronIdle, readGoogleCalendarCronMarker, type CalendarCronBucket } from './lib/google-calendar-cron-state'
 
 const dailyCronRoutes: Record<number, string> = {
   3: '/api/cron/launch-campaign',
@@ -17,6 +18,7 @@ type WorkerEnv = {
   CRON_SECRET?: string
   ENABLE_CRON_TRIGGERS?: string
   BOOKEASY_CLOUDFLARE_PREVIEW?: string
+  BOOKEASY_FILES?: CalendarCronBucket
 }
 
 type CronEvent = { cron: string; scheduledTime: number }
@@ -125,10 +127,25 @@ export default {
     // Dispatch internally: a same-zone fetch on a Worker route can reach the
     // legacy DNS origin instead of this Worker.
     ctx.waitUntil((async () => {
+      const googleCalendar = route === '/api/cron/google-calendar-sync'
+      const scanStartedAt = Date.now()
+      const marker = googleCalendar ? await readGoogleCalendarCronMarker(env.BOOKEASY_FILES) : undefined
+      if (canSkipGoogleCalendarCron(marker, scanStartedAt)) {
+        console.info('[google-calendar-cron] skipped_no_pending_work')
+        return
+      }
       const response = await handler.fetch(new Request(`${env.APP_URL}${route}`, {
         headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
       }), env, ctx)
-      await response.arrayBuffer()
+      if (googleCalendar && response.ok) {
+        const result = await response.json() as { considered: number; claimed: number; pending?: boolean }
+        console.info('[google-calendar-cron] checked_pending_work', result)
+        if (result.pending === false && env.BOOKEASY_FILES && marker !== undefined) {
+          await markGoogleCalendarCronIdle(env.BOOKEASY_FILES, marker, scanStartedAt)
+        }
+      } else {
+        await response.arrayBuffer()
+      }
       if (!response.ok) throw new Error(`Cron ${route} failed: HTTP ${response.status}`)
     })())
   },

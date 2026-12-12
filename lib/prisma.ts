@@ -2,11 +2,12 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaNeon } from '@prisma/adapter-neon'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { retryDatabaseRead } from './database-read-retry'
+import { affectsGoogleCalendarSync, signalGoogleCalendarSync, type CalendarCronBucket } from './google-calendar-cron-state'
 
 const globalForPrisma = globalThis as unknown as { bookeasyPrisma?: PrismaClient }
 const workerClients = new WeakMap<object, PrismaClient>()
 
-type DatabaseEnv = { DATABASE_URL?: string; BOOKEASY_CLOUDFLARE_PREVIEW?: string; BOOKEASY_PREVIEW_DATABASE_URL?: string }
+type DatabaseEnv = { DATABASE_URL?: string; BOOKEASY_CLOUDFLARE_PREVIEW?: string; BOOKEASY_PREVIEW_DATABASE_URL?: string; BOOKEASY_FILES?: CalendarCronBucket }
 
 function createPrismaClient(inWorker: boolean, env?: DatabaseEnv) {
   const preview = inWorker && env?.BOOKEASY_CLOUDFLARE_PREVIEW === 'true'
@@ -17,6 +18,7 @@ function createPrismaClient(inWorker: boolean, env?: DatabaseEnv) {
     throw new Error('BOOKEASY_PREVIEW_DATABASE_URL trebuie configurat separat de DATABASE_URL pentru Preview.')
   }
   if (!connectionString) throw new Error('DATABASE_URL nu este configurat.')
+  const calendarCronBucket = preview ? undefined : env?.BOOKEASY_FILES
   const client = new PrismaClient({
     adapter: new PrismaNeon({
       connectionString,
@@ -31,7 +33,11 @@ function createPrismaClient(inWorker: boolean, env?: DatabaseEnv) {
     name: 'transient-database-reads',
     query: {
       $allModels: {
-        $allOperations({ operation, args, query }) {
+        async $allOperations({ model, operation, args, query }) {
+          if (calendarCronBucket && affectsGoogleCalendarSync(model, operation, args)) {
+            // Write the signal before mutating Neon, including writes inside transactions.
+            await signalGoogleCalendarSync(calendarCronBucket)
+          }
           return retryDatabaseRead(operation, () => query(args))
         },
       },

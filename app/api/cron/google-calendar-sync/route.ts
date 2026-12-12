@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import { isAuthorizedCronRequest } from '@/lib/cron-auth'
 import { prisma } from '@/lib/prisma'
 import { syncBookingToGoogle } from '@/lib/google-calendar'
@@ -9,22 +10,21 @@ export async function GET(req: NextRequest) {
   const now = new Date()
   const retryBefore = new Date(now.getTime() - 15 * 60_000)
   const recent = new Date(now.getTime() - 7 * 86400_000)
+  const pendingWhere: Prisma.BookingWhereInput = {
+    AND: [
+      { OR: [
+        { googleCalendarSyncError: { not: null }, endAt: { gte: recent } },
+        { googleCalendarSyncedAt: null, status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] }, endAt: { gte: recent } },
+        { status: 'CANCELLED', googleCalendarEventId: { not: null } },
+      ] },
+      { OR: [
+        { business: { is: { teamSize: { lte: 1 }, googleCalendarConnections: { some: { syncEnabled: true } } } } },
+        { practitioner: { is: { googleCalendar: { is: { syncEnabled: true } } } } },
+      ] },
+    ],
+  }
   const bookings = await prisma.booking.findMany({
-    where: {
-      AND: [
-        { OR: [{ googleCalendarSyncAttemptedAt: null }, { googleCalendarSyncAttemptedAt: { lte: retryBefore } }] },
-        { OR: [
-          { googleCalendarSyncError: { not: null }, endAt: { gte: recent } },
-          { googleCalendarSyncedAt: null, status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW'] }, endAt: { gte: recent } },
-          { googleCalendarSyncedAt: null, status: 'CANCELLED', endAt: { gte: recent } },
-          { status: 'CANCELLED', googleCalendarEventId: { not: null } },
-        ] },
-        { OR: [
-          { business: { is: { teamSize: { lte: 1 }, googleCalendarConnections: { some: { syncEnabled: true } } } } },
-          { practitioner: { is: { googleCalendar: { is: { syncEnabled: true } } } } },
-        ] },
-      ],
-    },
+    where: { ...pendingWhere, OR: [{ googleCalendarSyncAttemptedAt: null }, { googleCalendarSyncAttemptedAt: { lte: retryBefore } }] },
     select: { id: true, googleCalendarSyncAttemptedAt: true },
     orderBy: [{ googleCalendarSyncAttemptedAt: { sort: 'asc', nulls: 'first' } }, { startAt: 'asc' }],
     take: 30,
@@ -42,5 +42,7 @@ export async function GET(req: NextRequest) {
       await syncBookingToGoogle(booking.id)
     }))
   }
-  return NextResponse.json({ considered: bookings.length, claimed })
+  // A booking in the retry cooldown still needs a future cron invocation.
+  const pending = Boolean(await prisma.booking.findFirst({ where: pendingWhere, select: { id: true } }))
+  return NextResponse.json({ considered: bookings.length, claimed, pending })
 }

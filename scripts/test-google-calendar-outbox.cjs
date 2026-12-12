@@ -27,6 +27,10 @@ const prisma = {
   $transaction: async callback => callback(prisma),
   bookingSeries: { findFirst: async () => ({ id: 'series-1', businessId: 'business-1' }), update: async () => ({}) },
   booking: {
+    findFirst: async ({ where }) => {
+      assert.equal(where.OR, undefined, 'the remaining check must include bookings cooling down')
+      return cronRows.find(row => row.googleCalendarSyncedAt === null) ?? null
+    },
     findMany: async ({ where, orderBy, take }) => {
       if (orderBy) {
         assert.equal(orderBy[0].googleCalendarSyncAttemptedAt.nulls, 'first')
@@ -66,6 +70,7 @@ async function main() {
   assert.equal(booking.googleCalendarSyncedAt, null, 'series mutation must persist the pending marker')
   const retried = await (await cron.GET(new Request('https://bookeasy.ro/api/cron/google-calendar-sync'))).json()
   assert.equal(retried.claimed, 30)
+  assert.equal(retried.pending, true)
   assert.equal(synced[0], booking.id, 'NULL-first ordering must prioritize the new cancellation over old retries')
   console.log('PASS Google Calendar cron: dropped after() is recovered before 30 old retries')
 }

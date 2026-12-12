@@ -3,19 +3,33 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const ts = require('typescript')
 
+function load(file, dependencies = {}) {
+  const exports = {}
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  vm.runInNewContext(code, { exports, Headers, Request, Response, URL, crypto, console, require: name => dependencies[name] })
+  return exports
+}
+
 async function main() {
   const calls = []
   let status = 200
+  let googleResult = {}
+  let onGoogleScan
   const mock = { default: { fetch: async (request, env, ctx) => {
     calls.push({ request, env, ctx })
-    return new Response('{}', { status })
+    if (new URL(request.url).pathname.endsWith('/google-calendar-sync')) {
+      await onGoogleScan?.()
+      return Response.json(googleResult, { status })
+    }
+    return Response.json({}, { status })
   } } }
-  const exports = {}
-  const code = ts.transpileModule(fs.readFileSync('cloudflare-worker.ts', 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  vm.runInNewContext(code, { exports, Headers, Request, Response, URL, require: () => mock })
-  const worker = exports.default
+  const calendarCron = load('lib/google-calendar-cron-state.ts')
+  const { default: worker } = load('cloudflare-worker.ts', {
+    './.open-next/worker.js': mock,
+    './lib/google-calendar-cron-state': calendarCron,
+  })
   const pending = []
   const ctx = { waitUntil: promise => pending.push(promise) }
   const env = { APP_URL: 'https://bookeasy.ro', CRON_SECRET: 'test-only', ENABLE_CRON_TRIGGERS: 'true' }
@@ -50,9 +64,68 @@ async function main() {
   const previewResponse = await worker.fetch(new Request('https://preview.example/'), previewConfig.vars, ctx)
   assert.equal(previewResponse.headers.get('X-Robots-Tag'), 'noindex, nofollow')
 
+  let marker = null
+  let readFails = false
+  const bucket = {
+    async head() {
+      if (readFails) throw new Error('test R2 outage')
+      return marker
+    },
+    async put(_key, value, { customMetadata, onlyIf }) {
+      if (onlyIf?.has('if-none-match') && marker) return null
+      if (onlyIf?.has('if-match') && onlyIf.get('if-match') !== marker?.httpEtag) return null
+      return marker = { httpEtag: `"${value}"`, customMetadata, uploaded: new Date() }
+    },
+  }
+  const googleTick = async () => {
+    await worker.scheduled({ cron: '*/15 * * * *' }, { ...env, BOOKEASY_FILES: bucket }, ctx)
+    await pending.pop()
+  }
+  googleResult = { considered: 0, claimed: 0, pending: false }
+  await googleTick()
+  assert.equal(marker.customMetadata.state, 'idle', 'bootstrap an empty marker only after a real scan')
+  const afterBootstrap = calls.length
+  await googleTick()
+  assert.equal(calls.length, afterBootstrap, 'an idle cron must not call the database route')
+
+  await calendarCron.signalGoogleCalendarSync(bucket)
+  const writeSignal = marker.httpEtag
+  await googleTick()
+  assert.equal(marker.httpEtag, writeSignal, 'a recently started transaction must retain its signal')
+  marker.uploaded = new Date(Date.now() - 3 * 60_000)
+  googleResult.pending = true
+  await googleTick()
+  assert.equal(marker.httpEtag, writeSignal, 'a booking in retry cooldown keeps the next scan enabled')
+
+  googleResult.pending = false
+  onGoogleScan = () => calendarCron.signalGoogleCalendarSync(bucket)
+  await googleTick()
+  assert.notEqual(marker.httpEtag, writeSignal)
+  assert.equal(marker.customMetadata.state, 'pending', 'an empty scan must preserve a concurrent write')
+  onGoogleScan = undefined
+  marker.uploaded = new Date(Date.now() - 3 * 60_000)
+  await googleTick()
+  assert.equal(marker.customMetadata.state, 'idle')
+
+  marker.uploaded = new Date(Date.now() - 61 * 60_000)
+  const beforeRecovery = calls.length
+  await googleTick()
+  assert.equal(calls.length, beforeRecovery + 1, 'a stale idle marker triggers a recovery scan')
+  readFails = true
+  await googleTick()
+  assert.equal(calls.length, beforeRecovery + 2, 'R2 errors must fall back to scanning Neon')
+
+  for (const [model, operation, args] of [
+    ['Booking', 'createMany', { data: [] }],
+    ['Booking', 'updateMany', { data: { status: 'CONFIRMED', googleCalendarSyncedAt: null } }],
+    ['GoogleCalendarConnection', 'update', { data: { syncEnabled: true } }],
+    ['Business', 'update', { data: { teamSize: 1 } }],
+  ]) assert.equal(calendarCron.affectsGoogleCalendarSync(model, operation, args), true)
+  assert.equal(calendarCron.affectsGoogleCalendarSync('Booking', 'update', { data: { googleCalendarSyncAttemptedAt: new Date() } }), false)
+
   status = 500
   await worker.scheduled(billingCron, env, ctx)
   await assert.rejects(pending.pop(), /HTTP 500/)
-  console.log('PASS: internal cron dispatch, disabled gate, authorization and error propagation')
+  console.log('PASS: internal cron dispatch, idle Google Calendar skip, retries and concurrent writes')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

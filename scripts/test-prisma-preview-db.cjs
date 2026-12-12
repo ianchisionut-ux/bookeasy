@@ -25,6 +25,7 @@ const mocks = {
     return context
   } },
   './database-read-retry': { retryDatabaseRead: (_operation, callback) => callback() },
+  './google-calendar-cron-state': { affectsGoogleCalendarSync: () => false },
 }
 const loadedModule = { exports: {} }
 new Function('require', 'module', 'exports', code)(
