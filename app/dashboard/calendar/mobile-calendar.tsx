@@ -5,6 +5,7 @@ import { ro } from 'date-fns/locale'
 import { CalendarClock, ChevronLeft, ChevronRight, Clock3, Lock, Plus, SlidersHorizontal } from 'lucide-react'
 import { PrintButton } from '@/components/print-button'
 import type { BlockedEvent, BreakEvent, Event } from './calendar-client'
+import { blockLabel } from './calendar-blocks'
 import './mobile-calendar.css'
 
 const weekdays = [
@@ -23,7 +24,6 @@ const statusLabels: Record<string, string> = {
 type CalendarEvent = Event | BlockedEvent | BreakEvent
 
 type Props = {
-  publicLinks?: ReactNode
   date: Date
   today: Date
   events: Event[]
@@ -38,9 +38,10 @@ type Props = {
   onSelectDate: (date: Date) => void
   onChangeMonth: (direction: number) => void
   onSelectBooking: (event: Event) => void
-  onUnblock: (id: string) => void
+  onUnblock: (event: BlockedEvent) => void
   onAddBooking: () => void
-  onOpenTimeline: (blocking: boolean) => void
+  onOpenTimeline: () => void
+  onBlock: () => void
 }
 
 function dayStart(date: Date) {
@@ -61,8 +62,8 @@ function agendaTime(time: Date, date: Date) {
 }
 
 export default function MobileCalendar({
-  publicLinks, date, today, events, blockedEvents, breaks, serviceColors, bookingSingular, bookingPlural, loading,
-  hasFilters, filters, onSelectDate, onChangeMonth, onSelectBooking, onUnblock, onAddBooking, onOpenTimeline,
+  date, today, events, blockedEvents, breaks, serviceColors, bookingSingular, bookingPlural, loading,
+  hasFilters, filters, onSelectDate, onChangeMonth, onSelectBooking, onUnblock, onAddBooking, onOpenTimeline, onBlock,
 }: Props) {
   const [showOptions, setShowOptions] = useState(false)
   const year = date.getFullYear()
@@ -96,6 +97,7 @@ export default function MobileCalendar({
   }, [events, year, month])
 
   const selectedBookings = bookingsByDay.get(selectedDay) ?? []
+  const allDayBlocks = blockedEvents.filter((event) => event.allDay)
   const endOfSelectedDay = nextDay(date)
   const agenda: CalendarEvent[] = [
     ...selectedBookings,
@@ -114,7 +116,6 @@ export default function MobileCalendar({
             <ChevronRight size={22} aria-hidden="true" />
           </button>
         </div>
-        {publicLinks && <div className="min-w-0 px-2.5 pb-2">{publicLinks}</div>}
         <div className="calendar-mobile-weekdays" aria-hidden="true">
           {weekdays.map(([short, full]) => <span key={full} title={full}>{short}</span>)}
         </div>
@@ -125,14 +126,17 @@ export default function MobileCalendar({
             const colors = [...new Set(bookings.map((event) => bookingColor(event, serviceColors)))].slice(0, 3)
             const label = bookings.length === 1 ? bookingSingular : bookingPlural
             const selected = +day === selectedDay
+            const blocked = allDayBlocks.some((event) => day >= event.start && day < event.end)
             return (
               <button
                 key={+day} type="button" className="calendar-mobile-day"
-                aria-label={`${format(day, 'EEEE d MMMM yyyy', { locale: ro })}${bookings.length ? `, ${bookings.length} ${label}` : ''}`}
+                aria-label={`${format(day, 'EEEE d MMMM yyyy', { locale: ro })}${blocked ? ', zi blocată' : ''}${bookings.length ? `, ${bookings.length} ${label}` : ''}`}
                 aria-pressed={selected} aria-current={+day === todayDay ? 'date' : undefined}
                 onClick={() => onSelectDate(day)}
               >
-                <span className="calendar-mobile-day-number">{day.getDate()}</span>
+                <span className="calendar-mobile-day-number">
+                  {day.getDate()}{blocked && <Lock className="calendar-day-lock" size={12} aria-hidden="true" />}
+                </span>
                 <span className="calendar-mobile-markers" aria-hidden="true">
                   {colors.map((color) => <i key={color} style={{ backgroundColor: color }} />)}
                 </span>
@@ -159,17 +163,17 @@ export default function MobileCalendar({
           </div>
         </div>
 
+        <div className="calendar-mobile-management screen-only">
+          <button type="button" className="btn-secondary" onClick={onOpenTimeline}>
+            <CalendarClock size={17} aria-hidden="true" /> Calendar pe ore
+          </button>
+          <button type="button" className="btn-secondary" onClick={onBlock}>
+            <Lock size={16} aria-hidden="true" /> Blochează
+          </button>
+        </div>
+
         <div id="mobile-calendar-options" className="calendar-mobile-options screen-only" hidden={!showOptions}>
-          <div className="calendar-mobile-fields">{filters}</div>
-          <div className="calendar-mobile-management">
-            <button type="button" className="btn-secondary" onClick={() => onOpenTimeline(false)}>
-              <CalendarClock size={17} aria-hidden="true" /> Calendar pe ore
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => onOpenTimeline(true)}>
-              <Lock size={16} aria-hidden="true" /> Blochează intervale
-            </button>
-            <PrintButton />
-          </div>
+          <div className="calendar-mobile-fields">{filters}<PrintButton /></div>
         </div>
 
         {loading && <p className="calendar-mobile-message screen-only" role="status">Se actualizează calendarul…</p>}
@@ -194,13 +198,14 @@ export default function MobileCalendar({
               </li>
             }
             if (event.isBlocked) {
+              const range = event.allDay ? blockLabel(event.start, event.end) : null
               return <li className="calendar-mobile-row" key={`blocked-${event.id}`}>
                 <button type="button" className="calendar-mobile-entry calendar-mobile-muted-entry"
-                  aria-label={`Deblochează intervalul ${agendaTime(event.start, date)}–${agendaTime(event.end, date)}`}
-                  onClick={() => onUnblock(event.id)}>
+                  aria-label={range ? `Deblochează ${range}` : `Deblochează intervalul ${agendaTime(event.start, date)}–${agendaTime(event.end, date)}`}
+                  onClick={() => onUnblock(event)}>
                   <span className="calendar-mobile-entry-icon"><Lock size={16} aria-hidden="true" /></span>
-                  <span className="calendar-mobile-entry-content"><strong>{event.title}</strong></span>
-                  {times}
+                  <span className="calendar-mobile-entry-content"><strong>{event.title}</strong>{range && <span>{range}</span>}</span>
+                  {range ? <span className="calendar-mobile-times">Toată ziua</span> : times}
                 </button>
               </li>
             }

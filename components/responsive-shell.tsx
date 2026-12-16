@@ -69,6 +69,7 @@ export function ResponsiveShell({
   logoHref,
   logoLabel,
   profileName,
+  publicLinks,
   navItems,
   currentPlan,
   accentColor,
@@ -80,6 +81,7 @@ export function ResponsiveShell({
   logoHref: string
   logoLabel: string
   profileName?: string // numele afacerii/profilului, afișat sus, deasupra ceasului
+  publicLinks?: React.ReactNode
   navItems: { href: string; label: string; badge?: number; icon?: string; lockedTo?: BusinessPlan }[]
   currentPlan?: BusinessPlan
   accentColor?: string // culoarea aleasă de business în Setări — dacă lipsește, folosim culoarea implicită bookeasy
@@ -220,6 +222,7 @@ export function ResponsiveShell({
             <Image src="/logo-mark-square.png" alt="" width={28} height={28} className="shrink-0" />
             <span className="min-w-0 leading-tight"><span className="block truncate text-xs font-semibold text-[var(--foreground-muted,#5d6d70)]">{logoLabel}</span>{profileName && <span className="block truncate text-sm font-bold">{profileName}</span>}</span>
           </Link>
+          {publicLinks && <div className="ml-auto shrink-0">{publicLinks}</div>}
           <button
             type="button"
             onClick={(event) => { drawerOpener.current = event.currentTarget; setAccountOpen(true) }}
@@ -285,7 +288,10 @@ export function ResponsiveShell({
 
       {/* sidebar fix, doar de la lg in sus */}
       <aside className="app-shell-sidebar hidden lg:flex flex-col gap-1 p-3" style={{ '--sidebar-tint': softTint } as React.CSSProperties}>
-        <button type="button" onClick={() => setSidebarCollapsed(v => !v)} className="ml-1 grid size-[var(--control-min-height,44px)] place-items-center self-start rounded-[var(--radius-control,12px)] hover:bg-[var(--surface,#fff)]" aria-label={sidebarCollapsed ? 'Extinde meniul' : 'Restrânge meniul'} aria-expanded={!sidebarCollapsed}>{sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}</button>
+        <div className="group/sidebar-controls flex flex-wrap items-center justify-between gap-1" data-collapsed={sidebarCollapsed}>
+          <button type="button" onClick={() => setSidebarCollapsed(v => !v)} className="ml-1 grid size-[var(--control-min-height,44px)] place-items-center self-start rounded-[var(--radius-control,12px)] hover:bg-[var(--surface,#fff)]" aria-label={sidebarCollapsed ? 'Extinde meniul' : 'Restrânge meniul'} aria-expanded={!sidebarCollapsed}>{sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}</button>
+          {publicLinks}
+        </div>
         {!sidebarCollapsed && profileName && <p className="font-semibold text-base px-3 mb-1 truncate">{profileName}</p>}
         {!sidebarCollapsed && <SidebarClock />}
         {displayNavItems.map((item) => {

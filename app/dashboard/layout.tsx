@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import { SidebarUserBlock } from '@/components/sidebar-user-block'
 import { SupportUnreadBanner } from '@/components/support-unread-banner'
 import { ResponsiveShell } from '@/components/responsive-shell'
+import { BusinessPublicLinksButton } from '@/components/business-public-links-button'
+import { canPreviewBusiness } from '@/lib/business-preview'
 import { ExitBusinessAccessButton } from '@/components/exit-business-access-button'
 import { bookingTerminology, isPatientCategory, practitionerLabel } from '@/lib/business-categories'
 import { refreshLaunchIfDue } from '@/lib/launch-campaign'
@@ -61,6 +63,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   let brandColor: string | null = null
   let businessName: string | null = null
+  let publicLinks: React.ReactNode = null
   let category: string | null = null
   let teamSize = 1
   let needsOperatorCount = 0
@@ -72,7 +75,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: {
-        name: true, accountActive: true, onboardingDone: true, onboardingStep: true,
+        id: true, name: true, slug: true, publicListed: true, accountActive: true, onboardingDone: true, onboardingStep: true,
         brandColor: true, category: true, teamSize: true, billingStatus: true, planName: true,
         launchEnrollment: { select: { cancelledAt: true } },
         billingDueAt: true, billingAmount: true, billingInvoiceUrl: true,
@@ -92,6 +95,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     }
     brandColor = business?.brandColor ?? null
     businessName = business?.name ?? null
+    if (business && canPreviewBusiness(business.id, session)) {
+      publicLinks = <BusinessPublicLinksButton
+        key={business.slug}
+        slug={business.slug}
+        category={business.category}
+        publicListed={business.publicListed}
+        accountActive={business.accountActive}
+        onboardingDone={business.onboardingDone}
+        onboardingStep={business.onboardingStep}
+      />
+    }
     category = business?.category ?? null
     teamSize = business?.teamSize ?? 1
     if (business) currentPlan = effectiveBusinessPlan(business, isSuperAdmin)
@@ -139,6 +153,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       logoHref="/dashboard"
       logoLabel="bookeasy.ro"
       profileName={businessName ?? undefined}
+      publicLinks={publicLinks}
       navItems={navItems}
       currentPlan={currentPlan}
       accentColor={brandColor ?? undefined}

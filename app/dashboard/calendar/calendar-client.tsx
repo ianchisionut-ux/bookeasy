@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { Calendar, dateFnsLocalizer, Views } from 'react-big-calendar'
 import withDragAndDrop from 'react-big-calendar/lib/addons/dragAndDrop'
 import { format, parse, startOfWeek, getDay } from 'date-fns'
@@ -16,6 +16,9 @@ import { useSmsAvailability } from '@/components/use-sms-availability'
 import { Lock, X, Search, SlidersHorizontal, Users, AlertTriangle, Clock3, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck } from 'lucide-react'
 import { PrintButton } from '@/components/print-button'
 import MobileCalendar from './mobile-calendar'
+import CalendarPhoneToolbar from './calendar-phone-toolbar'
+import CalendarBlockDialog from './calendar-block-dialog'
+import { calendarBlock, blockLabel } from './calendar-blocks'
 import { allPractitionersLabel, bookingTerminology, isAppointmentCategory, isPatientCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
 
 const locales = { ro }
@@ -80,6 +83,7 @@ export type BlockedEvent = {
   title: string
   start: Date
   end: Date
+  allDay: boolean
   isBlocked: true
 }
 
@@ -88,15 +92,16 @@ export type BreakEvent = { id: string; title: string; start: Date; end: Date; is
 type BreakRange = { label: string; startTime: string; endTime: string }
 
 const mobileCalendarQuery = '(max-width: 767px)'
+const touchCalendarQuery = '(pointer: coarse)'
 
-function subscribeToCalendarWidth(onChange: () => void) {
-  const query = window.matchMedia(mobileCalendarQuery)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
+function subscribeToCalendarLayout(onChange: () => void) {
+  const queries = [window.matchMedia(mobileCalendarQuery), window.matchMedia(touchCalendarQuery)]
+  queries.forEach(query => query.addEventListener('change', onChange))
+  return () => queries.forEach(query => query.removeEventListener('change', onChange))
 }
 
-function isMobileCalendarWidth() {
-  return window.matchMedia(mobileCalendarQuery).matches
+function calendarLayout() {
+  return window.matchMedia(mobileCalendarQuery).matches ? 'mobile' : window.matchMedia(touchCalendarQuery).matches ? 'touch' : 'desktop'
 }
 
 function shiftCalendarMonth(date: Date, direction: number) {
@@ -107,7 +112,6 @@ function shiftCalendarMonth(date: Date, direction: number) {
 }
 
 export default function CalendarClient({
-  publicLinks,
   initialSmsAvailable,
   category,
   services,
@@ -121,7 +125,6 @@ export default function CalendarClient({
   slotIntervalMinutes,
   practitioners,
 }: {
-  publicLinks?: ReactNode
   initialSmsAvailable: boolean
   category: BusinessCategory
   services: { id: string; name: string }[]
@@ -255,20 +258,29 @@ export default function CalendarClient({
   const [blockMode, setBlockMode] = useState(false)
   const [showBookingModal, setShowBookingModal] = useState(false)
   const [showTimeline, setShowTimeline] = useState(false)
-  const isMobile = useSyncExternalStore(subscribeToCalendarWidth, isMobileCalendarWidth, () => false)
+  const [blockStart, setBlockStart] = useState<Date | null>(null)
+  const [blockNotice, setBlockNotice] = useState('')
+  const layout = useSyncExternalStore(subscribeToCalendarLayout, calendarLayout, () => 'desktop')
+  const isMobile = layout === 'mobile'
+  const touchSlots = layout !== 'desktop'
   const showMobileAgenda = isMobile && !showTimeline
+
+  useEffect(() => {
+    if (!blockNotice) return
+    const timer = window.setTimeout(() => setBlockNotice(''), 5000)
+    return () => window.clearTimeout(timer)
+  }, [blockNotice])
 
   const serviceColors = useMemo(() => new Map(services.map((service, index) => [
     service.id, SERVICE_COLORS[index % SERVICE_COLORS.length],
   ])), [services])
 
-  const blockedEvents: BlockedEvent[] = blockedSlots.map((b) => ({
+  const blockedEvents = useMemo<BlockedEvent[]>(() => blockedSlots.map((b) => ({
     id: b.id,
     title: b.reason ? `Blocat — ${b.reason}` : 'Blocat',
-    start: new Date(b.startAt),
-    end: new Date(b.endAt),
+    ...calendarBlock(new Date(b.startAt), new Date(b.endAt)),
     isBlocked: true,
-  }))
+  })), [blockedSlots])
 
   function timeToDate(time: string) {
     const [h, m] = time.split(':').map(Number)
@@ -304,10 +316,7 @@ export default function CalendarClient({
   const calendarMax = timeToDate(effectiveMaxTime)
 
   const blockRange = useCallback(
-    async (start: Date, end: Date) => {
-      const reason = prompt('Blochezi acest interval. Vrei să adaugi un motiv? (opțional, lasă gol dacă nu)')
-      if (reason === null) return
-
+    async (start: Date, end: Date, reason: string): Promise<string | null> => {
       setBusy(true)
       try {
         const res = await fetchWithTimeout('/api/business/blocked-slots', {
@@ -317,12 +326,13 @@ export default function CalendarClient({
         })
         if (!res.ok) {
           const data = await res.json().catch(() => ({}))
-          alert(data.error ?? 'Nu am putut bloca intervalul.')
-          return
+          if (res.status === 401) return 'Sesiunea a expirat. Autentifică-te din nou.'
+          return typeof data.error === 'string' ? data.error : 'Nu am putut bloca intervalul.'
         }
         router.refresh()
+        return null
       } catch {
-        alert('Conexiune eșuată. Încearcă din nou.')
+        return 'Conexiune eșuată. Încearcă din nou.'
       } finally {
         setBusy(false)
       }
@@ -331,12 +341,14 @@ export default function CalendarClient({
   )
 
   const unblockSlot = useCallback(
-    async (id: string) => {
-      const confirmed = confirm('Deblochezi acest interval?')
+    async ({ id, allDay, start, end }: BlockedEvent) => {
+      const confirmed = confirm(allDay ? `Deblochezi întreaga perioadă ${blockLabel(start, end)}?` : 'Deblochezi acest interval?')
       if (!confirmed) return
+      setBlockNotice('')
       setBusy(true)
       try {
-        await fetchWithTimeout(`/api/business/blocked-slots/${id}`, { method: 'DELETE' })
+        const response = await fetchWithTimeout(`/api/business/blocked-slots/${id}`, { method: 'DELETE' })
+        if (!response.ok) return void alert('Nu am putut debloca intervalul. Încearcă din nou.')
         router.refresh()
       } catch {
         alert('Conexiune eșuată. Încearcă din nou.')
@@ -348,22 +360,26 @@ export default function CalendarClient({
   )
 
   const handleSelectSlot = useCallback(
-    (slotInfo: { start: Date; end: Date }) => {
-      if (blockMode) blockRange(slotInfo.start, slotInfo.end)
+    async (slotInfo: { start: Date; end: Date }) => {
+      if (!blockMode || busy) return
+      const reason = prompt('Blochezi acest interval. Vrei să adaugi un motiv? (opțional, lasă gol dacă nu)')
+      if (reason === null) return
+      const error = await blockRange(slotInfo.start, slotInfo.end, reason)
+      if (error) alert(error)
     },
-    [blockRange, blockMode]
+    [blockRange, blockMode, busy]
   )
 
   const handleSelectEvent = useCallback(
     (event: Event | BlockedEvent | BreakEvent) => {
       if ('isBreak' in event && event.isBreak) return
       if ('isBlocked' in event && event.isBlocked) {
-        if (blockMode) unblockSlot(event.id)
+        if ((blockMode || touchSlots) && !busy) void unblockSlot(event)
         return
       }
       setSelected(event as Event)
     },
-    [unblockSlot, blockMode]
+    [unblockSlot, blockMode, touchSlots, busy]
   )
 
   const moveOrResize = useCallback(
@@ -425,7 +441,7 @@ export default function CalendarClient({
         resetPosition()
       }
     },
-    [router, calendarEvents, isClinic, bookingHeading, bookingSingular, practitioners, activeBreaks, category]
+    [router, calendarEvents, bookingHeading, bookingSingular, practitioners, activeBreaks, category]
   )
 
   const today = new Date()
@@ -452,17 +468,123 @@ export default function CalendarClient({
     setCurrentDate(next)
   }
 
+  function openBlockDialog() {
+    const start = new Date(currentDate)
+    const hours = activeWorkingHours.find(range => range.weekday === start.getDay())
+    const [hour, minute] = (hours?.startTime ?? effectiveMinTime).split(':').map(Number)
+    start.setHours(hour, minute, 0, 0)
+    setBlockStart(start)
+  }
+
+  async function saveBlock(start: Date, end: Date, reason: string) {
+    const error = await blockRange(start, end, reason)
+    if (!error) {
+      const block = calendarBlock(start, end)
+      setCurrentDate(block.start)
+      if (block.allDay) {
+        setShowTimeline(false)
+        setBlockNotice(`Blocat · ${blockLabel(block.start, block.end)}`)
+      } else {
+        setBlockNotice(`Interval blocat pe ${format(start, 'd MMMM', { locale: ro })}, ${format(start, 'HH:mm')}–${format(end, 'HH:mm')}.`)
+      }
+    }
+    return error
+  }
+
+  const blockButton = (
+    <button type="button" className="btn-secondary gap-1.5 text-sm" disabled={busy}
+      onClick={touchSlots ? openBlockDialog : () => setBlockMode(value => !value)}
+      aria-pressed={touchSlots ? undefined : blockMode}>
+      <Lock size={15} aria-hidden="true" />
+      {touchSlots ? 'Blochează' : blockMode ? 'Oprește blocarea' : 'Blochează intervale'}
+    </button>
+  )
+
   function chooseDate(value: string) {
     if (!value) return
     const [year, month, day] = value.split('-').map(Number)
     setCurrentDate(new Date(year, month - 1, day))
   }
 
+  const phoneTimeline = isMobile && showTimeline
+  const phoneMonth = phoneTimeline && view === Views.MONTH
+  const phoneWeek = phoneTimeline && view === Views.WEEK
+  const PhoneMonthDay = useCallback(({ date }: { date: Date }) => {
+    const nextDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+    const count = visibleEvents.filter(event => event.start < nextDay && event.end > date).length
+    const blocked = blockedEvents.some(event => event.start < nextDay && event.end > date)
+    const label = format(date, 'EEEE d MMMM yyyy', { locale: ro })
+    return (
+      <button type="button" className="calendar-phone-month-day"
+        aria-label={`${label}, ${count} ${count === 1 ? bookingSingular : bookingPlural}${blocked ? ', cu blocaje' : ''}`}
+        aria-pressed={sameDay(date, currentDate)}
+        onClick={() => { setCurrentDate(date); setView(Views.DAY) }}>
+        <span>{date.getDate()}</span>
+        <span className="calendar-phone-month-summary">
+          {count > 0 && <strong>{count}</strong>}
+          {blocked && <Lock size={12} aria-hidden="true" />}
+        </span>
+      </button>
+    )
+  }, [visibleEvents, blockedEvents, currentDate, bookingSingular, bookingPlural])
+
+  const hasFilters = Boolean(search.trim() || serviceFilter !== 'all' || resourceFilter !== 'all' ||
+    (practitioners.length > 1 && practitionerFilter !== 'all') || hiddenPractitionerIds.length || hiddenServiceIds.length)
+  const mobileFilters = (
+    <>
+      <label className="calendar-mobile-search">
+        <Search size={17} aria-hidden="true" />
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+          placeholder={`Caută ${customerSingular}`} aria-label={`Caută ${customerSingular}`} />
+      </label>
+      {showMobileAgenda && <input type="date" value={dateValue} onChange={(event) => chooseDate(event.target.value)}
+        className="input-field" aria-label="Alege data" />}
+      {practitioners.length > 0 && (
+        <select value={practitionerFilter} onChange={(event) => changePractitionerFilter(event.target.value)}
+          className="input-field" aria-label="Filtrează după persoană">
+          <option value="all">{allPractitionersLabel(category)}</option>
+          {practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+        </select>
+      )}
+      <select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}
+        className="input-field" aria-label="Filtrează după serviciu">
+        <option value="all">Toate {offerLabel(category).plural}</option>
+        {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+      </select>
+      {resources.length > 0 && (
+        <select value={resourceFilter} onChange={(event) => setResourceFilter(event.target.value)}
+          className="input-field" aria-label="Filtrează după sală">
+          <option value="all">Toate sălile</option>
+          {resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}
+        </select>
+      )}
+    </>
+  )
+  const summary = (
+    <div className="calendar-summary-grid">
+      <CalendarSummary icon={<CalendarDays size={18}/>} value={todayEvents.length} label={`${bookingHeading} azi`} tone="teal" />
+      <CalendarSummary icon={<Users size={18}/>} value={newCustomersToday} label={`${customerPlural[0].toUpperCase()}${customerPlural.slice(1)} noi`} tone="violet" />
+      <CalendarSummary icon={<Clock3 size={18}/>} value={pendingToday} label="În așteptare" tone="amber" />
+      <div className="hidden md:block"><CalendarSummary icon={<ClipboardCheck size={18}/>} value={completedToday} label="Finalizate azi" tone="green" /></div>
+    </div>
+  )
+  const phoneDateLabel = view === Views.MONTH
+    ? format(currentDate, 'LLLL yyyy', { locale: ro })
+    : view === Views.WEEK
+      ? `${format(weekStart, 'd MMM', { locale: ro })} – ${format(weekEnd, 'd MMM', { locale: ro })}`
+      : format(currentDate, currentDate.getFullYear() === today.getFullYear() ? 'EEE, d MMM' : 'd MMM yyyy', { locale: ro })
+  const includesToday = view === Views.WEEK
+    ? today >= weekStart && today < new Date(weekEnd.getFullYear(), weekEnd.getMonth(), weekEnd.getDate() + 1)
+    : sameDay(currentDate, today)
+  const phoneScrollTime = includesToday
+    ? new Date(Math.max(+calendarMin, Math.min(+calendarMax, today.getTime() - 90 * 60_000)))
+    : calendarMin
+
   return (
-    <div className={`calendar-page calendar-modern dashboard-page flex h-[calc(100dvh-138px)] min-h-[540px] flex-col gap-3 md:h-[calc(100vh-56px)] lg:h-screen ${showMobileAgenda ? 'calendar-mobile-agenda-active' : ''}`}>
+    <div data-calendar-view={phoneTimeline ? view : undefined}
+      className={`calendar-page calendar-modern dashboard-page flex h-[calc(100dvh-138px)] min-h-[540px] flex-col gap-3 md:h-[calc(100vh-56px)] lg:h-screen ${showMobileAgenda ? 'calendar-mobile-agenda-active' : ''}`}>
       {showMobileAgenda ? (
         <MobileCalendar
-          publicLinks={publicLinks}
           date={currentDate}
           today={today}
           events={visibleEvents}
@@ -472,132 +594,114 @@ export default function CalendarClient({
           bookingSingular={bookingSingular}
           bookingPlural={bookingPlural}
           loading={busy || loadingRange}
-          hasFilters={Boolean(search.trim() || serviceFilter !== 'all' || resourceFilter !== 'all' ||
-            (practitioners.length > 1 && practitionerFilter !== 'all') || hiddenPractitionerIds.length || hiddenServiceIds.length)}
+          hasFilters={hasFilters}
           onSelectDate={setCurrentDate}
           onChangeMonth={(direction) => setCurrentDate((date) => shiftCalendarMonth(date, direction))}
           onSelectBooking={setSelected}
           onUnblock={unblockSlot}
           onAddBooking={() => setShowBookingModal(true)}
-          onOpenTimeline={(blocking) => {
+          onBlock={openBlockDialog}
+          onOpenTimeline={() => {
             setView(Views.DAY)
-            setBlockMode(blocking)
+            setBlockMode(false)
             setShowTimeline(true)
           }}
-          filters={
-            <>
-              <label className="calendar-mobile-search">
-                <Search size={17} aria-hidden="true" />
-                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-                  placeholder={`Caută ${customerSingular}`} aria-label={`Caută ${customerSingular}`} />
-              </label>
-              <input type="date" value={dateValue} onChange={(event) => chooseDate(event.target.value)}
-                className="input-field" aria-label="Alege data" />
-              {practitioners.length > 0 && (
-                <select value={practitionerFilter} onChange={(event) => changePractitionerFilter(event.target.value)}
-                  className="input-field" aria-label="Filtrează după persoană">
-                  <option value="all">{allPractitionersLabel(category)}</option>
-                  {practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-                </select>
-              )}
-              <select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}
-                className="input-field" aria-label="Filtrează după serviciu">
-                <option value="all">Toate {offerLabel(category).plural}</option>
-                {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
-              </select>
-              {resources.length > 0 && (
-                <select value={resourceFilter} onChange={(event) => setResourceFilter(event.target.value)}
-                  className="input-field" aria-label="Filtrează după sală">
-                  <option value="all">Toate sălile</option>
-                  {resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}
-                </select>
-              )}
-            </>
-          }
+          filters={mobileFilters}
         />
       ) : <>
-      <header className="calendar-overview screen-only">
-        <div className="calendar-overview-title">
-          <h1>Calendar {bookingPlural}</h1>
-          <p>Gestionează {bookingPlural}, {practitionerLabel(category).plural.toLowerCase()} și {resources.length ? 'sălile' : 'serviciile'} într-un singur loc.</p>
-          <button type="button" onClick={() => setShowBookingModal(true)} aria-label={`Adaugă ${bookingSingular}`} className="calendar-mobile-add btn-primary md:hidden">+ {bookingSingular}</button>
-        </div>
-        <div className="calendar-summary-grid">
-          <CalendarSummary icon={<CalendarDays size={18}/>} value={todayEvents.length} label={`${bookingHeading} azi`} tone="teal" />
-          <CalendarSummary icon={<Users size={18}/>} value={newCustomersToday} label={`${customerPlural[0].toUpperCase()}${customerPlural.slice(1)} noi`} tone="violet" />
-          <CalendarSummary icon={<Clock3 size={18}/>} value={pendingToday} label="În așteptare" tone="amber" />
-          <div className="hidden md:block"><CalendarSummary icon={<ClipboardCheck size={18}/>} value={completedToday} label="Finalizate azi" tone="green" /></div>
-        </div>
-        {publicLinks && <div className="col-span-full mt-2 min-w-0 md:mt-0">{publicLinks}</div>}
-      </header>
+      {phoneTimeline ? (
+        <CalendarPhoneToolbar
+          view={view}
+          onView={setView}
+          date={dateValue}
+          dateLabel={phoneDateLabel}
+          onDate={chooseDate}
+          onNavigate={navigatePeriod}
+          onToday={() => { setCurrentDate(new Date()); setCalendarRevision(value => value + 1) }}
+          onBack={() => { setBlockMode(false); setShowTimeline(false) }}
+          bookingSingular={bookingSingular}
+          onAdd={() => setShowBookingModal(true)}
+          blockButton={blockButton}
+          hasFilters={hasFilters}
+          onReset={() => {
+            setSearch('')
+            setServiceFilter('all')
+            setResourceFilter('all')
+            setHiddenPractitionerIds([])
+            setHiddenServiceIds([])
+            if (practitioners.length > 1) changePractitionerFilter('all')
+          }}
+        >
+          {mobileFilters}
+          {summary}
+        </CalendarPhoneToolbar>
+      ) : <>
+        <header className="calendar-overview screen-only">
+          <div className="calendar-overview-title">
+            <h1>Calendar {bookingPlural}</h1>
+            <p>Gestionează {bookingPlural}, {practitionerLabel(category).plural.toLowerCase()} și {resources.length ? 'sălile' : 'serviciile'} într-un singur loc.</p>
+          </div>
+          {summary}
+        </header>
 
-      <div className="calendar-commandbar calendar-modern-commandbar screen-only">
-        <div className="hidden min-w-0 flex-wrap items-center gap-2 lg:flex">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setShowBookingModal(true)} className="btn-primary shrink-0 whitespace-nowrap">+ Adaugă {bookingSingular}</button>
-          {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după persoană">
-            <option value="all">{allPractitionersLabel(category)}</option>
-            {practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-          </select>}
-          <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după serviciu">
-            <option value="all">Toate {offerLabel(category).plural}</option>
-            {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
-          </select>
-          {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după sală">
-            <option value="all">Toate sălile</option>
-            {resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}
-          </select>}
-          <input type="date" value={dateValue} onChange={(e) => chooseDate(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Alege data" />
-          <button type="button" onClick={() => setCurrentDate(new Date())} className="btn-secondary shrink-0 text-sm">Astăzi</button>
-          <button type="button" onClick={() => navigatePeriod(-1)} className="calendar-icon-button" aria-label="Intervalul anterior"><ChevronLeft size={18}/></button>
-          <button type="button" onClick={() => navigatePeriod(1)} className="calendar-icon-button" aria-label="Intervalul următor"><ChevronRight size={18}/></button>
-          </div>
-          <div className="calendar-visible-actions ml-auto">
-            <label className="calendar-search"><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Caută ${customerSingular}...`} aria-label={`Caută ${customerSingular}`}/></label>
-            <button type="button" onClick={() => setBlockMode((value) => !value)} className="btn-secondary gap-1.5 text-sm" aria-pressed={blockMode}><Lock size={15}/>{blockMode ? 'Oprește blocarea' : 'Blochează intervale'}</button>
-            <PrintButton />
-          </div>
-        </div>
-        <div className="flex items-center gap-2 lg:hidden">
-          <input type="date" value={dateValue} onChange={(e) => chooseDate(e.target.value)} className="input-field min-w-0 flex-1 text-sm" aria-label="Alege data" />
-          <button type="button" onClick={() => setShowBookingModal(true)} className="btn-primary hidden shrink-0 text-sm md:inline-flex">+ Adaugă {bookingSingular}</button>
-          <button type="button" onClick={() => navigatePeriod(-1)} className="calendar-icon-button" aria-label="Intervalul anterior"><ChevronLeft size={18}/></button>
-          <button type="button" onClick={() => navigatePeriod(1)} className="calendar-icon-button" aria-label="Intervalul următor"><ChevronRight size={18}/></button>
-          <details className="calendar-filter-details">
-            <summary className="calendar-icon-button cursor-pointer" aria-label="Deschide filtrele"><SlidersHorizontal size={18}/></summary>
-            <div className="calendar-filter-popover">
-              {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după persoană"><option value="all">{allPractitionersLabel(category)}</option>{practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>}
-              <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după serviciu"><option value="all">Toate {offerLabel(category).plural}</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select>
-              {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după sală"><option value="all">Toate sălile</option>{resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</select>}
-              <div className="grid gap-2 md:hidden">
-                <button type="button" onClick={() => setCurrentDate(new Date())} className="btn-secondary">Astăzi</button>
-                <button type="button" onClick={(event) => {
-                  setBlockMode(value => !value)
-                  event.currentTarget.closest('details')?.removeAttribute('open')
-                }} className="btn-secondary gap-1.5" aria-pressed={blockMode}><Lock size={15}/>{blockMode ? 'Oprește blocarea' : 'Blochează intervale'}</button>
-                <PrintButton />
-              </div>
+        <div className="calendar-commandbar calendar-modern-commandbar screen-only">
+          <div className="hidden min-w-0 flex-wrap items-center gap-2 lg:flex">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setShowBookingModal(true)} className="btn-primary shrink-0 whitespace-nowrap">+ Adaugă {bookingSingular}</button>
+            {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după persoană">
+              <option value="all">{allPractitionersLabel(category)}</option>
+              {practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </select>}
+            <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după serviciu">
+              <option value="all">Toate {offerLabel(category).plural}</option>
+              {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+            </select>
+            {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după sală">
+              <option value="all">Toate sălile</option>
+              {resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}
+            </select>}
+            <input type="date" value={dateValue} onChange={(e) => chooseDate(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Alege data" />
+            <button type="button" onClick={() => setCurrentDate(new Date())} className="btn-secondary shrink-0 text-sm">Astăzi</button>
+            <button type="button" onClick={() => navigatePeriod(-1)} className="calendar-icon-button" aria-label="Intervalul anterior"><ChevronLeft size={18}/></button>
+            <button type="button" onClick={() => navigatePeriod(1)} className="calendar-icon-button" aria-label="Intervalul următor"><ChevronRight size={18}/></button>
             </div>
-          </details>
-        </div>
-        <div className="calendar-visible-actions calendar-mobile-actions lg:hidden">
-          <label className="calendar-search"><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Caută ${customerSingular}...`} aria-label={`Caută ${customerSingular}`}/></label>
-          <div className="hidden flex-wrap gap-2 md:flex">
-            <button type="button" onClick={() => setBlockMode(value => !value)} className="btn-secondary gap-1.5 text-sm" aria-pressed={blockMode}><Lock size={15}/>{blockMode ? 'Oprește blocarea' : 'Blochează intervale'}</button>
-            <PrintButton />
+            <div className="calendar-visible-actions ml-auto">
+              <label className="calendar-search"><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Caută ${customerSingular}...`} aria-label={`Caută ${customerSingular}`}/></label>
+              {blockButton}
+              <PrintButton />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 lg:hidden">
+            <input type="date" value={dateValue} onChange={(e) => chooseDate(e.target.value)} className="input-field min-w-0 flex-1 text-sm" aria-label="Alege data" />
+            <button type="button" onClick={() => setShowBookingModal(true)} className="btn-primary hidden shrink-0 text-sm md:inline-flex">+ Adaugă {bookingSingular}</button>
+            <button type="button" onClick={() => navigatePeriod(-1)} className="calendar-icon-button" aria-label="Intervalul anterior"><ChevronLeft size={18}/></button>
+            <button type="button" onClick={() => navigatePeriod(1)} className="calendar-icon-button" aria-label="Intervalul următor"><ChevronRight size={18}/></button>
+            <details className="calendar-filter-details">
+              <summary className="calendar-icon-button cursor-pointer" aria-label="Deschide filtrele"><SlidersHorizontal size={18}/></summary>
+              <div className="calendar-filter-popover">
+                {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după persoană"><option value="all">{allPractitionersLabel(category)}</option>{practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>}
+                <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după serviciu"><option value="all">Toate {offerLabel(category).plural}</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select>
+                {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după sală"><option value="all">Toate sălile</option>{resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</select>}
+                <div className="grid gap-2 md:hidden">
+                  <button type="button" onClick={() => setCurrentDate(new Date())} className="btn-secondary">Astăzi</button>
+                  <PrintButton />
+                </div>
+              </div>
+            </details>
+          </div>
+          <div className="calendar-visible-actions calendar-mobile-actions lg:hidden">
+            <label className="calendar-search"><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Caută ${customerSingular}...`} aria-label={`Caută ${customerSingular}`}/></label>
+            <div className="hidden flex-wrap gap-2 md:flex">
+              {blockButton}
+              <PrintButton />
+            </div>
           </div>
         </div>
-      </div>
-      <div className="calendar-view-switch screen-only md:hidden" role="group" aria-label="Vizualizare calendar">
-        {[[Views.DAY, 'Zi'], [Views.WEEK, 'Săptămână'], [Views.MONTH, 'Lună'], [Views.AGENDA, 'Agendă']].map(([value, label]) => <button type="button" key={value} onClick={() => setView(value)} aria-pressed={view === value} className={view === value ? 'active' : ''}>{label}</button>)}
-      </div>
-      {isMobile && (
-        <button type="button" className="btn-secondary min-h-11 self-start text-sm screen-only"
-          onClick={() => { setBlockMode(false); setShowTimeline(false) }}>
-          <CalendarDays size={17} aria-hidden="true" /> Lună și agendă
-        </button>
+      </>}
+      {touchSlots && !isMobile && (view === Views.DAY || view === Views.WEEK) && (
+        <p className="text-xs text-gray-600 screen-only">Atinge o oră liberă pentru a alege intervalul de blocat.</p>
       )}
-      {blockMode && <p className="text-xs text-amber-700 screen-only">Selectează un interval din calendar pentru a-l bloca.</p>}
+      {!touchSlots && blockMode && <p className="text-xs text-amber-700 screen-only">Selectează un interval din calendar pentru a-l bloca.</p>}
       {(busy || loadingRange) && <p className="text-xs text-gray-500 screen-only">Se actualizează calendarul...</p>}
       {search && visibleEvents.length === 0 && <div className="mb-2 text-sm text-amber-700 flex items-center gap-2"><AlertTriangle size={15}/> Nu există {bookingPlural} care corespund căutării.</div>}
       <div className="calendar-workspace min-h-0 flex-1">
@@ -614,14 +718,15 @@ export default function CalendarClient({
           </div>}
         </aside>
         <div className={`calendar-print-sheet card printable min-h-0 min-w-0 flex-1 overflow-x-auto p-2 lg:p-3 ${view === Views.DAY ? 'calendar-single-day' : ''}`}>
-          <div className="calendar-period-bar screen-only">
+          {!phoneTimeline && <div className="calendar-period-bar screen-only">
             <div className="flex items-center gap-2"><button type="button" onClick={() => navigatePeriod(-1)} aria-label="Intervalul anterior"><ChevronLeft size={17}/></button><strong aria-live="polite">{periodLabel}</strong><button type="button" onClick={() => navigatePeriod(1)} aria-label="Intervalul următor"><ChevronRight size={17}/></button></div>
             <div className="calendar-view-switch hidden md:flex" role="group" aria-label="Vizualizare calendar">{[[Views.MONTH, 'Lună'], [Views.WEEK, 'Săptămână'], [Views.DAY, 'Zi'], [Views.AGENDA, 'Agendă']].map(([value, label]) => <button type="button" key={value} onClick={() => setView(value)} className={view === value ? 'active' : ''}>{label}</button>)}</div>
-          </div>
+          </div>}
         <DnDCalendar
-          key={`${practitionerFilter}-${calendarRevision}`}
+          key={`${practitionerFilter}-${calendarRevision}${phoneTimeline ? '-' + dateValue + '-' + view : ''}`}
+          scrollToTime={phoneTimeline ? phoneScrollTime : undefined}
           localizer={localizer}
-          events={allEvents}
+          events={phoneMonth ? [] : allEvents}
           backgroundEvents={breakEvents}
           startAccessor="start"
           endAccessor="end"
@@ -650,11 +755,19 @@ export default function CalendarClient({
             showMore: (count: number) => `+${count} mai multe`,
           }}
           formats={{
+            ...(phoneWeek && { dayFormat: (date: Date) => format(date, 'EEE', { locale: ro }) + '\n' + date.getDate() }),
             agendaDateFormat: (date: Date) => format(date, 'EEE d MMM', { locale: ro }),
             dayRangeHeaderFormat: ({ start, end }: any) =>
               `Săpt. ${getISOWeekNumber(start)} · ${format(start, 'd MMM', { locale: ro })} – ${format(end, 'd MMM', { locale: ro })}`,
           }}
-          selectable
+          className={touchSlots ? 'calendar-touch-slots' : undefined}
+          dayLayoutAlgorithm={phoneTimeline ? 'no-overlap' : 'overlap'}
+          selectable={!touchSlots}
+          slotPropGetter={touchSlots ? (date: Date) => ({
+            onClick: (event: MouseEvent<HTMLElement>) => {
+              if (!busy && event.currentTarget.closest('.rbc-day-slot')) setBlockStart(date)
+            },
+          }) : undefined}
           onSelectSlot={handleSelectSlot}
           onSelectEvent={handleSelectEvent}
           onEventDrop={moveOrResize}
@@ -688,13 +801,26 @@ export default function CalendarClient({
               },
             }
           }}
-          components={{ event: CalendarEventCard, toolbar: () => null }}
+          components={{
+            event: phoneWeek ? PhoneWeekEvent : CalendarEventCard,
+            ...(phoneMonth && { month: { dateHeader: PhoneMonthDay } }),
+            toolbar: () => null,
+          }}
           style={{ height: '100%' }}
         />
         </div>
       </div>
       </>}
 
+      {blockNotice && !blockStart && (
+        <p role="status" className="screen-only fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-50 mx-auto w-fit max-w-[90vw] rounded-xl bg-teal-800 px-4 py-3 text-center text-sm font-medium text-white shadow-lg pointer-events-none">
+          {blockNotice}
+        </p>
+      )}
+      {blockStart && (
+        <CalendarBlockDialog initialStart={blockStart} stepMinutes={slotIntervalMinutes} busy={busy}
+          onSave={saveBlock} onClose={() => setBlockStart(null)} />
+      )}
       {selected && (
         <BookingEditModal
           smsAvailable={smsAvailable}
@@ -728,7 +854,7 @@ export default function CalendarClient({
           isClinic={isClinic}
           businessWorkingHours={businessWorkingHours}
           stepMinutes={slotIntervalMinutes}
-          initialStart={showMobileAgenda ? mobileBookingStart(currentDate, today, effectiveMinTime) : undefined}
+          initialStart={isMobile ? mobileBookingStart(currentDate, today, effectiveMinTime) : undefined}
           initialPractitionerId={showMobileAgenda ? selectedPractitioner?.id : undefined}
           onClose={() => setShowBookingModal(false)}
           onCreated={() => {
@@ -747,6 +873,24 @@ function mobileBookingStart(date: Date, today: Date, minTime: string) {
   const [hour, minute] = minTime.split(':').map(Number)
   start.setHours(hour, minute, 0, 0)
   return start
+}
+
+function PhoneWeekEvent({ event }: { event: Event | BreakEvent | BlockedEvent }) {
+  if ('isBreak' in event || event.isBlocked) {
+    return (
+      <span className="calendar-phone-week-slot" aria-label={event.title}>
+        {'isBlocked' in event ? <Lock size={13} /> : <Clock3 size={13} />}
+      </span>
+    )
+  }
+  const time = format(event.start, 'HH:mm')
+  const initials = event.customerName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('ro')
+  return (
+    <span className="calendar-phone-week-slot" title={`${time} · ${event.customerName} · ${event.serviceName}`}>
+      <span>{time}</span>
+      <strong>{initials}</strong>
+    </span>
+  )
 }
 
 function CalendarEventCard({ event }: { event: Event | BreakEvent | BlockedEvent }) {
