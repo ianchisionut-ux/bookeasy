@@ -18,6 +18,7 @@ import BusinessPreviewNotice from '@/components/business-preview-notice'
 import type { Metadata } from 'next'
 import { businessMetadata, jsonLd, SITE_URL } from '@/lib/seo'
 import { publicCity, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
+import { hasPublicOffer, publicOfferSelect, publicServices } from '@/lib/public-offers'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,10 +26,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const business = await prisma.business.findUnique({
     where: { slug },
-    select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true },
+    select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true, ...publicOfferSelect },
   })
   if (!business || business.category === 'HOTEL' || business.category === 'PENSIUNE') return { robots: { index: false, follow: false } }
-  return businessMetadata(business)
+  return businessMetadata(business, false, hasPublicOffer(business))
 }
 
 export default async function PublicBusinessPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
@@ -38,6 +39,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
     where: { slug },
     include: {
       services: { where: { active: true }, orderBy: { name: 'asc' } },
+      resources: publicOfferSelect.resources,
       photos: { orderBy: { createdAt: 'desc' } },
       reviews: { orderBy: { createdAt: 'desc' }, take: 20 },
     },
@@ -55,6 +57,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const accentSoft = business.brandColor ? `${business.brandColor}1a` : 'var(--accent-soft)'
   const initials = business.name.split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase()
   const bookingLabel = isAppointmentCategory(business.category) ? 'Programează-te acum' : 'Rezervă acum'
+  const services = publicServices(business)
+  const canBook = services.length > 0
   const hasCoordinates = business.mapLocationConfirmed && business.latitude !== null && business.longitude !== null
     && Number.isFinite(business.latitude) && Number.isFinite(business.longitude)
     && Math.abs(business.latitude) <= 90 && Math.abs(business.longitude) <= 180
@@ -92,11 +96,11 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               {business.rating && <span className="flex items-center gap-1.5"><Star size={15} fill="#facc15" color="#facc15" />{business.rating.toString()} · {business.reviewCount ?? 0} recenzii</span>}
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link href={`/${business.slug}/rezerva`} className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-3 text-[var(--brand-ink)] shadow-lg hover:bg-white">
+              {canBook && <Link href={`/${business.slug}/rezerva`} className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-3 text-[var(--brand-ink)] shadow-lg hover:bg-white">
                 <CalendarCheck2 size={17} /> {bookingLabel} <ArrowRight size={16} />
-              </Link>
+              </Link>}
               {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/20"><Phone size={15} /> Sună acum</a>}
-              {!preview && <ShareBookingLink businessName={business.name} url={`${SITE_URL}/${encodeURIComponent(business.slug)}/rezerva`} />}
+              {!preview && canBook && <ShareBookingLink businessName={business.name} url={`${SITE_URL}/${encodeURIComponent(business.slug)}/rezerva`} />}
             </div>
           </div>
         </section>
@@ -107,16 +111,16 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
           <section className="card min-w-0 overflow-hidden p-4 sm:p-7">
             <div className="mb-5 flex items-end justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: accent }}>Ce poți rezerva</p>
-                <h2 className="mt-1 text-xl font-semibold sm:text-2xl">Servicii disponibile</h2>
+                {canBook && <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: accent }}>Ce poți rezerva</p>}
+                <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{canBook ? 'Servicii disponibile' : 'Servicii'}</h2>
               </div>
-              <span className="shrink-0 rounded-full px-3 py-1 text-xs font-medium" style={{ background: accentSoft, color: accent }}>{business.services.length} servicii</span>
+              {canBook && <span className="shrink-0 rounded-full px-3 py-1 text-xs font-medium" style={{ background: accentSoft, color: accent }}>{services.length} {services.length === 1 ? 'serviciu' : 'servicii'}</span>}
             </div>
-            {business.services.length === 0 ? (
+            {!canBook ? (
               <p className="text-sm text-gray-500">Momentan nu sunt servicii publicate.</p>
             ) : (
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-                {business.services.map((service) => (
+                {services.map((service) => (
                   <Link key={service.id} href={`/${business.slug}/rezerva`} className="group min-w-0 rounded-2xl border border-[var(--border-soft)] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-md">
                     <div className="flex min-w-0 items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -170,6 +174,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
         <aside className="card min-w-0 overflow-hidden p-4 sm:p-5 lg:sticky lg:top-6">
           <BackLink href="/harta" label="Înapoi la hartă" />
           <div className="mt-5 border-t border-[var(--border-soft)] pt-5">
+            {canBook ? <>
             <h2 className="font-semibold">Programare simplă și rapidă</h2>
             <p className="mt-1 text-sm leading-relaxed text-gray-500">Alege serviciul și ora potrivită, apoi confirmă cu numărul tău de telefon.</p>
             <div className="mt-4 space-y-3 text-sm text-gray-600">
@@ -177,6 +182,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               <p className="flex items-center gap-2"><ShieldCheck size={16} style={{ color: accent }} /> Datele tale rămân protejate</p>
             </div>
             <Link href={`/${business.slug}/rezerva`} className="btn-primary mt-5 flex w-full items-center justify-center gap-2">{bookingLabel} <ArrowRight size={15} /></Link>
+            </> : <p className="text-sm text-gray-600">Rezervările online sunt momentan indisponibile.{business.contactPhone ? ' Sună pentru detalii.' : ''}</p>}
             {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="btn-secondary mt-2 flex w-full items-center justify-center gap-2"><Phone size={15} /> {business.contactPhone}</a>}
           </div>
           {hasCoordinates && <BusinessDirections name={business.name} address={business.address ?? business.city} latitude={business.latitude!} longitude={business.longitude!} />}

@@ -7,6 +7,7 @@ import { PublicHeader } from '@/components/ui/public-header'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { CATEGORY_LABEL } from '@/lib/business-categories'
 import { prisma } from '@/lib/prisma'
+import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCityPath, publicCitySlug, publicMarketplaceWhere, romanianPublicCities, withoutDiacritics } from '@/lib/public-marketplace'
 import { citySeo, jsonLd, onlineBookingAction, publicMetadata, SITE_URL } from '@/lib/seo'
 import { listedMarketplaceCities } from '../listed-cities'
@@ -29,14 +30,24 @@ const loadCity = cache(async (slug: string) => {
   const city = listed ?? romanianPublicCities.find((item) => item.slug === slug)
   if (!city) return null
 
-  const businesses = listed ? await prisma.business.findMany({
+  const rows = listed ? await prisma.business.findMany({
     where: { ...publicMarketplaceWhere, city: { in: [...listed.databaseNames] } },
     select: {
-      id: true, name: true, slug: true, category: true, address: true,
-      services: { where: { active: true }, select: { name: true }, orderBy: { name: 'asc' }, take: 3 },
+      name: true, slug: true, category: true, address: true,
+      ...publicOfferSelect,
+      services: {
+        ...publicOfferSelect.services,
+        select: { ...publicOfferSelect.services.select, name: true },
+        orderBy: { name: 'asc' },
+      },
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   }) : []
+  const businesses = rows.map(({ services, resources, ...business }) => ({
+    ...business,
+    canBook: hasPublicOffer({ category: business.category, services, resources }),
+    services: services.slice(0, 3).map(({ name }) => name),
+  }))
   const seo = businesses.length ? citySeo(city.name, businesses.map(({ category }) => category)) : {
     heading: `Servicii in ${city.name}`,
     description: `Momentan nu sunt afaceri cu programari online publicate in ${city.name}. Poti vedea serviciile disponibile in alte orase.`,
@@ -59,7 +70,7 @@ export default async function CityPage({ params }: CityPageProps) {
   const path = publicCityPath(city.slug)
   if (oras !== city.slug) permanentRedirect(path)
   const categories = [...new Set(businesses.map((business) => withoutDiacritics(CATEGORY_LABEL[business.category])))]
-  const serviceNames = [...new Set(businesses.flatMap((business) => business.services.map((service) => service.name.trim()).filter(Boolean)))].slice(0, 8)
+  const serviceNames = [...new Set(businesses.flatMap((business) => business.services.map((name) => name.trim()).filter(Boolean)))].slice(0, 8)
   const businessesByCategory = [...new Set(businesses.map((business) => business.category))].map((category) => ({
     category,
     label: withoutDiacritics(CATEGORY_LABEL[category]),
@@ -109,14 +120,14 @@ export default async function CityPage({ params }: CityPageProps) {
                 {categoryBusinesses.map((business) => {
                   const businessPath = `/${encodeURIComponent(business.slug)}`
                   return (
-                    <li key={business.id} className="card flex min-w-0 flex-col p-4 sm:p-5">
+                    <li key={business.slug} className="card flex min-w-0 flex-col p-4 sm:p-5">
                       <p className="text-sm font-medium text-[var(--brand-teal-dark)]">{withoutDiacritics(CATEGORY_LABEL[business.category])}</p>
                       <h4 className="mt-1 break-words text-lg font-semibold"><Link href={businessPath} className="hover:underline">{business.name}</Link></h4>
                       <p className="mt-2 flex items-start gap-2 text-sm text-gray-600"><MapPin size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{business.address || city.name}</p>
-                      {business.services.length > 0 && <p className="mt-2 break-words text-sm text-gray-600">{business.services.map(({ name }) => name).join(' · ')}</p>}
+                      {business.services.length > 0 && <p className="mt-2 break-words text-sm text-gray-600">{business.services.join(' · ')}</p>}
                       <div className="mt-auto pt-4">
-                        <Link href={`${businessPath}/rezerva`} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
-                          {onlineBookingAction(business.category)} <ArrowRight size={16} aria-hidden="true" />
+                        <Link href={business.canBook ? `${businessPath}/rezerva` : businessPath} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+                          {business.canBook ? onlineBookingAction(business.category) : 'Vezi profilul'} <ArrowRight size={16} aria-hidden="true" />
                         </Link>
                       </div>
                     </li>

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
+import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
 import MarketplaceClient from './marketplace-client'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCities, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
@@ -9,15 +10,19 @@ export const dynamic = 'force-dynamic'
 export default async function DiscoverPage() {
   const businesses = await prisma.business.findMany({
     where: publicMarketplaceWhere,
-    select: { id: true, slug: true, name: true, category: true, city: true, address: true, rating: true, reviewCount: true, heroImageUrl: true },
+    select: {
+      slug: true, name: true, category: true, city: true, address: true, rating: true, reviewCount: true, heroImageUrl: true,
+      ...publicOfferSelect,
+    },
     orderBy: { name: 'asc' },
   })
   const cities = publicCities(businesses)
 
   return (
     <>
-      <MarketplaceClient businesses={businesses.map((business) => ({
+      <MarketplaceClient businesses={businesses.map(({ services, resources, ...business }) => ({
         ...business,
+        canBook: hasPublicOffer({ category: business.category, services, resources }),
         rating: business.rating === null ? null : Number(business.rating),
       }))} />
       <PublicFooter cityNavigation={(

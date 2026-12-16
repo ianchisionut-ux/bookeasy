@@ -71,19 +71,23 @@ export function businessMetadata(business: {
   heroImageUrl: string | null
   publicListed: boolean
   accountActive: boolean
-}, booking = false): Metadata {
+}, booking = false, hasOffer = true): Metadata {
   const name = withoutDiacritics(business.name.trim())
   const city = withoutDiacritics(business.city?.trim() ?? '')
   const location = city ? ` in ${city}` : ''
   const bookingType = withoutDiacritics(bookingTerminology(business.category).heading)
   const bookingAction = onlineBookingAction(business.category)
-  const title = booking ? `${bookingAction} la ${name} | BookEasy` : `${name} | ${bookingType} online${location}`
-  const description = booking
+  const title = !hasOffer ? `${name}${location} | BookEasy`
+    : booking ? `${bookingAction} la ${name} | BookEasy` : `${name} | ${bookingType} online${location}`
+  const description = !hasOffer
+    ? `${name}${location}. Vezi profilul afacerii pe BookEasy. Rezervarile online sunt momentan indisponibile.`
+    : booking
     ? `${bookingAction} la ${name}${location}. Alege serviciul, data si ora disponibile pe BookEasy.`
     : `${name}${location}. Vezi oferta pentru ${localServiceName(business.category)}, programul si recenziile. ${bookingAction} pe BookEasy.`
   const path = `/${encodeURIComponent(business.slug)}${booking ? '/rezerva' : ''}`
   const metadata = publicMetadata(title, description, path)
   if (!business.publicListed || !business.accountActive) return { ...metadata, robots: { index: false, follow: false } }
+  if (booking && !hasOffer) return { ...metadata, robots: { index: false, follow: true } }
   if (business.heroImageUrl) {
     const imageUrl = business.heroImageUrl.startsWith('http') ? business.heroImageUrl : `${SITE_URL}${business.heroImageUrl}`
     metadata.openGraph = { ...metadata.openGraph, images: [{ url: imageUrl, alt: name }] }

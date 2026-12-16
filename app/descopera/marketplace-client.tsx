@@ -14,7 +14,7 @@ import { ArrowRight, ArrowUpRight, CalendarDays, Heart, MapPin, Menu, Navigation
 
 type Category = 'ALL' | PublicCategory
 type Business = {
-  id: string
+  canBook: boolean
   slug: string
   name: string
   category: string
@@ -332,7 +332,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                   {visible.map((business) => {
                     const isFavorite = ready && favorites.includes(business.slug)
                     return (
-                      <article key={business.id} className="marketplace-business-card">
+                      <article key={business.slug} className="marketplace-business-card">
                         <Link href={'/' + business.slug} className="marketplace-business-card-link" aria-label={'Vezi afacerea ' + business.name} />
                         <div className="marketplace-business-image">
                           <BusinessCoverImage business={business} />
@@ -348,8 +348,10 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                           </div>
                           <p className="marketplace-business-address"><MapPin size={16} className="shrink-0" aria-hidden="true" /><span>{business.city || business.address || 'România'}</span></p>
                           <div className="marketplace-business-actions">
-                            <Link href={'/' + business.slug + '/rezerva'} className="marketplace-book-button">Rezervă acum <ArrowRight size={17} aria-hidden="true" /></Link>
-                            <Link href={'/' + business.slug} className="marketplace-details-button">Detalii <ArrowUpRight size={15} aria-hidden="true" /></Link>
+                            <Link href={'/' + business.slug + (business.canBook ? '/rezerva' : '')} className="marketplace-book-button">
+                              {business.canBook ? 'Rezervă acum' : 'Vezi profilul'} <ArrowRight size={17} aria-hidden="true" />
+                            </Link>
+                            {business.canBook && <Link href={'/' + business.slug} className="marketplace-details-button">Detalii <ArrowUpRight size={15} aria-hidden="true" /></Link>}
                           </div>
                         </div>
                       </article>

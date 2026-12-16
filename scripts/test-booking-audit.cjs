@@ -268,13 +268,14 @@ async function testPractitionerEligibility() {
 
 async function testReschedulePage() {
   const { renderToStaticMarkup } = require('react-dom/server')
-  const business = { name: 'Test', category: 'SALON', slug: 'test', services: [], workingHours: [], publicListed: true, accountActive: true }
+  const business = { name: 'Test', category: 'SALON', slug: 'test', services: [{ id: 's', name: 'Test' }], resources: [], workingHours: [], publicListed: true, accountActive: true }
   const prisma = { business: { findUnique: async () => business } }
   const page = load('app/[slug]/rezerva/page.tsx', {
     '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
     '@/lib/prisma': { prisma }, 'next/navigation': {}, 'next/link': () => null, 'next/image': () => null,
     '@/components/ui/public-header': { PublicHeader: () => null }, '@/components/ui/back-link': { BackLink: () => null },
     '@/lib/venue-services': {}, '@/lib/business-categories': load('lib/business-categories.ts'),
+    '@/lib/public-offers': load('lib/public-offers.ts', { './venue-services': {} }),
     '@/lib/auth': { auth: async () => null }, '@/lib/seo': {}, '@/lib/business-preview': {},
     '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
     '@/components/business-preview-notice': () => null, '@/components/customer-google-account': () => 'GOOGLE_AUTH',
@@ -286,6 +287,8 @@ async function testReschedulePage() {
   assert.match(move, /MOVE_FORM/)
   assert.doesNotMatch(move, /GOOGLE_AUTH|NEW_FORM/)
   assert.doesNotMatch(await render({ rescheduleId: 'old' }), /GOOGLE_AUTH|NEW_FORM|MOVE_FORM/)
+  business.services = []
+  assert.doesNotMatch(await render({}), /GOOGLE_AUTH/)
   console.log('PASS reschedule pages never offer an account redirect or silently start a new booking')
 }
 
@@ -314,7 +317,59 @@ async function testRoomIsolation() {
   console.log('PASS room conflicts respect both legacy services and explicit room IDs')
 }
 
+async function testPublicOffers() {
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const categories = load('lib/business-categories.ts')
+  const marketplace = load('lib/public-marketplace.ts', {
+    './business-categories': categories, './romanian-cities': load('lib/romanian-cities.ts'),
+  })
+  const seo = load('lib/seo.ts', { './public-marketplace': marketplace, './business-categories': categories })
+  const venue = load('lib/venue-services.ts', { './prisma': {} })
+  const offers = load('lib/public-offers.ts', { './venue-services': venue })
+  const business = { name: 'Test', slug: 'test', city: null, category: 'SALON', publicListed: true, accountActive: true,
+    services: [], resources: [], photos: [], reviews: [], contactPhone: '0000000000' }
+  const orphan = { ...business, slug: 'room', category: 'EVENT_VENUE', resources: [{ id: 'A' }], services: [{ id: venue.venueServiceId('B') }] }
+  const shared = {
+    '@/lib/prisma': { prisma: { business: {
+      findUnique: async () => business,
+      findMany: async ({ select }) => {
+        assert.deepEqual(select.services.where, { active: true })
+        return [business, orphan]
+      },
+    } } },
+    '@/lib/public-offers': offers, '@/lib/public-marketplace': marketplace, '@/lib/seo': seo,
+  }
+  const sitemap = load('app/sitemap.ts', shared).default
+  const urls = async () => (await sitemap()).map(({ url }) => new URL(url).pathname)
+  const profile = load('app/[slug]/page.tsx', {
+    ...shared, '@/lib/business-categories': categories, '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
+    '@/lib/auth': {}, '@/lib/business-preview': {}, '@/lib/review-privacy': {}, 'next/navigation': {},
+    'next/image': () => null, 'next/link': ({ href }) => href, '@/components/share-booking-link': () => 'SHARE_LINK',
+    '@/components/ui/public-header': { PublicHeader: () => null }, '@/components/ui/back-link': { BackLink: () => null },
+    '@/components/nearby-businesses': () => null, '@/components/business-directions': () => null,
+    '@/components/business-preview-notice': () => null, '@/components/business-photo-gallery': { BusinessPhotoGallery: () => null },
+  })
+  const render = async () => renderToStaticMarkup(await profile.default({ params: { slug: 'test' } }))
+  const paths = await urls()
+  assert.ok(paths.includes('/test') && paths.includes('/room'))
+  assert.ok(!paths.some(path => path.endsWith('/rezerva')))
+  const empty = await render()
+  assert.match(empty, /tel:0000000000/)
+  assert.doesNotMatch(empty, /\/test\/rezerva|SHARE_LINK/)
+  assert.equal(seo.businessMetadata(business, true, false).robots.index, false)
+  assert.notEqual(seo.businessMetadata(business, false, false).robots?.index, false)
+  business.services.push({ id: 's', name: 'Test', durationMin: 30 })
+  orphan.resources.push({ id: 'B' })
+  const next = await urls()
+  assert.ok(next.includes('/test/rezerva') && next.includes('/room/rezerva'))
+  const open = await render()
+  assert.match(open, /\/test\/rezerva/)
+  assert.match(open, /SHARE_LINK/)
+  console.log('PASS inactive offers keep contact links and profiles, booking URLs return only for active services and matching rooms')
+}
+
 async function main() {
+  await testPublicOffers()
   await testRoomIsolation()
   await testDaylightSaving()
   await testRescheduleLink()

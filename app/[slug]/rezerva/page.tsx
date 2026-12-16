@@ -16,6 +16,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { businessMetadata } from '@/lib/seo'
 import { requiresPublicPractitioner, rescheduleSchema } from '@/lib/public-booking-rules'
+import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,10 +24,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const business = await prisma.business.findUnique({
     where: { slug },
-    select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true },
+    select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true, ...publicOfferSelect },
   })
   if (!business || business.category === 'HOTEL' || business.category === 'PENSIUNE') return { robots: { index: false, follow: false } }
-  return { ...businessMetadata(business, true), referrer: 'no-referrer' }
+  return { ...businessMetadata(business, true, hasPublicOffer(business)), referrer: 'no-referrer' }
 }
 
 const WEEKDAY_SHORT = ['Dum', 'Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm']
@@ -159,7 +160,7 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
             })))}
           />
           {/* Google callbacks return to a clean URL and cannot carry the SMS credential. */}
-          {!reschedule && <div className="mt-6 rounded-2xl border border-[var(--border-soft)] bg-gray-50 p-4">
+          {!reschedule && hasPublicOffer(business) && <div className="mt-6 rounded-2xl border border-[var(--border-soft)] bg-gray-50 p-4">
             <p className="mb-3 text-sm text-gray-600">Opțional: conectează-te cu Google pentru a putea lăsa o recenzie verificată după vizită.</p>
             <CustomerGoogleAccount email={googleEmail} available={googleAvailable} returnTo={`/${slug}/rezerva`} />
           </div>}
