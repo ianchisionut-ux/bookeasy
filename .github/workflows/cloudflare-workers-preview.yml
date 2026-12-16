@@ -11,12 +11,36 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare-workers-preview-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  archive-source:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/cloudflare-workers'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Archive tracked files from the exact pushed commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git archive --format=tar.gz --prefix="bookeasy-$GITHUB_SHA/" -o "$RUNNER_TEMP/bookeasy-source.tar.gz" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP"
+          sha256sum bookeasy-source.tar.gz > bookeasy-source.sha256
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: bookeasy-source-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/bookeasy-source.tar.gz
+            ${{ runner.temp }}/bookeasy-source.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
   bundle:
+    concurrency:
+      group: cloudflare-workers-preview-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

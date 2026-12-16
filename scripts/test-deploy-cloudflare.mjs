@@ -47,9 +47,11 @@ function fixture(initial = {}, afterBuild = {}) {
           state.remoteReads++
           assert.deepEqual(args, ['ls-remote', '--exit-code', remote, branch])
           return state.remote + '\t' + branch + '\n'
+        case 'rev-list':
+          return head + '\n' + parent
         case 'rev-parse':
           if (args[1] === '--verify') return state.head
-          assert.equal(args[1], '--disambiguate=' + state.tag)
+          assert.equal(args[1], '--disambiguate=' + (state.tag ?? parent))
           return state.matches
         case 'merge-base':
           assert.deepEqual(args, ['merge-base', '--is-ancestor', state.matches, state.head])
@@ -91,7 +93,15 @@ function fixture(initial = {}, afterBuild = {}) {
     assert.equal(args[1], 'versions')
     return JSON.stringify({ id: args[3], annotations: { 'workers/tag': args[3] === 'new-id' ? state.deployedTag : state.tag } })
   }
-  return { state, run: (args = [], env = {}) => publish(args, exec, env, async () => {}) }
+  const request = async url => ({
+    ok: !state.apiError, status: state.apiError ? 403 : 200,
+    json: async () => ({ check_runs: url.includes('/' + parent + '/') ? [{
+      app: { id: 85455, slug: 'cloudflare-workers-and-pages' }, head_sha: parent,
+      name: 'Workers Builds: bookeasy', conclusion: 'success',
+      output: { summary: 'Build ID: hosted\nVersion ID: live-id\n' }, ...state.override,
+    }] : [] }),
+  })
+  return { state, run: (args = [], env = {}) => publish(args, exec, env, async () => {}, request) }
 }
 
 const check = fixture()
@@ -106,6 +116,20 @@ await guard.run(['--wrangler-guard'], { BOOKEASY_DEPLOY_HEAD: head })
 await guard.run(['--wrangler-guard'], { WRANGLER_COMMAND: 'dev' })
 await assert.rejects(guard.run(['--wrangler-guard'], { WRANGLER_COMMAND: 'versions upload' }), /npm run/)
 assert.equal(guard.state.cloudReads + guard.state.remoteReads + guard.state.builds + guard.state.publishes, 0)
+const hosted = { WORKERS_CI: '1', WORKERS_CI_COMMIT_SHA: head, WORKERS_CI_BRANCH: 'codex/cloudflare-workers',
+  WORKERS_CI_BUILD_UUID: '11111111-2222-4333-8444-555555555555' }
+await fixture().run(['--wrangler-guard'], hosted)
+for (const env of [{ WORKERS_CI_COMMIT_SHA: parent }, { WORKERS_CI_BRANCH: 'main' }, { WORKERS_CI_BUILD_UUID: '' }]) {
+  await assert.rejects(fixture().run(['--wrangler-guard'], { ...hosted, ...env }), /Workers Builds/)
+}
+await assert.rejects(fixture({ remote: parent }).run(['--wrangler-guard'], hosted), /GitHub/)
+await assert.rejects(fixture({ clean: false }).run(['--wrangler-guard'], hosted), /modificări locale/)
+await fixture({ tag: undefined }).run(['--check'])
+for (const override of [{ app: { id: 1 } }, { head_sha: head }, { name: 'Other' }, { conclusion: 'failure' },
+  { output: { summary: 'Version ID: live-id-extra' } }]) {
+  await assert.rejects(fixture({ tag: undefined, override }).run(['--check']), /Workers Builds/)
+}
+await assert.rejects(fixture({ tag: undefined, apiError: true }).run(['--check']), /403/)
 for (const [invalid, reason] of [
   [{ clean: false }, /modificări locale/],
   [{ entries: 'H app/layout.tsx\0S public/logo.png\0' }, /sparse/],
@@ -115,7 +139,6 @@ for (const [invalid, reason] of [
   [{ traffic: [{ version_id: 'one', percentage: 80 }, { version_id: 'two', percentage: 20 }] }, /100%/],
   [{ traffic: [{ version_id: 'one', percentage: 50 }] }, /100%/],
   [{ tag: 'latest' }, /etichetă/],
-  [{ tag: undefined }, /etichetă/],
   [{ matches: '' }, /necunoscută/],
   [{ matches: parent + '\n' + parent }, /ambiguă/],
   [{ unrelated: true }, /strămoș/],

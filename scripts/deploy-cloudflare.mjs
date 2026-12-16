@@ -62,19 +62,43 @@ function activeDeployment(exec) {
   }
   const detail = read('versions', 'view', version.version_id)
   const tag = detail?.annotations?.['workers/tag']
-  if (detail?.id !== version.version_id || typeof tag !== 'string' || !/^[a-f0-9]{7,40}$/i.test(tag)) {
+  if (detail?.id !== version.version_id || (tag != null && (typeof tag !== 'string' || !/^[a-f0-9]{7,40}$/i.test(tag)))) {
     throw new Error('Versiunea activă nu are o etichetă Git validă.')
   }
-  return { id: current.id, version: version.version_id, tag: tag.toLowerCase() }
+  return { id: current.id, version: version.version_id, tag: tag?.toLowerCase() }
 }
 
-function check(exec, before) {
-  const head = localSource(exec)
-  if (before && head !== before.head) throw new Error('HEAD s-a schimbat în timpul compilării.')
+function checkGithubTip(exec, head) {
   const remote = exec('git', ['ls-remote', '--exit-code', repository, branch],
     { error: 'Nu am putut verifica ramura codex/cloudflare-workers pe GitHub.' })
   if (remote.trim() !== head + '\t' + branch) throw new Error('HEAD diferă de codex/cloudflare-workers pe GitHub.')
+}
+
+// Workers Builds can omit workers/tag. Only trust the Cloudflare GitHub App's
+// successful check for the precise Worker, version UUID and source commit.
+async function findBuildCommit(exec, version, request) {
+  const recent = exec('git', ['rev-list', '--first-parent', '--max-count=8', 'HEAD'],
+    { error: 'Istoricul Git este indisponibil.' }).trim().split(/\r?\n/)
+  for (const sha of recent) {
+    if (!/^[a-f0-9]{40}$/.test(sha)) break
+    const response = await request('https://api.github.com/repos/ianchisionut-ux/bookeasy/commits/' + sha + '/check-runs?check_name=Workers%20Builds%3A%20bookeasy&filter=all', {
+      headers: { 'User-Agent': 'BookEasy-release' }, redirect: 'error', signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) throw new Error('Verificarea Workers Builds pe GitHub a eșuat (HTTP ' + response.status + ').')
+    const { check_runs: checks } = await response.json()
+    if (checks?.some(c => c.app?.id === 85455 && c.app.slug === 'cloudflare-workers-and-pages' &&
+      c.head_sha === sha && c.name === 'Workers Builds: bookeasy' && c.conclusion === 'success' &&
+      c.output?.summary?.split(/\r?\n/).some(line => line.trim() === 'Version ID: ' + version))) return sha
+  }
+  throw new Error('Nu am identificat versiunea activă în ultimele opt commituri verificate de Workers Builds.')
+}
+
+async function check(exec, before, request) {
+  const head = localSource(exec)
+  if (before && head !== before.head) throw new Error('HEAD s-a schimbat în timpul compilării.')
+  checkGithubTip(exec, head)
   const live = activeDeployment(exec)
+  if (!live.tag) live.tag = await findBuildCommit(exec, live.version, request)
   if (before && (live.id !== before.id || live.version !== before.version || live.tag !== before.tag)) {
     throw new Error('Versiunea activă s-a schimbat în timpul compilării.')
   }
@@ -87,20 +111,32 @@ function check(exec, before) {
   return { head, ...live }
 }
 
-export async function publish(args, exec = run, env = process.env, wait = sleep) {
+export async function publish(args, exec = run, env = process.env, wait = sleep, request = fetch) {
   if (args.length === 1 && args[0] === '--wrangler-guard') {
     if (env.WRANGLER_COMMAND === 'dev') return 'Previzualizare locală.'
+    if (env.WORKERS_CI === '1') {
+      const head = localSource(exec)
+      if (env.WORKERS_CI_COMMIT_SHA !== head || 'refs/heads/' + env.WORKERS_CI_BRANCH !== branch ||
+          !/^[a-f0-9-]{36}$/i.test(env.WORKERS_CI_BUILD_UUID ?? '')) {
+        throw new Error('Workers Builds nu indică sursa Git de producție.')
+      }
+      checkGithubTip(exec, head)
+      return 'Workers Builds verificat pe GitHub. Commit ' + head
+    }
     if (!env.BOOKEASY_DEPLOY_HEAD || env.BOOKEASY_DEPLOY_HEAD !== localSource(exec)) {
       throw new Error('Folosește npm run deploy:cloudflare pentru publicare.')
     }
     return 'Sursa publicării este verificată.'
   }
   if (args.length && (args.length !== 1 || args[0] !== '--check')) throw new Error('Opțiune de publicare invalidă.')
-  const before = check(exec)
+  const before = await check(exec, undefined, request)
   const tag = before.head.slice(0, 12)
-  if (args.length) return `Verificat. Cloudflare ${before.tag}, GitHub și HEAD ${tag}.`
+  if (args.length) {
+    const same = before.head.startsWith(before.tag)
+    return `Verificat. Cloudflare ${before.version} (100%) → ${before.tag}. GitHub și HEAD ${tag}. ${same ? 'Aceeași revizie.' : 'Producția este anterioară ramurii.'}`
+  }
   exec(process.execPath, ['scripts/build-cloudflare.mjs'], { build: true, error: 'Compilarea Cloudflare a eșuat.' })
-  check(exec, before)
+  await check(exec, before, request)
   // Pin the already-pushed commit before touching production. No force, no branch updates.
   const ref = 'refs/tags/cloudflare-' + tag
   exec('git', ['push', '--no-follow-tags', repository, before.head + ':' + ref],

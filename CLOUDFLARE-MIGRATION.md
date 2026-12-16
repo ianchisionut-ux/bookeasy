@@ -33,7 +33,7 @@ The existing proxied web DNS records remain as fallback origins; Worker routes s
 2. Keep the persisted Worker routes active; removing them sends traffic to the fallback DNS origin.
 4. Verify authenticated dashboard access, Google Calendar and Meta callbacks, email, and file upload/download on the production hostname. Public HTTP 200 checks do not validate these integrations.
 5. Observe the next scheduled executions. Configuration was verified; jobs were not manually run because they send notifications and may suspend overdue accounts.
-6. Release from the current GitHub tip of `codex/cloudflare-workers` using `npm run deploy:cloudflare`. This includes the production build. Use `npm run check:cloudflare` for read-only verification and `wrangler.preview.jsonc` for isolated previews. Any release runner needs Git history back to the active Worker tag and authenticated Wrangler access. Configure public build variables before compiling. Run database migrations separately when needed.
+6. Workers Builds publishes pushes to `codex/cloudflare-workers`. Check the completed build with `npm run check:cloudflare` using authenticated Wrangler and a checkout with the active commit in its history. Use `wrangler.preview.jsonc` for isolated previews. The manual fallback `npm run deploy:cloudflare` includes the production build and requires GitHub tag access. Configure public build variables before compiling. Run database migrations separately when needed.
 
 ## File migration completed on 2026-09-05
 
