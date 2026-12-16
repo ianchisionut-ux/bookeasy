@@ -28,8 +28,7 @@ const STORAGE_KEY = 'bookeasy_customer_info'
 export default function BookingFlow({
   businessId,
   businessSlug,
-  rescheduleBookingId,
-  rescheduleToken,
+  reschedule,
   category,
   isMultiPractitioner,
   services,
@@ -38,8 +37,7 @@ export default function BookingFlow({
 }: {
   businessId: string
   businessSlug: string
-  rescheduleBookingId: string | null
-  rescheduleToken: string | null
+  reschedule?: { bookingId: string; token: string }
   category: BusinessCategory
   isMultiPractitioner: boolean
   services: Service[]
@@ -59,9 +57,11 @@ export default function BookingFlow({
   const [practitioners, setPractitioners] = useState<Practitioner[]>([])
   const [practitionerServiceId, setPractitionerServiceId] = useState<string | null>(null)
   const [availabilityError, setAvailabilityError] = useState(false)
+  const [rescheduleExpired, setRescheduleExpired] = useState(false)
   const [retryAvailability, setRetryAvailability] = useState(0)
   const [retryPractitioners, setRetryPractitioners] = useState(0)
   const [practitionerId, setPractitionerId] = useState<string | null>(null)
+  const practitionerRequired = isMultiPractitioner && (!practitionerId || practitionerServiceId !== service?.id)
   const [selectedDate, setSelectedDate] = useState<Date>(days[0])
   const [daySlots, setDaySlots] = useState<DaySlot[]>([])
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null)
@@ -125,16 +125,31 @@ export default function BookingFlow({
     // de ore ar cădea greșit pe programul general, nu pe cel al persoanei alese
     setDaySlots([])
     setSelectedSlot(null)
-    if (isAppointment && isMultiPractitioner && practitionerServiceId !== service.id) return
+    setError('')
+    if (practitionerRequired) {
+      setLoadingSlots(false)
+      return
+    }
     const controller = new AbortController()
     setLoadingSlots(true)
     setAvailabilityError(false)
-    setError('')
+    setRescheduleExpired(false)
 
     const practitionerParam = isAppointment && isMultiPractitioner && practitionerId ? `&practitionerId=${practitionerId}` : ''
     const venueParam = isVenue && service.resourceId ? `&resourceId=${service.resourceId}&durationMinutes=${venueDurationHours * 60}` : ''
-    fetchWithTimeout(`/api/public/availability?businessId=${businessId}&serviceId=${service.id}&date=${bookingDateKey(selectedDate)}${practitionerParam}${venueParam}`, { signal: controller.signal })
+    fetchWithTimeout(`/api/public/availability?businessId=${businessId}&serviceId=${service.id}&date=${bookingDateKey(selectedDate)}${practitionerParam}${venueParam}`, {
+      signal: controller.signal,
+      ...(reschedule && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reschedule),
+      }),
+    })
       .then((res) => {
+        if (reschedule && res.status === 409 && !controller.signal.aborted) {
+          setRescheduleExpired(true)
+          return { allSlots: [] }
+        }
         if (!res.ok) throw new Error('availability_request_failed')
         return res.json()
       })
@@ -142,13 +157,14 @@ export default function BookingFlow({
       .catch(() => { if (!controller.signal.aborted) setAvailabilityError(true) })
       .finally(() => { if (!controller.signal.aborted) setLoadingSlots(false) })
     return () => controller.abort()
-  }, [service, selectedDate, businessId, isAppointment, isVenue, isMultiPractitioner, practitionerId, practitionerServiceId, venueDurationHours, retryAvailability])
+  }, [service, selectedDate, businessId, isAppointment, isVenue, isMultiPractitioner, practitionerId, practitionerRequired, venueDurationHours, retryAvailability, reschedule])
 
   function selectService(s: Service) {
     setService(s)
   }
 
   async function submitBooking() {
+    if (practitionerRequired || rescheduleExpired) return
     if (!service) {
       setError('Alege un serviciu.')
       return
@@ -182,15 +198,13 @@ export default function BookingFlow({
         body: JSON.stringify({
           businessId,
           serviceId: service.id,
-          practitionerId: isMultiPractitioner ? practitionerId : undefined,
+          practitionerId: isMultiPractitioner ? practitionerId ?? undefined : undefined,
           resourceId: isVenue ? service.resourceId : undefined,
           durationMinutes: isVenue ? venueDurationHours * 60 : undefined,
           startAt,
           customerName: name,
           customerPhone: phone,
-          reschedule: rescheduleBookingId && rescheduleToken
-            ? { bookingId: rescheduleBookingId, token: rescheduleToken }
-            : undefined,
+          reschedule,
         }),
       })
       const data = await res.json()
@@ -216,8 +230,16 @@ export default function BookingFlow({
     return (
       <div className="py-10 text-center">
         <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full text-white shadow-lg" style={{ background: accentColor }}><Check size={28} /></div>
-        <h2 className="text-2xl font-semibold">{rescheduleBookingId ? 'Reprogramare înregistrată!' : category === 'FITNESS' ? 'Ședință înregistrată!' : category === 'CURSURI' ? 'Înscriere înregistrată!' : booking.singular === 'rezervare' ? 'Rezervare înregistrată!' : 'Programare înregistrată!'}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-gray-600">{rescheduleBookingId ? 'Noua oră a fost rezervată, iar intervalul vechi a fost eliberat.' : 'Afacerea vede cererea ta în BookEasy și te poate contacta la numărul indicat.'}</p>
+        <h2 className="text-2xl font-semibold">{reschedule ? 'Reprogramare înregistrată!' : category === 'FITNESS' ? 'Ședință înregistrată!' : category === 'CURSURI' ? 'Înscriere înregistrată!' : booking.singular === 'rezervare' ? 'Rezervare înregistrată!' : 'Programare înregistrată!'}</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm text-gray-600">{reschedule ? 'Noua oră a fost rezervată, iar intervalul vechi a fost eliberat.' : 'Afacerea vede cererea ta în BookEasy și te poate contacta la numărul indicat.'}</p>
+        {service && selectedSlot && (
+          <div className="mt-4 break-words text-sm">
+            <p className="font-semibold">{service.name}</p>
+            <time dateTime={selectedSlot}>{new Date(selectedSlot).toLocaleString('ro-RO', {
+              dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Bucharest',
+            })}</time>
+          </div>
+        )}
         {walletUrl && <a href={walletUrl} target="_blank" rel="noopener noreferrer" className="btn-primary mx-auto mt-5 inline-flex min-h-11 items-center justify-center">Adaugă rezervarea în Google Wallet</a>}
         {arrival && <ArrivalOptIn arrival={arrival} />}
         <div className="public-flow-actions mt-6"><a href={`/${businessSlug}`} className="btn-secondary">Înapoi la pagina afacerii</a></div>
@@ -360,7 +382,9 @@ export default function BookingFlow({
       {(isAppointment || isVenue) && (
         <div>
           <h2 className="font-semibold mb-3">Alege ora</h2>
-          {availabilityError ? (
+          {rescheduleExpired ? (
+            <p role="alert" className="text-sm text-gray-700">Linkul de reprogramare nu mai este valabil. Contactează direct afacerea.</p>
+          ) : availabilityError ? (
             <p role="alert" className="text-sm text-gray-700">Nu am putut încărca disponibilitatea. <button type="button" className="min-h-11 font-semibold text-[var(--accent)] underline" onClick={() => {
               setAvailabilityError(false)
               if (isAppointment && isMultiPractitioner && practitionerServiceId !== service?.id) {
@@ -371,6 +395,8 @@ export default function BookingFlow({
             }}>Încearcă din nou</button></p>
           ) : loadingSlots || (isAppointment && isMultiPractitioner && practitionerServiceId !== service?.id) ? (
             <p role="status" className="text-sm text-gray-500">Se încarcă orele...</p>
+          ) : practitionerRequired ? (
+            <p role="status" className="text-sm text-gray-500">Momentan nimeni din echipă nu este disponibil pentru acest serviciu. Alege alt serviciu sau contactează afacerea.</p>
           ) : !daySlots.some(slot => slot.available) ? (
             <p className="text-sm text-gray-500">Nicio oră disponibilă în această zi. Alege altă dată.</p>
           ) : (
@@ -410,7 +436,7 @@ export default function BookingFlow({
 
       {/* Detaliile tale */}
       <div>
-        {rescheduleBookingId && rescheduleToken && <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Programarea actuală rămâne valabilă până când confirmi o nouă oră aici.</p>}
+        {reschedule && !rescheduleExpired && <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Programarea actuală rămâne valabilă până când confirmi o nouă oră aici.</p>}
         <h2 className="font-semibold mb-3">Detaliile tale</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           <Input aria-label="Numele tău" autoComplete="name" placeholder="Numele tău" value={name} onChange={(e) => setName(e.target.value)} />
@@ -428,7 +454,7 @@ export default function BookingFlow({
         </p>
         <Button
           onClick={submitBooking}
-          disabled={submitting}
+          disabled={submitting || practitionerRequired || rescheduleExpired}
           className="block min-h-11 w-full min-w-0 whitespace-normal px-4 py-3 text-sm sm:py-3.5 sm:text-base"
           style={{ background: 'var(--brand-teal-dark)', borderColor: 'var(--brand-teal-dark)' }}
         >

@@ -30,7 +30,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     ? { status: 'CONFIRMED' as const, customerConfirmed: true, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null }
     : { status: 'CANCELLED' as const, customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null }
   const updated = await prisma.booking.updateMany({
-    where: { id, confirmationRequestToken: input.data.token, confirmationRequestSent: true, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
+    where: {
+      id, startAt: booking.startAt, endAt: booking.endAt,
+      confirmationRequestToken: input.data.token, confirmationRequestSent: true, customerConfirmed: null,
+      status: { in: ['PENDING', 'CONFIRMED'] },
+    },
     data,
   })
   if (!updated.count) return NextResponse.json({ error: 'Răspunsul pentru această programare a fost deja înregistrat.' }, { status: 409 })

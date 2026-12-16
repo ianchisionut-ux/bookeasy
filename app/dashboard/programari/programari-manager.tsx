@@ -179,15 +179,17 @@ export default function ProgramariManager({
   async function deletePermanently(id: string) {
     if (!confirm(`Ștergi definitiv această ${bookingSingular}? Nu se mai poate anula acțiunea — dispare complet, inclusiv din istoric.`)) return
     try {
-      const res = await fetchWithTimeout(`/api/business/bookings/${id}/delete-permanently`, { method: 'DELETE' })
+      const res = await fetchWithTimeout(`/api/business/bookings/${id}/delete-permanently`, { method: 'DELETE' }, 60_000)
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
+        if (data.cancelled || res.status === 409) router.refresh()
         alert(data.error ?? 'Nu am putut șterge.')
         return
       }
       router.refresh()
     } catch {
-      alert('Conexiune eșuată. Încearcă din nou.')
+      router.refresh()
+      alert('Conexiunea s-a întrerupt. Verifică dacă programarea a fost anulată sau ștearsă înainte de a reîncerca.')
     }
   }
 

@@ -39,11 +39,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   ])
   if (parsed.data.staffId && !staff) return NextResponse.json({ error: 'Membrul selectat nu este disponibil.' }, { status: 404 })
   if (parsed.data.resourceId && !resource) return NextResponse.json({ error: 'Resursa selectată nu este disponibilă.' }, { status: 404 })
+  const serviceRoom = owned.serviceId?.startsWith('venue-service-') ? owned.serviceId.slice('venue-service-'.length) : null
+  const assignedRoom = parsed.data.resourceId === undefined ? owned.resourceId ?? serviceRoom : parsed.data.resourceId
+  if (serviceRoom && parsed.data.resourceId !== undefined && serviceRoom !== assignedRoom) {
+    return NextResponse.json({ error: 'Sala selectată nu corespunde serviciului de închiriere.' }, { status: 400 })
+  }
 
   if (parsed.data.endAt && !parsed.data.startAt) {
     return NextResponse.json({ error: 'Durata programării nu poate fi modificată.' }, { status: 400 })
   }
 
+  let startAtActuallyChanged = false
   if (parsed.data.startAt) {
     const newStart = new Date(parsed.data.startAt)
     const duration = owned.endAt.getTime() - owned.startAt.getTime()
@@ -59,13 +65,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // verificăm "mutare în trecut" doar dacă ora CHIAR se schimbă — editarea statusului
     // (ex: marcare "Finalizată") pe o rezervare deja trecută retrimite același startAt
     // neschimbat și nu trebuie blocată niciodată
-    const startAtActuallyChanged = newStart.getTime() !== owned.startAt.getTime()
+    startAtActuallyChanged = newStart.getTime() !== owned.startAt.getTime()
 
     if (startAtActuallyChanged && newStart < new Date()) {
       return NextResponse.json({ error: 'Nu poți muta o rezervare într-un interval din trecut.' }, { status: 400 })
     }
 
-    if (await isIntervalBlocked(businessId, newStart, newEnd)) {
+    if (startAtActuallyChanged && await isIntervalBlocked(businessId, newStart, newEnd)) {
       return NextResponse.json({ error: 'Intervalul selectat este blocat pentru rezervări.' }, { status: 409 })
     }
 
@@ -73,7 +79,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: 'Intervalul este în afara programului de lucru sau se suprapune peste o pauză.' }, { status: 409 })
     }
 
-    if (startAtActuallyChanged && await hasActiveBookingConflict(businessId, owned.practitionerId, newStart, newEnd, id)) {
+    if (startAtActuallyChanged && await hasActiveBookingConflict(businessId, owned.practitionerId, newStart, newEnd, id, assignedRoom)) {
       return NextResponse.json({ error: 'Intervalul se suprapune cu o altă programare.' }, { status: 409 })
     }
 
@@ -84,7 +90,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (becomesActive) {
     const activeStart = parsed.data.startAt ? new Date(parsed.data.startAt) : owned.startAt
     const activeEnd = parsed.data.endAt ? new Date(parsed.data.endAt) : owned.endAt
-    if (await hasActiveBookingConflict(businessId, owned.practitionerId, activeStart, activeEnd, id)) {
+    if (await hasActiveBookingConflict(businessId, owned.practitionerId, activeStart, activeEnd, id, assignedRoom)) {
       return NextResponse.json({ error: 'Programarea nu poate fi reactivată: intervalul este deja ocupat.' }, { status: 409 })
     }
     if (await isIntervalBlocked(businessId, activeStart, activeEnd) || !(await isWithinWorkingHours(businessId, owned.practitionerId, activeStart, activeEnd))) {
@@ -93,11 +99,41 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const data: Record<string, any> = { ...parsed.data }
+  if (serviceRoom && !owned.resourceId && (startAtActuallyChanged || becomesActive)) {
+    const room = await prisma.resource.findFirst({ where: { id: serviceRoom, businessId }, select: { id: true } })
+    if (!room) return NextResponse.json({ error: 'Sala nu mai este disponibilă.' }, { status: 409 })
+    data.resourceId = room.id
+  }
   data.googleCalendarSyncedAt = null
   if (data.startAt) data.startAt = new Date(data.startAt)
   if (data.endAt) data.endAt = new Date(data.endAt)
 
-  await prisma.booking.update({ where: { id }, data })
+  // Confirmarea clientului se referă doar la intervalul pentru care a fost cerută.
+  // Păstrăm istoricul SMS și limitele de expediere ale programării.
+  if (startAtActuallyChanged || becomesActive) {
+    Object.assign(data, {
+      customerConfirmed: null,
+      confirmationRequestSent: false,
+      confirmationRequestToken: null,
+      confirmationSeenByAdmin: true,
+      unconfirmedAlertSent: false,
+      reminder24hSent: false,
+      reminder1hSent: false,
+    })
+  }
+
+  const updated = await prisma.booking.updateMany({
+    where: {
+      id, businessId, startAt: owned.startAt, endAt: owned.endAt, status: owned.status,
+      customerConfirmed: owned.customerConfirmed,
+      confirmationRequestSent: owned.confirmationRequestSent,
+      confirmationRequestToken: owned.confirmationRequestToken,
+    },
+    data,
+  })
+  if (updated.count !== 1) {
+    return NextResponse.json({ error: 'Programarea s-a modificat între timp. Reîncarcă înainte de a salva.' }, { status: 409 })
+  }
   await syncBookingToGoogle(id).catch((error) => console.error('[google-calendar] sync update:', error))
   return NextResponse.json({ success: true })
   } catch (error) {

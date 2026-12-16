@@ -36,6 +36,15 @@ try {
   assert.equal(await isAuthorizedGithubCronRequest(request(token({ workflow_ref: 'other' }))), false)
   assert.equal(await isAuthorizedGithubCronRequest(request(token({ exp: 0 }))), false)
   const signed = token()
+  const [header, claims, signature] = signed.split('.')
+  const bytes = Buffer.from(signature, 'base64url')
+  bytes[0] ^= 1
+  assert.equal(await isAuthorizedGithubCronRequest(request(`${header}.${claims}.${bytes.toString('base64url')}`)), false)
+  // The final character of a 2048-bit RSA signature contains four unused bits.
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  const alternate = signature.slice(0, -1) + alphabet[alphabet.indexOf(signature.at(-1)) + 1]
+  assert.deepEqual(Buffer.from(alternate, 'base64url'), Buffer.from(signature, 'base64url'))
+  assert.equal(await isAuthorizedGithubCronRequest(request(`${header}.${claims}.${alternate}`)), false)
   assert.equal(await isAuthorizedGithubCronRequest(request(`${signed.slice(0, -1)}x`)), false)
   console.log('GitHub cron OIDC authentication tests: OK')
 } finally {

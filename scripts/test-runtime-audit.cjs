@@ -59,7 +59,7 @@ async function testBusinessMapLocation() {
   })
   const { GET } = load('app/api/businesses/map/route.ts', {
     '@/lib/prisma': { prisma },
-    '@/lib/business-categories': { PUBLIC_CATEGORIES: ['SALON'] },
+    '@/lib/business-categories': { PUBLIC_CATEGORIES: ['SALON'], PUBLIC_CATEGORY_DATABASE_VALUES: ['SALON'] },
   })
   const profile = { name: 'Salon de test', city: 'Cluj-Napoca', address: 'Adresă de test', publicListed: true, workingHours: [] }
   const save = changes => PATCH(new NextRequest('https://bookeasy.ro/api/business/settings', {

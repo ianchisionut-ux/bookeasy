@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import {
+  activeBookingScope,
   getDaySlotsWithStatus,
   getPractitionerDaySlotsWithStatus,
   getVenueDaySlotsWithStatus,
@@ -13,6 +14,7 @@ import {
   isWithinWorkingHours,
 } from '@/lib/availability'
 import { venueServiceId } from '@/lib/venue-services'
+import { canReschedule, requiresPublicPractitioner, rescheduleSchema } from '@/lib/public-booking-rules'
 import { schedulePublicBookingCalendarSync } from '@/lib/public-booking-calendar-sync'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { z } from 'zod'
@@ -25,7 +27,7 @@ import { createBookingWalletRedirectUrl } from '@/lib/google-wallet'
 const schema = z.object({
   businessId: z.string(),
   serviceId: z.string(),
-  practitionerId: z.string().optional(),
+  practitionerId: z.string().min(1).optional(),
   resourceId: z.string().optional(),
   durationMinutes: z.number().int().min(60).max(720).optional(),
   startAt: z.string(),
@@ -33,7 +35,7 @@ const schema = z.object({
   customerPhone: z.string().trim().max(30).refine((value) => /^\d{7,15}$/.test(value.replace(/[^\d]/g, ''))).transform(canonicalCustomerPhone),
   customerEmail: z.string().trim().email().max(254).optional(),
   paymentMethod: z.enum(['CASH', 'ONLINE']).optional(),
-  reschedule: z.object({ bookingId: z.string().min(1), token: z.string().uuid() }).optional(),
+  reschedule: rescheduleSchema.optional(),
 })
 
 class RescheduleConflict extends Error {}
@@ -59,23 +61,19 @@ export async function POST(req: NextRequest) {
   }
 
   const reschedule = parsed.data.reschedule
-  if (reschedule) {
-    const previous = await prisma.booking.findUnique({
-      where: { id: reschedule.bookingId },
-      select: { businessId: true, status: true, startAt: true, confirmationRequestToken: true, confirmationRequestSent: true, customerConfirmed: true },
-    })
-    if (!previous || previous.businessId !== businessId || previous.confirmationRequestToken !== reschedule.token ||
-        !previous.confirmationRequestSent || previous.customerConfirmed !== null ||
-        !['PENDING', 'CONFIRMED'].includes(previous.status) || previous.startAt <= new Date()) {
-      return NextResponse.json({ error: 'Linkul de reprogramare nu mai este valabil.' }, { status: 409 })
-    }
+  if (reschedule && !(await canReschedule(businessId, reschedule))) {
+    return NextResponse.json({ error: 'Linkul de reprogramare nu mai este valabil.' }, { status: 409 })
   }
+  const ignoreBookingId = reschedule?.bookingId
 
   const service = await prisma.service.findUnique({ where: { id: serviceId } })
   if (!service || service.businessId !== businessId || !service.active) {
     return NextResponse.json({ error: 'Serviciul nu mai este disponibil.' }, { status: 404 })
   }
 
+  if (requiresPublicPractitioner(business) !== Boolean(practitionerId) || (practitionerId && service.type !== 'APPOINTMENT')) {
+    return NextResponse.json({ error: 'Selecția persoanei nu mai este valabilă.' }, { status: 400 })
+  }
   if (practitionerId) {
     const practitioner = await prisma.practitioner.findUnique({ where: { id: practitionerId } })
     if (!practitioner || practitioner.businessId !== businessId || !practitioner.active) {
@@ -116,16 +114,16 @@ export async function POST(req: NextRequest) {
     }
 
     const offeredSlots = practitionerId
-      ? await getPractitionerDaySlotsWithStatus(businessId, serviceId, practitionerId, bookingDay)
-      : await getDaySlotsWithStatus(businessId, serviceId, bookingDay)
+      ? await getPractitionerDaySlotsWithStatus(businessId, serviceId, practitionerId, bookingDay, false, undefined, ignoreBookingId)
+      : await getDaySlotsWithStatus(businessId, serviceId, bookingDay, false, ignoreBookingId)
     const wasOffered = offeredSlots.some((slot) => slot.available && new Date(slot.time).getTime() === startAt.getTime())
     if (!wasOffered) {
       return NextResponse.json({ error: 'Ora aleasă nu face parte din intervalele disponibile. Alege una dintre orele afișate.' }, { status: 409 })
     }
 
     const stillFree = practitionerId
-      ? await isPractitionerSlotStillAvailable(businessId, serviceId, practitionerId, startAt)
-      : await isSlotStillAvailable(businessId, serviceId, startAt)
+      ? await isPractitionerSlotStillAvailable(businessId, serviceId, practitionerId, startAt, ignoreBookingId)
+      : await isSlotStillAvailable(businessId, serviceId, startAt, ignoreBookingId)
 
     if (!stillFree) {
       return NextResponse.json({ error: 'Ne pare rău, intervalul tocmai a fost ocupat. Alege altă oră.' }, { status: 409 })
@@ -143,7 +141,7 @@ export async function POST(req: NextRequest) {
     if (!resource) {
       return NextResponse.json({ error: 'Ne pare rău, data tocmai a fost ocupată. Alege altă zi.' }, { status: 409 })
     }
-    const offeredSlots = await getVenueDaySlotsWithStatus(businessId, requestedResourceId, bookingDay, venueDuration)
+    const offeredSlots = await getVenueDaySlotsWithStatus(businessId, requestedResourceId, bookingDay, venueDuration, ignoreBookingId)
     const wasOffered = offeredSlots.some((slot) => slot.available && new Date(slot.time).getTime() === startAt.getTime())
     if (!wasOffered) {
       return NextResponse.json({ error: 'Ora aleasă nu face parte din intervalele disponibile. Alege una dintre orele afișate.' }, { status: 409 })
@@ -155,7 +153,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Intervalul este în afara programului de lucru sau se suprapune peste o pauză.' }, { status: 409 })
     }
     const conflict = await prisma.booking.findFirst({
-      where: { resourceId: requestedResourceId, status: { in: ['CONFIRMED', 'PENDING'] }, startAt: { lt: endAt }, endAt: { gt: startAt } },
+      where: {
+        businessId,
+        ...activeBookingScope(null, requestedResourceId),
+        ...(ignoreBookingId ? { id: { not: ignoreBookingId } } : {}),
+        status: { in: ['CONFIRMED', 'PENDING'] },
+        startAt: { lt: endAt },
+        endAt: { gt: startAt },
+      },
       select: { id: true },
     })
     if (conflict) return NextResponse.json({ error: 'Sala este deja rezervată în acest interval. Alege altă oră.' }, { status: 409 })
@@ -167,13 +172,6 @@ export async function POST(req: NextRequest) {
   const session = await auth()
   const identity = clientIdentity(session)
   const customerEmail = identity?.email ?? parsed.data.customerEmail
-  const profile = identity ? await saveBookingClientProfile(identity, customerName, customerPhone) : null
-  const existingCustomer = await findCustomerByPhone(businessId, customerPhone)
-  const customer = await prisma.customer.upsert({
-    where: existingCustomer ? { id: existingCustomer.id } : { businessId_phone: { businessId, phone: customerPhone } },
-    create: { businessId, name: customerName, phone: customerPhone, email: customerEmail },
-    update: { archivedAt: null }, // O rezervare nouă readuce fișa în lista activă fără a schimba datele existente.
-  })
 
   const reviewerGoogleSub = (session as any)?.role === 'CUSTOMER' && typeof (session as any)?.googleSub === 'string'
     ? (session as any).googleSub as string
@@ -182,10 +180,8 @@ export async function POST(req: NextRequest) {
 
   const bookingData = {
     businessId,
-    customerId: customer.id,
     contactName: customerName,
     contactEmail: customerEmail ?? null,
-    clientProfileId: profile?.id ?? null,
     reviewerGoogleSub,
     arrivalTokenHash: createHash('sha256').update(arrivalToken).digest('hex'),
     serviceId,
@@ -197,26 +193,33 @@ export async function POST(req: NextRequest) {
     channel: 'WEB' as const,
     confirmationSeenByAdmin: false,
   }
-  const booking = reschedule
-    ? await prisma.$transaction(async (tx) => {
-        const changed = await tx.booking.updateMany({
-          where: {
-            id: reschedule.bookingId,
-            businessId,
-            confirmationRequestToken: reschedule.token,
-            confirmationRequestSent: true,
-            customerConfirmed: null,
-            status: { in: ['PENDING', 'CONFIRMED'] },
-            startAt: { gt: new Date() },
-          },
-          data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
-        })
-        if (changed.count !== 1) throw new RescheduleConflict()
-        // Dacă rezervarea nouă e respinsă (inclusiv de protecția la suprapuneri),
-        // tranzacția restaurează automat rezervarea veche.
-        return tx.booking.create({ data: bookingData })
+  // A conflict must leave the previous booking, the client's profile and any
+  // archived customer record untouched. Notify Google only after commit.
+  const booking = await prisma.$transaction(async (tx) => {
+    if (reschedule) {
+      const changed = await tx.booking.updateMany({
+        where: {
+          id: reschedule.bookingId,
+          businessId,
+          confirmationRequestToken: reschedule.token,
+          confirmationRequestSent: true,
+          customerConfirmed: null,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          startAt: { gt: new Date() },
+        },
+        data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
-    : await prisma.booking.create({ data: bookingData })
+      if (changed.count !== 1) throw new RescheduleConflict()
+    }
+    const profile = identity ? await saveBookingClientProfile(identity, customerName, customerPhone, tx) : null
+    const existingCustomer = await findCustomerByPhone(businessId, customerPhone, tx)
+    const customer = await tx.customer.upsert({
+      where: existingCustomer ? { id: existingCustomer.id } : { businessId_phone: { businessId, phone: customerPhone } },
+      create: { businessId, name: customerName, phone: customerPhone, email: customerEmail },
+      update: { archivedAt: null },
+    })
+    return tx.booking.create({ data: { ...bookingData, customerId: customer.id, clientProfileId: profile?.id ?? null } })
+  })
   schedulePublicBookingCalendarSync(booking.id, reschedule?.bookingId)
   const walletUrl = createBookingWalletRedirectUrl({ id: booking.id, business }, req.nextUrl.origin)
 

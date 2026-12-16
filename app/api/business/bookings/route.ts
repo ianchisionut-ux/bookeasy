@@ -1,8 +1,10 @@
 import { isBookingConflict } from '@/lib/booking-conflict'
 import { after, NextRequest, NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
-import { hasActiveBookingConflict, isIntervalBlocked, isWithinWorkingHours } from '@/lib/availability'
+import { activeBookingScope, hasActiveBookingConflict, isIntervalBlocked, isWithinWorkingHours } from '@/lib/availability'
+import { venueServiceId } from '@/lib/venue-services'
 import { z } from 'zod'
 import { syncBookingToGoogle } from '@/lib/google-calendar'
 import { canonicalCustomerPhone } from '@/lib/customer-phone'
@@ -102,6 +104,40 @@ export async function GET(req: NextRequest) {
   })
 }
 
+class CustomerPhoneConflict extends Error {}
+
+async function saveManualCustomer(tx: Prisma.TransactionClient, businessId: string, input: z.infer<typeof schema>) {
+  const { customerId, customerName, customerPhone } = input
+  const matching = customerPhone ? await findCustomerByPhone(businessId, customerPhone, tx) : null
+  if (customerId) {
+    if (matching && matching.id !== customerId) throw new CustomerPhoneConflict()
+    // Explicit edits on a selected customer replace their previous details.
+    if (customerName || customerPhone) {
+      await tx.customer.update({
+        where: { id: customerId },
+        data: {
+          archivedAt: null,
+          ...(customerName ? { name: customerName } : {}),
+          ...(customerPhone ? { phone: customerPhone } : {}),
+        },
+      })
+    }
+    return customerId
+  }
+
+  // A phone match restores the record without overwriting an existing name.
+  if (matching) {
+    await tx.customer.update({
+      where: { id: matching.id },
+      data: { archivedAt: null, ...(customerName && !matching.name ? { name: customerName } : {}) },
+    })
+    return matching.id
+  }
+  // The request schema requires a phone when no customer was selected.
+  const created = await tx.customer.create({ data: { businessId, name: customerName, phone: customerPhone! } })
+  return created.id
+}
+
 export async function POST(req: NextRequest) {
   try {
   const session = await auth()
@@ -134,6 +170,20 @@ export async function POST(req: NextRequest) {
   if (parsed.data.staffId && !staff) return NextResponse.json({ error: 'Membrul selectat nu este disponibil.' }, { status: 404 })
   if (parsed.data.resourceId && !resource) return NextResponse.json({ error: 'Resursa selectată nu este disponibilă.' }, { status: 404 })
 
+  // The calendar sends the selected service, even when it omits its room.
+  // Use only the corresponding resource from the current business.
+  if (service.type === 'VENUE_RENTAL') {
+    const prefix = venueServiceId('')
+    const roomId = service.id.startsWith(prefix) ? service.id.slice(prefix.length) : ''
+    if (!roomId || (resource && resource.id !== roomId)) {
+      return NextResponse.json({ error: 'Sala nu corespunde serviciului de închiriere.' }, { status: 400 })
+    }
+    if (!resource && !await prisma.resource.findFirst({ where: { id: roomId, businessId }, select: { id: true } })) {
+      return NextResponse.json({ error: 'Sala nu mai este disponibilă.' }, { status: 404 })
+    }
+    parsed.data.resourceId = roomId
+  }
+
   const expectedEnd = new Date(startDate.getTime() + (service.durationMin ?? 30) * 60000)
   if (endDate.getTime() !== expectedEnd.getTime()) {
     return NextResponse.json({ error: 'Durata programării trebuie să rămână egală cu durata serviciului.' }, { status: 400 })
@@ -151,7 +201,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Intervalul este în afara programului de lucru sau se suprapune peste o pauză.' }, { status: 409 })
   }
 
-  if (await hasActiveBookingConflict(businessId, parsed.data.practitionerId, startDate, endDate)) {
+  if (await hasActiveBookingConflict(businessId, parsed.data.practitionerId, startDate, endDate, undefined, parsed.data.resourceId)) {
     return NextResponse.json({ error: 'Intervalul se suprapune cu o altă programare.' }, { status: 409 })
   }
 
@@ -169,7 +219,7 @@ export async function POST(req: NextRequest) {
         const [blocked, withinHours, conflict] = await Promise.all([
           isIntervalBlocked(businessId, slot.startAt, slot.endAt),
           isWithinWorkingHours(businessId, parsed.data.practitionerId, slot.startAt, slot.endAt),
-          hasActiveBookingConflict(businessId, parsed.data.practitionerId, slot.startAt, slot.endAt),
+          hasActiveBookingConflict(businessId, parsed.data.practitionerId, slot.startAt, slot.endAt, undefined, parsed.data.resourceId),
         ])
         return blocked || !withinHours || conflict ? slot.localDate : null
       }))
@@ -183,36 +233,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // client existent (ales din listă) sau creat/regăsit pe loc, după numărul de telefon —
-  // ca administratorul să nu mai trebuiască să treacă prin /Clienti separat
-  let customerId = parsed.data.customerId
-  if (customerId && (parsed.data.customerName || parsed.data.customerPhone)) {
-    const conflict = parsed.data.customerPhone ? await findCustomerByPhone(businessId, parsed.data.customerPhone) : null
-    if (conflict && conflict.id !== customerId) return NextResponse.json({ error: 'Telefonul aparține unei fișe existente. Unește fișele duplicate din Clienți.' }, { status: 409 })
-    // clientul era deja cunoscut, dar adminul a corectat/actualizat numele sau
-    // telefonul direct din formular (ex: din programarea rapidă în chat) — salvăm
-    // modificarea pe fișa clientului, nu o ignorăm
-    await prisma.customer.update({
-      where: { id: customerId },
-      data: {
-        archivedAt: null,
-        ...(parsed.data.customerName ? { name: parsed.data.customerName } : {}),
-        ...(parsed.data.customerPhone ? { phone: parsed.data.customerPhone } : {}),
-      },
-    })
-  } else if (!customerId && parsed.data.customerPhone) {
-    const existing = await findCustomerByPhone(businessId, parsed.data.customerPhone)
-    if (existing) {
-      customerId = existing.id
-      await prisma.customer.update({ where: { id: existing.id }, data: { archivedAt: null, ...(parsed.data.customerName && !existing.name ? { name: parsed.data.customerName } : {}) } })
-    } else {
-      const created = await prisma.customer.create({
-        data: { businessId, name: parsed.data.customerName, phone: parsed.data.customerPhone },
-      })
-      customerId = created.id
-    }
-  }
-
   if (recurringSlots && parsed.data.recurrence) {
     const slots = recurringSlots
     const recurrence = parsed.data.recurrence
@@ -221,7 +241,7 @@ export async function POST(req: NextRequest) {
         const existing = await tx.booking.findMany({
           where: {
             businessId,
-            ...(parsed.data.practitionerId ? { OR: [{ practitionerId: parsed.data.practitionerId }, { practitionerId: null }] } : {}),
+            ...activeBookingScope(parsed.data.practitionerId, parsed.data.resourceId),
             status: { in: ['CONFIRMED', 'PENDING'] },
             startAt: { lt: slots[slots.length - 1].endAt },
             endAt: { gt: slots[0].startAt },
@@ -231,10 +251,11 @@ export async function POST(req: NextRequest) {
         if (slots.some((slot) => existing.some((booking) => slot.startAt < booking.endAt && booking.startAt < slot.endAt))) {
           throw new Error('RECURRENCE_CONFLICT')
         }
+        const customerId = await saveManualCustomer(tx, businessId, parsed.data)
         const created = await tx.bookingSeries.create({
           data: {
             businessId,
-            customerId: customerId!,
+            customerId,
             serviceId: parsed.data.serviceId,
             practitionerId: parsed.data.practitionerId ?? null,
             frequency: recurrence.frequency,
@@ -244,7 +265,7 @@ export async function POST(req: NextRequest) {
         })
         await tx.booking.createMany({ data: slots.map((slot) => ({
           businessId,
-          customerId: customerId!,
+          customerId,
           serviceId: parsed.data.serviceId,
           staffId: parsed.data.staffId ?? null,
           resourceId: parsed.data.resourceId ?? null,
@@ -275,20 +296,23 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const booking = await prisma.booking.create({
-    data: {
-      businessId,
-      customerId: customerId!,
-      serviceId: parsed.data.serviceId,
-      staffId: parsed.data.staffId ?? null,
-      resourceId: parsed.data.resourceId ?? null,
-      practitionerId: parsed.data.practitionerId ?? null,
-      startAt: new Date(parsed.data.startAt),
-      endAt: new Date(parsed.data.endAt),
-      // Programările operatorului pornesc mereu confirmate; statusul nu vine din browser.
-      status: 'CONFIRMED',
-      channel: 'MANUAL', // rezervare adăugată manual de admin din dashboard, nu de client prin bot
-    },
+  const booking = await prisma.$transaction(async tx => {
+    const customerId = await saveManualCustomer(tx, businessId, parsed.data)
+    return tx.booking.create({
+      data: {
+        businessId,
+        customerId,
+        serviceId: parsed.data.serviceId,
+        staffId: parsed.data.staffId ?? null,
+        resourceId: parsed.data.resourceId ?? null,
+        practitionerId: parsed.data.practitionerId ?? null,
+        startAt: startDate,
+        endAt: endDate,
+        // Programările operatorului pornesc mereu confirmate; statusul nu vine din browser.
+        status: 'CONFIRMED',
+        channel: 'MANUAL',
+      },
+    })
   })
 
   await syncBookingToGoogle(booking.id).catch((error) => console.error('[google-calendar] sync create:', error))
@@ -296,6 +320,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ booking })
   } catch (error) {
+    if (error instanceof CustomerPhoneConflict) return NextResponse.json({ error: 'Telefonul aparține unei fișe existente. Unește fișele duplicate din Clienți.' }, { status: 409 })
     if (isBookingConflict(error)) return NextResponse.json({ error: 'Intervalul tocmai a fost ocupat. Alege altă oră.' }, { status: 409 })
     throw error
   }

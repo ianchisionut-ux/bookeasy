@@ -2,10 +2,14 @@ import type { Customer } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { canonicalCustomerPhone } from '@/lib/customer-phone'
 
-export async function findCustomerByPhone(businessId: string, value: string) {
+export async function findCustomerByPhone(
+  businessId: string,
+  value: string,
+  db: Pick<typeof prisma, 'customer' | '$queryRaw'> = prisma,
+) {
   const phone = canonicalCustomerPhone(value)
-  if (!phone.startsWith('+')) return prisma.customer.findFirst({ where: { businessId, phone } })
-  const rows = await prisma.$queryRaw<Customer[]>`
+  if (!phone.startsWith('+')) return db.customer.findFirst({ where: { businessId, phone } })
+  const rows = await db.$queryRaw<Customer[]>`
     SELECT c.* FROM "Customer" c
     CROSS JOIN LATERAL (SELECT regexp_replace(c.phone, '[^0-9]', '', 'g') AS digits) d
     WHERE c."businessId" = ${businessId}

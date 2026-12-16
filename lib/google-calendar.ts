@@ -4,6 +4,11 @@ import { createHash } from 'node:crypto'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
+// A pending attempt is recoverable by the existing error/retry scan, even if a
+// worker stops between Google's response and the local write. Five sequential
+// requests can each take 15s. Don't hold a database transaction during HTTP.
+const SYNC_IN_PROGRESS = 'Sincronizare Google Calendar în curs până la '
+const SYNC_LEASE_MS = 120_000
 
 async function accessToken(connection: { id: string; accessToken: string; refreshToken: string | null; expiresAt: Date | null }) {
   if (!connection.expiresAt || connection.expiresAt.getTime() > Date.now() + 60_000) return decrypt(connection.accessToken)
@@ -56,12 +61,14 @@ export async function createBookEasyCalendar(token: string, practitionerName: st
   return { id: calendar.id as string, name: calendar.summary as string }
 }
 
-export async function syncBookingToGoogle(bookingId: string) {
+type SyncResult = 'disconnected' | 'pending' | 'removed' | 'synced' | 'failed'
+
+export async function syncBookingToGoogle(bookingId: string): Promise<SyncResult> {
   const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: {
     customer: true, service: true, business: true,
     practitioner: { include: { googleCalendar: true } },
   } })
-  if (!booking) return
+  if (!booking) return 'pending'
 
   // În modul Individual există un singur calendar pentru întreaga afacere, chiar dacă
   // au rămas profiluri vechi în bază. Programările fără practitionerId trebuie și ele
@@ -72,20 +79,52 @@ export async function syncBookingToGoogle(bookingId: string) {
         orderBy: { createdAt: 'asc' },
       })
     : booking.practitioner?.googleCalendar
-  if (!connection?.syncEnabled) return
+  if (!connection?.syncEnabled) return 'disconnected'
+
+  // Serialize writers with deletion. A stale active snapshot must never POST
+  // an event after the cancelled booking has been removed from the database.
+  const attemptedAt = new Date()
+  // The cron worker updates AttemptedAt when it claims a retry. Store the
+  // deadline independently so a crashed worker's lease can still expire.
+  if (booking.googleCalendarSyncError?.startsWith(SYNC_IN_PROGRESS) &&
+      Date.parse(booking.googleCalendarSyncError.slice(SYNC_IN_PROGRESS.length)) > attemptedAt.getTime()) return 'pending'
+  const snapshot = { id: booking.id, status: booking.status, startAt: booking.startAt, endAt: booking.endAt }
+  const lease = {
+    googleCalendarSyncAttemptedAt: attemptedAt,
+    googleCalendarSyncError: SYNC_IN_PROGRESS + new Date(attemptedAt.getTime() + SYNC_LEASE_MS).toISOString(),
+  }
+  const claimed = await prisma.booking.updateMany({
+    where: {
+      ...snapshot,
+      googleCalendarSyncError: booking.googleCalendarSyncError,
+      googleCalendarSyncAttemptedAt: booking.googleCalendarSyncAttemptedAt,
+    },
+    data: lease,
+  })
+  if (claimed.count !== 1) return 'pending'
+
+  async function releaseStaleAttempt() {
+    // The operator changed the booking during HTTP. Leave the new state
+    // pending for reconciliation, without unlocking any newer attempt.
+    await prisma.booking.update({
+      where: { id: bookingId, ...lease },
+      data: { googleCalendarSyncError: null, googleCalendarSyncedAt: null },
+    }).catch(() => null)
+  }
 
   try {
-    await prisma.booking.update({ where: { id: booking.id }, data: { googleCalendarSyncAttemptedAt: new Date() } })
     const token = await accessToken(connection)
     const calendarEventsUrl = `${API}/calendars/${encodeURIComponent(connection.calendarId)}/events`
     let eventId = booking.googleCalendarEventId || await findExistingEventId(token, connection.calendarId, booking.id)
     if (booking.status === 'CANCELLED') {
       if (eventId) await googleFetch(token, `${calendarEventsUrl}/${encodeURIComponent(eventId)}`, { method: 'DELETE' })
-      await prisma.booking.updateMany({
-        where: { id: booking.id, status: 'CANCELLED', startAt: booking.startAt, endAt: booking.endAt },
+      const removed = await prisma.booking.updateMany({
+        where: { ...snapshot, ...lease },
         data: { googleCalendarEventId: null, googleCalendarSyncedAt: new Date(), googleCalendarSyncError: null },
       })
-      return
+      if (removed.count === 1) return 'removed'
+      await releaseStaleAttempt()
+      return 'pending'
     }
 
     const details = connection.includeCustomerDetails
@@ -104,19 +143,23 @@ export async function syncBookingToGoogle(bookingId: string) {
       if (!response.ok) throw new Error(`Google Calendar a răspuns cu ${response.status}.`)
     }
     const saved = await prisma.booking.updateMany({
-      where: { id: booking.id, status: booking.status, startAt: booking.startAt, endAt: booking.endAt },
+      where: { ...snapshot, ...lease },
       data: { googleCalendarEventId: eventId, googleCalendarSyncedAt: new Date(), googleCalendarSyncError: null },
     })
-    // A concurrent reschedule/cancellation leaves the pending marker intact.
-    if (saved.count !== 1) return
+    if (saved.count !== 1) {
+      await releaseStaleAttempt()
+      return 'pending'
+    }
     await prisma.googleCalendarConnection.update({ where: { id: connection.id }, data: { lastSyncAt: new Date(), lastError: null } })
+    return 'synced'
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : 'Eroare necunoscută Google Calendar.'
     await Promise.all([
-      prisma.booking.update({ where: { id: booking.id }, data: { googleCalendarSyncError: message } }).catch(() => null),
+      prisma.booking.update({ where: { id: booking.id, ...lease }, data: { googleCalendarSyncError: message } }).catch(() => null),
       prisma.googleCalendarConnection.update({ where: { id: connection.id }, data: { lastError: message } }).catch(() => null),
     ])
     console.error(`[google-calendar] booking ${booking.id}:`, message)
+    return 'failed'
   }
 }
 

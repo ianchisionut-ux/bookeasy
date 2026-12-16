@@ -8,7 +8,8 @@ function load(file, mocks = {}) {
   const module = { exports: {} }
   const source = fs.readFileSync(path.join(root, file), 'utf8')
   const code = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText
   new Function('require', 'module', 'exports', code)(name => name in mocks ? mocks[name] : require(name), module, module.exports)
   return module.exports
@@ -68,7 +69,14 @@ async function testAtomicTransfer() {
   }
   let failCreate = true
   let created = 0
-  const tx = { booking: {
+  let attempts = 0
+  let expectedIgnored
+  const saved = { name: 'Initial', archived: true }
+  const customer = { upsert: async () => { saved.archived = false; return { id: 'customer' } } }
+  const tx = { customer, clientProfile: {
+    findUnique: async () => null,
+    upsert: async ({update}) => { saved.name = update.firstName; return { id: 'profile' } },
+  }, $queryRaw: async () => [{ id: 'customer' }], booking: {
     updateMany: async () => {
       if (previous.status !== 'PENDING' || previous.customerConfirmed !== null) return { count: 0 }
       previous.status = 'CANCELLED'
@@ -76,6 +84,9 @@ async function testAtomicTransfer() {
       return { count: 1 }
     },
     create: async ({ data }) => {
+      attempts++
+      assert.equal(data.clientProfileId, 'profile')
+      assert.equal(data.customerId, 'customer')
       if (failCreate) throw new Error('BOOKEASY_SLOT_CONFLICT')
       created++
       return { id: `new-${created}`, startAt: data.startAt, endAt: data.endAt }
@@ -89,22 +100,27 @@ async function testAtomicTransfer() {
       findUnique: async () => previous,
       create: async () => { throw new Error('Creation must happen in transaction') },
     },
-    customer: { upsert: async () => ({ id: 'customer' }) },
     $transaction: async callback => {
       const state = { status: previous.status, customerConfirmed: previous.customerConfirmed }
+      const before = { ...saved }
       try { return await callback(tx) }
-      catch (error) { Object.assign(previous, state); throw error }
+      catch (error) { Object.assign(previous, state); Object.assign(saved, before); throw error }
     },
   }
   const route = load('app/api/public/bookings/route.ts', {
+    '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
     '@/lib/booking-conflict': { isBookingConflict: error => String(error?.message).includes('BOOKEASY_SLOT_CONFLICT') },
     'next/server': { NextResponse: { json } },
     '@/lib/prisma': { prisma },
-    '@/lib/auth': { auth: async () => null },
+    '@/lib/auth': { auth: async () => ({ role: 'CUSTOMER', userId: 'owner', user: { email: 'test@example.invalid' } }) },
     '@/lib/availability': {
-      getDaySlotsWithStatus: async () => [{ time: startAt.toISOString(), available: true }],
+      getDaySlotsWithStatus: async (businessId, serviceId, day, ignoreLeadTime, ignored) => {
+        assert.equal(ignored, expectedIgnored)
+        return [{ time: startAt.toISOString(), available: true }]
+      },
       getPractitionerDaySlotsWithStatus: async () => [], getVenueDaySlotsWithStatus: async () => [],
-      isSlotStillAvailable: async () => true, isIntervalBlocked: async () => false,
+      isSlotStillAvailable: async (businessId, serviceId, time, ignored) => ignored === expectedIgnored,
+      isIntervalBlocked: async () => false,
       isWithinLeadTime: async () => false, isPractitionerSlotStillAvailable: async () => true,
       isWithinWorkingHours: async () => true,
     },
@@ -112,9 +128,11 @@ async function testAtomicTransfer() {
     '@/lib/google-calendar': { syncBookingToGoogle: async () => {} },
     '@/lib/public-booking-calendar-sync': { schedulePublicBookingCalendarSync: () => {} },
     '@/lib/rate-limit': { getClientIp: () => '127.0.0.1', rateLimit: async () => ({ allowed: true }) },
-    '@/lib/client-profile': { clientIdentity: () => null, saveBookingClientProfile: async () => null },
+    '@/lib/client-profile': load('lib/client-profile.ts', { './prisma': { prisma } }),
     '@/lib/customer-phone': { canonicalCustomerPhone: value => value },
-    '@/lib/customer-lookup': { findCustomerByPhone: async () => null },
+    '@/lib/customer-lookup': load('lib/customer-lookup.ts', {
+      '@/lib/prisma': { prisma }, '@/lib/customer-phone': { canonicalCustomerPhone: () => '+40712345678' },
+    }),
     '@/lib/google-wallet': { createBookingWalletRedirectUrl: () => null },
   })
   const input = {
@@ -123,10 +141,21 @@ async function testAtomicTransfer() {
     reschedule: { bookingId: 'old', token },
   }
   const req = { json: async () => input, nextUrl: { origin: 'https://bookeasy.ro' } }
+  business.teamSize = 2
+  assert.equal((await route.POST(req)).status, 400, 'team appointments require a practitioner')
+  business.teamSize = 1
+  const ordinary = { ...req, json: async () => ({ ...input, reschedule: undefined }) }
+  assert.equal((await route.POST(ordinary)).status, 409)
+  assert.equal(attempts, 1)
+  assert.deepEqual(saved, { name: 'Initial', archived: true }, 'a failed booking cannot change the profile or unarchive the customer')
+  expectedIgnored = 'old'
   assert.equal((await route.POST(req)).status, 409)
+  assert.equal(attempts, 2)
   assert.equal(previous.status, 'PENDING', 'failed new booking restores old one')
+  assert.deepEqual(saved, { name: 'Initial', archived: true })
   failCreate = false
   assert.equal((await route.POST(req)).status, 200)
+  assert.deepEqual(saved, { name: 'Client', archived: false })
   assert.equal(previous.status, 'CANCELLED')
   assert.equal(created, 1)
   assert.equal((await route.POST(req)).status, 409)
@@ -134,9 +163,164 @@ async function testAtomicTransfer() {
   console.log('PASS failed transfer rolls back; successful transfer cancels old; token replay rejected')
 }
 
+async function testRescheduleAvailability() {
+  const business = { id: 'b', category: 'SALON', teamSize: 1, publicListed: true, accountActive: true, slotIntervalMinutes: 30 }
+  const previous = {
+    id: 'old', businessId: 'b', status: 'CONFIRMED', startAt: new Date('2039-02-11T08:00:00Z'),
+    endAt: new Date('2039-02-11T09:00:00Z'), confirmationRequestToken: token,
+    confirmationRequestSent: true, customerConfirmed: null,
+  }
+  const bookings = [previous]
+  const matches = where => bookings.filter(item =>
+    item.id !== where.id?.not && item.startAt < where.startAt.lt && item.endAt > where.endAt.gt)
+  const hours = { findMany: async () => [{ startTime: '09:00', endTime: '14:00' }] }
+  const prisma = {
+    business: { findUnique: async () => business },
+    booking: {
+      findUnique: async ({ where }) => where.id === previous.id ? previous : null,
+      findMany: async ({ where }) => matches(where),
+      findFirst: async ({ where }) => matches(where)[0] ?? null,
+    },
+    practitioner: { findFirst: async () => ({ id: 'staff' }) },
+    resource: { findFirst: async () => ({ id: 'room' }) },
+    service: {
+      findFirst: async () => ({ id: 's', type: 'APPOINTMENT', durationMin: 60 }),
+      findMany: async () => [{ durationMin: 60 }],
+    },
+    workingHours: hours, practitionerWorkingHours: hours,
+    blockedSlot: { findMany: async () => [], findFirst: async () => null },
+  }
+  const availability = load('lib/availability.ts', { './prisma': { prisma } })
+  const route = load('app/api/public/availability/route.ts', {
+    'next/server': { NextResponse: { json } },
+    '@/lib/prisma': { prisma },
+    '@/lib/availability': availability,
+    '@/lib/public-booking-dates': load('lib/public-booking-dates.ts'),
+    '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
+    '@/lib/rate-limit': { getClientIp: () => '127.0.0.1', rateLimit: async () => ({ allowed: true }) },
+  })
+  const nextUrl = new URL('https://example.invalid/api/public/availability?businessId=b&serviceId=s&date=2039-02-11')
+  const req = { nextUrl, json: async () => ({ bookingId: 'old', token }) }
+  const target = new Date('2039-02-11T08:30:00Z')
+  const open = async method => {
+    const result = await method(req)
+    assert.equal(result.status, 200)
+    const slot = result.body.allSlots.find(item => item.time === target.toISOString())
+    assert.equal(result.body.slots.includes(target.toISOString()), slot.available)
+    return slot.available
+  }
+  assert.equal(await open(route.GET), false)
+  assert.equal(await open(route.POST), true)
+  assert.equal(await availability.isSlotStillAvailable('b', 's', target, 'old'), true)
+  assert.equal((await route.POST({ nextUrl, json: async () => ({ bookingId: 'old', token: token.replace(/1$/, '2') }) })).status, 409)
+  for (const change of [{ businessId: 'other' }, { status: 'CANCELLED' }, { customerConfirmed: true },
+    { confirmationRequestSent: false }, { startAt: new Date(0) }]) {
+    const saved = { ...previous }
+    Object.assign(previous, change)
+    assert.equal((await route.POST(req)).status, 409)
+    Object.assign(previous, saved)
+  }
+  business.teamSize = 2
+  assert.equal((await route.GET(req)).status, 400)
+  nextUrl.searchParams.set('practitionerId', 'staff')
+  assert.equal(await open(route.GET), false)
+  assert.equal(await open(route.POST), true)
+  assert.equal(await availability.isPractitionerSlotStillAvailable('b', 's', 'staff', target, 'old'), true)
+  bookings.push({ id: 'other', startAt: previous.endAt, endAt: new Date('2039-02-11T10:00:00Z') })
+  assert.equal(await open(route.POST), false)
+  assert.equal(await availability.isPractitionerSlotStillAvailable('b', 's', 'staff', target, 'old'), false)
+  assert.equal(await availability.isSlotStillAvailable('b', 's', target, 'old'), false)
+  business.category = 'EVENT_VENUE'
+  nextUrl.searchParams.delete('practitionerId')
+  nextUrl.searchParams.set('resourceId', 'room')
+  nextUrl.searchParams.set('serviceId', 'venue-service-room')
+  nextUrl.searchParams.set('durationMinutes', '120')
+  target.setUTCHours(7, 0)
+  assert.equal(await open(route.GET), false)
+  assert.equal(await open(route.POST), true)
+  target.setUTCHours(8, 0)
+  assert.equal(await open(route.POST), false)
+  console.log('PASS valid reschedules can overlap only their own original appointment or room rental')
+}
+
+async function testPractitionerEligibility() {
+  const staff = [{ id: 'A', active: false }, { id: 'B', active: true }]
+  const assigned = ['A']
+  const prisma = {
+    business: { findFirst: async () => ({ id: 'b' }) },
+    service: { findFirst: async () => ({ _count: { practitioners: assigned.length } }) },
+    practitioner: { findMany: async ({ where }) => staff.filter(person =>
+      person.active === where.active && (!where.services || assigned.includes(person.id))) },
+  }
+  const route = load('app/api/public/practitioners/route.ts', {
+    'next/server': { NextResponse: { json } },
+    '@/lib/prisma': { prisma },
+  })
+  const nextUrl = new URL('https://example.invalid/api/public/practitioners?businessId=b&serviceId=s')
+  const eligible = async () => (await route.GET({ nextUrl })).body.practitioners.map(item => item.id)
+  assert.deepEqual(await eligible(), [], 'inactive assignment cannot make a service universal')
+  staff[0].active = true
+  assert.deepEqual(await eligible(), ['A'])
+  assigned.pop()
+  assert.deepEqual(await eligible(), ['A', 'B'])
+  console.log('PASS only unassigned services are open to every active practitioner')
+}
+
+async function testReschedulePage() {
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const business = { name: 'Test', category: 'SALON', slug: 'test', services: [], workingHours: [], publicListed: true, accountActive: true }
+  const prisma = { business: { findUnique: async () => business } }
+  const page = load('app/[slug]/rezerva/page.tsx', {
+    '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
+    '@/lib/prisma': { prisma }, 'next/navigation': {}, 'next/link': () => null, 'next/image': () => null,
+    '@/components/ui/public-header': { PublicHeader: () => null }, '@/components/ui/back-link': { BackLink: () => null },
+    '@/lib/venue-services': {}, '@/lib/business-categories': load('lib/business-categories.ts'),
+    '@/lib/auth': { auth: async () => null }, '@/lib/seo': {}, '@/lib/business-preview': {},
+    '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
+    '@/components/business-preview-notice': () => null, '@/components/customer-google-account': () => 'GOOGLE_AUTH',
+    './booking-flow': ({ reschedule }) => reschedule?.token === token && reschedule.bookingId === 'old' ? 'MOVE_FORM' : 'NEW_FORM',
+  })
+  const render = async searchParams => renderToStaticMarkup(await page.default({ params: { slug: 'test' }, searchParams }))
+  assert.match(await render({}), /GOOGLE_AUTH/)
+  const move = await render({ rescheduleId: 'old', rescheduleToken: token })
+  assert.match(move, /MOVE_FORM/)
+  assert.doesNotMatch(move, /GOOGLE_AUTH|NEW_FORM/)
+  assert.doesNotMatch(await render({ rescheduleId: 'old' }), /GOOGLE_AUTH|NEW_FORM|MOVE_FORM/)
+  console.log('PASS reschedule pages never offer an account redirect or silently start a new booking')
+}
+
+async function testRoomIsolation() {
+  const start = new Date('2039-02-11T09:00:00Z')
+  const end = new Date('2039-02-11T10:00:00Z')
+  const rows = [
+    { id: 'legacy', resourceId: null, serviceId: 'venue-service-A' },
+    { id: 'new', resourceId: 'B', serviceId: 'venue-service-B' },
+  ]
+  const prisma = { booking: { findFirst: async ({ where }) => {
+    assert.equal(where.businessId, 'b')
+    assert.equal(where.startAt.lt, end)
+    assert.equal(where.endAt.gt, start)
+    return rows.find(row => row.id !== where.id?.not && where.OR.some(
+      filter => Object.entries(filter).every(([key, value]) => row[key] === value)
+    ))
+  } } }
+  const { hasActiveBookingConflict } = load('lib/availability.ts', { './prisma': { prisma } })
+  const occupied = (room, except) => hasActiveBookingConflict('b', null, start, end, except, room)
+  assert.equal(await occupied('A'), true)
+  assert.equal(await occupied('B'), true)
+  assert.equal(await occupied('C'), false)
+  assert.equal(await occupied('A', 'legacy'), false)
+  assert.equal(await occupied('B', 'new'), false)
+  console.log('PASS room conflicts respect both legacy services and explicit room IDs')
+}
+
 async function main() {
+  await testRoomIsolation()
   await testDaylightSaving()
   await testRescheduleLink()
   await testAtomicTransfer()
+  await testRescheduleAvailability()
+  await testPractitionerEligibility()
+  await testReschedulePage()
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

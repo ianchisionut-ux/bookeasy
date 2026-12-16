@@ -12,13 +12,15 @@ function load(file, mocks) {
 async function main() {
   let config
   class CredentialsSignin extends Error {}
-  let user = {id: 'user', email: 'test@example.invalid', password: 'correct', role: 'OWNER', businessId: 'business', emailVerificationRequired: true, emailVerifiedAt: null}
+  let user = {id: 'user', email: 'test@example.invalid', password: 'correct', role: 'OWNER', accountKind: 'BUSINESS', businessId: 'business', emailVerificationRequired: true, emailVerifiedAt: null}
   load('lib/auth.ts', {
     'next-auth': {__esModule: true, default: c => {config = c; return {auth: async () => null}}, CredentialsSignin},
     './native-google-auth': {consumeNativeGoogleFlow: async () => null},
     'next-auth/providers/credentials': {__esModule: true, default: c => c},
     'next-auth/providers/google': {__esModule: true, default: c => c},
-    './prisma': {prisma: {user: {findUnique: async () => user}}},
+    './prisma': {prisma: {user: {findMany: async ({where}) => [user].filter(account =>
+      account.email === where.email && where.accountKind.in.includes(account.accountKind)
+    )}}},
     'bcryptjs': {__esModule: true, default: {compare: async (password, hash) => password === hash}},
     './rate-limit': {rateLimit: async () => ({allowed: true})},
     'next/headers': {cookies: async () => ({get: () => null})},
@@ -30,7 +32,11 @@ async function main() {
   const credentials = {email: user.email, password: 'correct', accountType: 'business'}
   assert.equal((await authorize(credentials, request)).id, 'user')
   assert.equal(await authorize({...credentials, password: 'wrong'}, request), null)
+  assert.equal(await authorize({...credentials, email: 'other@example.invalid'}, request), null)
+  assert.equal(await authorize({...credentials, accountType: 'customer'}, request), null)
   user = {...user, role: 'CUSTOMER'}
+  assert.equal(await authorize(credentials, request), null)
+  user = {...user, accountKind: 'CUSTOMER', businessId: null}
   assert.equal(await authorize(credentials, request), null)
   await assert.rejects(authorize({...credentials, accountType: 'customer'}, request), e => e.code === 'email_not_verified')
   console.log('PASS existing unconfirmed business login; wrong password and account type rejected; customer verification preserved')

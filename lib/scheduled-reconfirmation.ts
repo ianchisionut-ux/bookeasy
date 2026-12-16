@@ -32,7 +32,11 @@ export async function sendScheduledReconfirmations(now: Date) {
     if (!isReconfirmationDue(booking, now)) continue
     const token = booking.confirmationRequestToken || crypto.randomUUID()
     const claim = await prisma.booking.updateMany({
-      where: { id: booking.id, confirmationRequestSent: false, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
+      where: {
+        id: booking.id, startAt: booking.startAt, endAt: booking.endAt,
+        confirmationRequestToken: booking.confirmationRequestToken,
+        confirmationRequestSent: false, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] },
+      },
       data: { confirmationRequestSent: true, confirmationRequestToken: token },
     })
     if (claim.count !== 1) continue

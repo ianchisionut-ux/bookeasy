@@ -49,7 +49,7 @@ async function isRangeBlocked(businessId: string, start: Date, end: Date): Promi
 
 // apelată la confirmarea finală a unei rezervări — verifică dacă intervalul exact
 // mai e liber chiar în acel moment (nu mai alocă niciun "angajat", doar validează sloul)
-export async function isSlotStillAvailable(businessId: string, serviceId: string, startAt: Date): Promise<boolean> {
+export async function isSlotStillAvailable(businessId: string, serviceId: string, startAt: Date, ignoreBookingId?: string): Promise<boolean> {
   const service = await prisma.service.findFirst({ where: { id: serviceId, businessId, active: true } })
   if (!service) return false
 
@@ -67,16 +67,27 @@ export async function isSlotStillAvailable(businessId: string, serviceId: string
   const onBreak = getBusinessBreaks(business, startAt).some((b) => overlaps(startAt, endAt, b.startAt, b.endAt))
   if (onBreak) return false
 
-  const conflict = await prisma.booking.findFirst({
-    where: { businessId, status: { in: ['CONFIRMED', 'PENDING'] }, startAt: { lt: endAt }, endAt: { gt: startAt } },
-  })
-  return !conflict
+  return !(await hasActiveBookingConflict(businessId, null, startAt, endAt, ignoreBookingId))
 }
 
 // folosită de rutele API pentru rezervări manuale/mutări — verifică dacă un interval
 // se suprapune cu vreun BlockedSlot al business-ului
 export async function isIntervalBlocked(businessId: string, start: Date, end: Date): Promise<boolean> {
   return isRangeBlocked(businessId, start, end)
+}
+
+// For room rentals, only that room (or a shared practitioner) is occupied.
+// Unassigned appointments still reserve the whole team.
+export function activeBookingScope(practitionerId?: string | null, resourceId?: string | null) {
+  if (resourceId) {
+    // Older manual rentals were saved with just the service, without resourceId.
+    return { OR: [
+      { resourceId },
+      { resourceId: null, serviceId: `venue-service-${resourceId}` },
+      ...(practitionerId ? [{ practitionerId }] : []),
+    ] }
+  }
+  return practitionerId ? { OR: [{ practitionerId }, { practitionerId: null }] } : {}
 }
 
 // Ultima barieră comună pentru operațiile făcute din dashboard. Interfața avertizează
@@ -87,12 +98,13 @@ export async function hasActiveBookingConflict(
   practitionerId: string | null | undefined,
   start: Date,
   end: Date,
-  ignoreBookingId?: string
+  ignoreBookingId?: string,
+  resourceId?: string | null
 ): Promise<boolean> {
   const conflict = await prisma.booking.findFirst({
     where: {
       businessId,
-      ...(practitionerId ? { OR: [{ practitionerId }, { practitionerId: null }] } : {}),
+      ...activeBookingScope(practitionerId, resourceId),
       ...(ignoreBookingId ? { id: { not: ignoreBookingId } } : {}),
       status: { in: ['CONFIRMED', 'PENDING'] },
       startAt: { lt: end },
@@ -169,7 +181,8 @@ export async function getPractitionerDaySlotsWithStatus(
   practitionerId: string,
   date: Date,
   ignoreLeadTime = false,
-  stepOverride?: number
+  stepOverride?: number,
+  ignoreBookingId?: string
 ): Promise<{ time: string; available: boolean }[]> {
   const service = await prisma.service.findFirst({
     where: {
@@ -186,7 +199,16 @@ export async function getPractitionerDaySlotsWithStatus(
     prisma.business.findUnique({ where: { id: businessId }, select: { slotIntervalMinutes: true, minLeadTimeMinutes: true } }),
     prisma.practitioner.findFirst({ where: { id: practitionerId, businessId, active: true }, select: { break1Start: true, break1End: true, break2Start: true, break2End: true, break3Start: true, break3End: true } }),
     prisma.practitionerWorkingHours.findMany({ where: { practitionerId, weekday } }),
-    prisma.booking.findMany({ where: { businessId, OR: [{ practitionerId }, { practitionerId: null }], status: { in: ['CONFIRMED', 'PENDING'] }, startAt: { lt: addMinutes(combineDateAndTime(date, '00:00'), 36 * 60) }, endAt: { gt: combineDateAndTime(date, '00:00') } } }),
+    prisma.booking.findMany({
+      where: {
+        businessId,
+        ...(ignoreBookingId ? { id: { not: ignoreBookingId } } : {}),
+        OR: [{ practitionerId }, { practitionerId: null }],
+        status: { in: ['CONFIRMED', 'PENDING'] },
+        startAt: { lt: addMinutes(combineDateAndTime(date, '00:00'), 36 * 60) },
+        endAt: { gt: combineDateAndTime(date, '00:00') },
+      },
+    }),
     getBlockedSlotsForDay(businessId, date),
     prisma.service.findMany({
       where: {
@@ -246,7 +268,8 @@ export async function isPractitionerSlotStillAvailable(
   businessId: string,
   serviceId: string,
   practitionerId: string,
-  startAt: Date
+  startAt: Date,
+  ignoreBookingId?: string
 ): Promise<boolean> {
   const service = await prisma.service.findFirst({
     where: {
@@ -263,9 +286,7 @@ export async function isPractitionerSlotStillAvailable(
   const endAt = addMinutes(startAt, duration)
 
   const [conflict, blocked, practitioner] = await Promise.all([
-    prisma.booking.findFirst({
-      where: { businessId, OR: [{ practitionerId }, { practitionerId: null }], status: { in: ['CONFIRMED', 'PENDING'] }, startAt: { lt: endAt }, endAt: { gt: startAt } },
-    }),
+    hasActiveBookingConflict(businessId, practitionerId, startAt, endAt, ignoreBookingId),
     isIntervalBlocked(businessId, startAt, endAt),
     prisma.practitioner.findFirst({ where: { id: practitionerId, businessId, active: true }, select: { break1Start: true, break1End: true, break2Start: true, break2End: true, break3Start: true, break3End: true } }),
   ])
@@ -290,7 +311,8 @@ export async function getDaySlotsWithStatus(
   businessId: string,
   serviceId: string,
   date: Date,
-  ignoreLeadTime = false
+  ignoreLeadTime = false,
+  ignoreBookingId?: string
 ): Promise<{ time: string; available: boolean }[]> {
   const service = await prisma.service.findFirst({ where: { id: serviceId, businessId, active: true } })
   if (!service || service.type !== 'APPOINTMENT') return []
@@ -302,7 +324,15 @@ export async function getDaySlotsWithStatus(
       select: { slotIntervalMinutes: true, minLeadTimeMinutes: true, break1Start: true, break1End: true, break2Start: true, break2End: true, break3Start: true, break3End: true },
     }),
     prisma.workingHours.findMany({ where: { businessId, weekday } }),
-    prisma.booking.findMany({ where: { businessId, status: { in: ['CONFIRMED', 'PENDING'] }, startAt: { lt: addMinutes(combineDateAndTime(date, '00:00'), 36 * 60) }, endAt: { gt: combineDateAndTime(date, '00:00') } } }),
+    prisma.booking.findMany({
+      where: {
+        businessId,
+        ...(ignoreBookingId ? { id: { not: ignoreBookingId } } : {}),
+        status: { in: ['CONFIRMED', 'PENDING'] },
+        startAt: { lt: addMinutes(combineDateAndTime(date, '00:00'), 36 * 60) },
+        endAt: { gt: combineDateAndTime(date, '00:00') },
+      },
+    }),
     getBlockedSlotsForDay(businessId, date),
     prisma.service.findMany({ where: { businessId, active: true, type: 'APPOINTMENT' }, select: { durationMin: true } }),
   ])
@@ -339,7 +369,8 @@ export async function getVenueDaySlotsWithStatus(
   businessId: string,
   resourceId: string,
   date: Date,
-  durationMinutes: number
+  durationMinutes: number,
+  ignoreBookingId?: string
 ): Promise<{ time: string; available: boolean }[]> {
   if (durationMinutes < 60 || durationMinutes > 720 || durationMinutes % 60 !== 0) return []
 
@@ -354,7 +385,14 @@ export async function getVenueDaySlotsWithStatus(
     prisma.resource.findFirst({ where: { id: resourceId, businessId }, select: { id: true } }),
     prisma.workingHours.findMany({ where: { businessId, weekday } }),
     prisma.booking.findMany({
-      where: { resourceId, status: { in: ['CONFIRMED', 'PENDING'] }, startAt: { lt: searchEnd }, endAt: { gt: windowStart } },
+      where: {
+        businessId,
+        ...activeBookingScope(null, resourceId),
+        ...(ignoreBookingId ? { id: { not: ignoreBookingId } } : {}),
+        status: { in: ['CONFIRMED', 'PENDING'] },
+        startAt: { lt: searchEnd },
+        endAt: { gt: windowStart },
+      },
     }),
     prisma.blockedSlot.findMany({ where: { businessId, startAt: { lt: searchEnd }, endAt: { gt: windowStart } } }),
   ])

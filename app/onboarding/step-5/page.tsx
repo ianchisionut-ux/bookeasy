@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import PromoCodeField,{type PromoOffer} from '@/components/promo-code-field'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { OnboardingProgress } from '@/components/onboarding-progress'
 import { Card } from '@/components/ui/card'
@@ -12,6 +13,7 @@ export default function OnboardingStep5() {
   const router = useRouter()
   const [finishing, setFinishing] = useState(false)
   const [error, setError] = useState('')
+  const [repairStep, setRepairStep] = useState<1 | 2 | 3 | null>(null)
   const [info, setInfo] = useState<{ freeMonths: number; launchOpen: boolean; freeUntilNotice:boolean; billingAmount:number|null; billingStatus:string } | null>(null)
   const [promoCode, setPromoCode] = useState('')
   const [promoAccepted, setPromoAccepted] = useState(false)
@@ -22,13 +24,18 @@ export default function OnboardingStep5() {
     if (promoCode.trim()&&(!promoOffer||!promoAccepted)) { setError('Verifică codul și acceptă condițiile ofertei sau șterge codul pentru a continua fără ofertă.'); return }
     setFinishing(true)
     setError('')
+    setRepairStep(null)
     try {
       const response = await fetchWithTimeout('/api/onboarding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ step: 5, data: { promoCode: promoCode.trim() || undefined, acceptLaunchTerms: promoAccepted, launchOfferVersion: promoOffer?.version } }),
       })
-      if (!response.ok) { const result = await response.json(); throw new Error(result.error || 'Configurarea nu a putut fi finalizată.') }
+      if (!response.ok) {
+        const result = await response.json()
+        if ([1, 2, 3].includes(result.repairStep)) setRepairStep(result.repairStep)
+        throw new Error(result.error || 'Configurarea nu a putut fi finalizată.')
+      }
       router.push('/dashboard?onboarded=true')
       router.refresh()
     } catch (error) {
@@ -53,14 +60,17 @@ export default function OnboardingStep5() {
       {info && !info.freeUntilNotice && info.freeMonths === 0 && <div className="mt-5"><PromoCodeField value={promoCode} onChange={setPromoCode} open={info.launchOpen} accepted={promoAccepted} onAcceptedChange={setPromoAccepted} onValidated={setPromoOffer} /></div>}
 
       <div className="flex justify-between mt-8">
-        <Button variant="secondary" onClick={() => router.back()}>
+        <Button variant="secondary" onClick={() => router.push('/onboarding/step-3')}>
           ← Înapoi
         </Button>
         <Button onClick={finish} disabled={finishing || !info}>
           {finishing ? 'Se finalizează...' : 'Intră în dashboard →'}
         </Button>
       </div>
-      {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600 mt-3">{error}</p>}
+      {repairStep && <Link className="mt-2 inline-block text-sm font-medium underline" href={`/onboarding/step-${repairStep}`}>
+        {repairStep === 1 ? 'Completează orașul' : repairStep === 2 ? 'Verifică programul' : 'Verifică sălile'}
+      </Link>}
     </Card>
   )
 }

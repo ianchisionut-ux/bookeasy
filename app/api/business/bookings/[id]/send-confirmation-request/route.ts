@@ -44,7 +44,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const token = crypto.randomUUID()
   const claim = await prisma.booking.updateMany({
-    where: { id, businessId, confirmationRequestToken: booking.confirmationRequestToken, customerConfirmed: booking.customerConfirmed, status: { in: ['PENDING', 'CONFIRMED'] } },
+    where: {
+      id, businessId, startAt: booking.startAt, endAt: booking.endAt,
+      confirmationRequestToken: booking.confirmationRequestToken, customerConfirmed: booking.customerConfirmed,
+      status: { in: ['PENDING', 'CONFIRMED'] },
+    },
     data: { confirmationRequestSent: true, customerConfirmed: null, confirmationRequestToken: token },
   })
   if (claim.count !== 1) return NextResponse.json({ error: 'Programarea tocmai a fost actualizată. Reîncarcă înainte de a trimite din nou.' }, { status: 409 })

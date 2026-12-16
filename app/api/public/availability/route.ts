@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAvailableSlots, getDaySlotsWithStatus, getPractitionerDaySlotsWithStatus, getVenueDaySlotsWithStatus } from '@/lib/availability'
+import { getDaySlotsWithStatus, getPractitionerDaySlotsWithStatus, getVenueDaySlotsWithStatus } from '@/lib/availability'
+import { canReschedule, requiresPublicPractitioner, rescheduleSchema } from '@/lib/public-booking-rules'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { isPastBucharestDate } from '@/lib/public-booking-dates'
 
-export async function GET(req: NextRequest) {
+export function GET(req: NextRequest) {
+  return availability(req, false)
+}
+
+// Keep the SMS credential in the body and out of availability URLs.
+export function POST(req: NextRequest) {
+  return availability(req, true)
+}
+
+async function availability(req: NextRequest, rescheduling: boolean) {
   const ip = getClientIp(req)
   const { allowed } = await rateLimit(`public-availability:${ip}`, 60, 60 * 1000) // 60/minut/IP — generos pt navigare normală
   if (!allowed) {
@@ -36,20 +46,25 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ slots: [], allSlots: [] })
   }
 
-  if (resourceId) {
-    const allSlots = await getVenueDaySlotsWithStatus(businessId, resourceId, date, durationMinutes)
-    return NextResponse.json({ slots: allSlots.filter((slot) => slot.available).map((slot) => slot.time), allSlots })
+  if (requiresPublicPractitioner(business) !== Boolean(practitionerId) || (resourceId && practitionerId)) {
+    return NextResponse.json({ error: 'Selecția persoanei nu mai este valabilă.' }, { status: 400 })
   }
 
-  if (practitionerId) {
-    const allSlots = await getPractitionerDaySlotsWithStatus(businessId, serviceId, practitionerId, date)
-    return NextResponse.json({ slots: allSlots.filter((s) => s.available).map((s) => s.time), allSlots })
+  let ignoreBookingId: string | undefined
+  if (rescheduling) {
+    const input = rescheduleSchema.safeParse(await req.json().catch(() => null))
+    if (!input.success || !(await canReschedule(businessId, input.data))) {
+      return NextResponse.json({ error: 'Linkul de reprogramare nu mai este valabil.' }, { status: 409 })
+    }
+    ignoreBookingId = input.data.bookingId
   }
 
-  const [slots, allSlots] = await Promise.all([
-    getAvailableSlots(businessId, serviceId, date),
-    getDaySlotsWithStatus(businessId, serviceId, date),
-  ])
+  const allSlots = resourceId
+    ? await getVenueDaySlotsWithStatus(businessId, resourceId, date, durationMinutes, ignoreBookingId)
+    : practitionerId
+      ? await getPractitionerDaySlotsWithStatus(businessId, serviceId, practitionerId, date, false, undefined, ignoreBookingId)
+      : await getDaySlotsWithStatus(businessId, serviceId, date, false, ignoreBookingId)
+  const slots = allSlots.filter((slot) => slot.available).map((slot) => slot.time)
 
-  return NextResponse.json({ slots, allSlots })
+  return NextResponse.json({ slots, allSlots }, { headers: { 'Cache-Control': 'private, no-store' } })
 }

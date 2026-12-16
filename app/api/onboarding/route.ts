@@ -2,12 +2,18 @@ import { setPublicSlug } from '@/lib/business-public-slug'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
-import { ensureVenueService } from '@/lib/venue-services'
+import { ensureVenueService, venueServiceId } from '@/lib/venue-services'
 import { z } from 'zod'
+import type { Prisma } from '@prisma/client'
+import { onboardingHours } from '@/lib/onboarding-hours'
 import { canonicalCity } from '@/lib/romanian-cities'
 import { PUBLIC_CATEGORIES, isAppointmentCategory } from '@/lib/business-categories'
 import { LaunchSignupError, activateLaunch, activateStandardSubscription, launchSignupData, lockLaunchBusiness } from '@/lib/launch-campaign'
 import {hasOpenPromotion} from '@/lib/promotion-campaigns'
+
+class OnboardingRepair extends LaunchSignupError {
+  constructor(message: string, public repairStep: 1 | 2 | 3) { super(message) }
+}
 
 const stepSchemas = {
   1: z.object({
@@ -18,16 +24,17 @@ const stepSchemas = {
     address: z.string().optional(),
   }),
   2: z.object({
-    workingHours: z.array(z.object({ weekday: z.number(), startTime: z.string(), endTime: z.string() })),
+    workingHours: onboardingHours,
   }),
   3: z.object({
-    showServicePrices: z.boolean().optional().default(false),
+    showServicePrices: z.boolean().optional(),
+    reactivateRoomIds: z.array(z.string().min(1)).optional(),
     services: z.array(
       z.object({
-        name: z.string(),
-        durationMin: z.number().nullable().optional(),
+        name: z.string().trim().min(1, 'Completează denumirea.'),
+        durationMin: z.number().int().nullable().optional(),
         price: z.number().nullable().optional(),
-        capacity: z.number().nullable().optional(),
+        capacity: z.number().int().nullable().optional(),
       })
     ),
   }),
@@ -75,66 +82,113 @@ export async function POST(req: NextRequest) {
   if (!schema) return NextResponse.json({ error: 'invalid step' }, { status: 400 })
 
   const parsed = schema.safeParse(data ?? {})
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Date invalide.' }, { status: 400 })
 
-  const businessId = (session as any).businessId
-  const business = await prisma.business.findUnique({ where: { id: businessId }, select: { categoryLocked: true, category: true, onboardingDone: true, city: true, _count: { select: { services: true, resources: true, workingHours: true } } } })
-  if (!business) return NextResponse.json({ error: 'not found' }, { status: 404 })
-  if (business.onboardingDone) return NextResponse.json(step === 5 ? { nextStep: 6 } : { error: 'Configurarea este finalizată. Folosește pagina Setări.' }, { status: step === 5 ? 200 : 409 })
-  if (step === 5 && (!business.city || business._count.workingHours === 0)) return NextResponse.json({ error: 'Completează orașul și programul înainte de activare.' }, { status: 400 })
-
-  if (step === 3 && isAppointmentCategory(business.category)) {
-    const items = (parsed.data as { services: { durationMin?: number | null }[] }).services
-    if (items.some((item) => !item.durationMin || item.durationMin < 5 || item.durationMin > 1440)) {
-      return NextResponse.json({ error: 'Completează durata fiecărui serviciu (între 5 și 1440 de minute) pentru calculul orelor disponibile.' }, { status: 400 })
-    }
-  }
-  if (step === 3 && business.category === 'EVENT_VENUE' && business._count.resources === 0 && (parsed.data as { services: unknown[] }).services.length === 0) {
-    return NextResponse.json({ error: 'Adaugă cel puțin o sală înainte de a continua.' }, { status: 400 })
-  }
-  if (step === 5 && business.category === 'EVENT_VENUE' && business._count.resources === 0) {
-    return NextResponse.json({ error: 'Adaugă cel puțin o sală înainte de activarea paginii.' }, { status: 400 })
-  }
-
-  if (step === 1) {
-    const stepData = parsed.data as { city: string; category?: string }
-    const city = canonicalCity(stepData.city)
-    if (!city) return NextResponse.json({ error: 'Alege un oraș din listă.' }, { status: 400 })
-    await saveOnboardingStep(businessId, step, { ...stepData, city, ...(business.categoryLocked ? { category: undefined } : {}) })
-  } else {
-    await saveOnboardingStep(businessId, step, parsed.data)
-  }
-
+  const businessId = (session as any).businessId as string
   try {
-  await prisma.$transaction(async tx => {
-  if (step === 5) {
-    await lockLaunchBusiness(tx, businessId)
-    const current = await tx.business.findUnique({ where: { id: businessId }, select: { onboardingDone: true } })
-    if (current?.onboardingDone) return
-    const finalData = parsed.data as z.infer<typeof stepSchemas[5]>
-    if (finalData.promoCode) {
-      if (await tx.launchEnrollment.findUnique({ where: { businessId }, select: { id: true } })) throw new LaunchSignupError('Această afacere are deja o ofertă asociată. Continuă fără un cod nou.', 409)
-      const offer = await launchSignupData(finalData.promoCode, tx,finalData.launchOfferVersion??'')
-      if (finalData.acceptLaunchTerms !== true) throw new LaunchSignupError('Acceptă condițiile codului promoțional.')
-      await tx.business.update({ where: { id: businessId }, data: offer })
-    }
-  }
-  await tx.business.updateMany({
-    where: { id: businessId, onboardingDone: false },
-    data: {
-      onboardingStep: Math.min(step + 1, 5),
-      onboardingDone: step >= 5,
-      ...(business.category === 'FITNESS' ? { teamSize: 1 } : {}),
-      ...(step >= 5 ? { publicListed: true } : {}),
-    },
-  })
-  if (step === 5) {
-    const now = new Date()
-    await activateLaunch(tx, businessId, now)
-    await activateStandardSubscription(tx, businessId, now)
-  }
-  })
+    await prisma.$transaction(async tx => {
+      // Serialize retries with activation. Data and progress must commit together.
+      await lockLaunchBusiness(tx, businessId)
+      const business = await tx.business.findUnique({
+        where: { id: businessId },
+        select: {
+          categoryLocked: true, category: true, onboardingDone: true, city: true,
+          workingHours: { select: { weekday: true, startTime: true, endTime: true } },
+          resources: { select: { id: true } },
+        },
+      })
+      if (!business) throw new LaunchSignupError('Afacerea nu a fost găsită.', 404)
+      if (business.onboardingDone) {
+        if (step === 5) return
+        throw new LaunchSignupError('Configurarea este finalizată. Folosește pagina Setări.', 409)
+      }
+
+      if (step === 1) {
+        const profile = parsed.data as z.infer<typeof stepSchemas[1]>
+        const city = canonicalCity(profile.city)
+        if (!city) throw new LaunchSignupError('Alege un oraș din listă.')
+        const category = business.categoryLocked ? undefined : profile.category
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(21420261031::bigint)`
+        const current = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { slug: true } })
+        if (/-[a-f0-9]{12}$/.test(current.slug)) await setPublicSlug(tx, businessId, profile.name, true)
+        await tx.business.update({
+          where: { id: businessId },
+          data: { ...profile, city, ...(business.categoryLocked ? { category: undefined } : {}), ...(category === 'FITNESS' ? { teamSize: 1 } : {}) },
+        })
+      }
+
+      if (step === 2) {
+        const { workingHours } = parsed.data as z.infer<typeof stepSchemas[2]>
+        await tx.workingHours.deleteMany({ where: { businessId } })
+        await tx.workingHours.createMany({ data: workingHours.map(hour => ({ ...hour, businessId })) })
+      }
+
+      if (step === 3) {
+        const { services, showServicePrices, reactivateRoomIds = [] } = parsed.data as z.infer<typeof stepSchemas[3]>
+        if (isAppointmentCategory(business.category) && services.some(item => !item.durationMin || item.durationMin < 5 || item.durationMin > 1440)) {
+          throw new LaunchSignupError('Completează durata fiecărui serviciu (între 5 și 1440 de minute) pentru calculul orelor disponibile.')
+        }
+        if (business.category === 'EVENT_VENUE' && !business.resources.length && !services.length) {
+          throw new OnboardingRepair('Adaugă cel puțin o sală activă înainte de a continua.', 3)
+        }
+        if (reactivateRoomIds.length) {
+          if (!['OWNER', 'SUPER_ADMIN'].includes((session as any).role)) {
+            throw new LaunchSignupError('Numai administratorul poate reactiva o sală.', 403)
+          }
+          const roomIds = new Set(business.resources.map(room => room.id))
+          if (business.category !== 'EVENT_VENUE' || reactivateRoomIds.some(id => !roomIds.has(id))) {
+            throw new LaunchSignupError('Verifică sălile selectate pentru reactivare.')
+          }
+          await tx.service.updateMany({
+            where: { businessId, type: 'VENUE_RENTAL', active: false, id: { in: reactivateRoomIds.map(venueServiceId) } },
+            data: { active: true },
+          })
+        }
+        if (showServicePrices !== undefined) {
+          await tx.business.update({ where: { id: businessId }, data: { showServicePrices } })
+        }
+        await addNewServices(tx, businessId, business.category === 'EVENT_VENUE', services)
+      }
+
+      if (step === 4) {
+        const { staff } = parsed.data as z.infer<typeof stepSchemas[4]>
+        if (staff.length) await tx.staff.createMany({ data: staff.map(({ name }) => ({ businessId, name })) })
+      }
+
+      if (step === 5) {
+        if (!business.city) throw new OnboardingRepair('Completează orașul înainte de activare.', 1)
+        if (!onboardingHours.safeParse(business.workingHours).success) {
+          throw new OnboardingRepair('Verifică programul la pasul 2. Alege cel puțin o zi deschisă și intervale valide, fără suprapuneri.', 2)
+        }
+        if (business.category === 'EVENT_VENUE') {
+          await requireActiveRoom(tx, businessId, business.resources)
+        }
+        const finalData = parsed.data as z.infer<typeof stepSchemas[5]>
+        if (finalData.promoCode) {
+          if (await tx.launchEnrollment.findUnique({ where: { businessId }, select: { id: true } })) throw new LaunchSignupError('Această afacere are deja o ofertă asociată. Continuă fără un cod nou.', 409)
+          const offer = await launchSignupData(finalData.promoCode, tx, finalData.launchOfferVersion ?? '')
+          if (finalData.acceptLaunchTerms !== true) throw new LaunchSignupError('Acceptă condițiile codului promoțional.')
+          await tx.business.update({ where: { id: businessId }, data: offer })
+        }
+      }
+
+      await tx.business.updateMany({
+        where: { id: businessId, onboardingDone: false },
+        data: {
+          onboardingStep: Math.min(step + 1, 5),
+          onboardingDone: step === 5,
+          ...(business.category === 'FITNESS' ? { teamSize: 1 } : {}),
+          ...(step === 5 ? { publicListed: true } : {}),
+        },
+      })
+      if (step === 5) {
+        const now = new Date()
+        await activateLaunch(tx, businessId, now)
+        await activateStandardSubscription(tx, businessId, now)
+      }
+    })
   } catch (error) {
+    if (error instanceof OnboardingRepair) return NextResponse.json({ error: error.message, repairStep: error.repairStep }, { status: 400 })
     if (error instanceof LaunchSignupError) return NextResponse.json({ error: error.message }, { status: error.status })
     throw error
   }
@@ -142,50 +196,53 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ nextStep: step + 1 })
 }
 
-async function saveOnboardingStep(businessId: string, step: number, data: any) {
-  if (step === 1) {
-    await prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(21420261031::bigint)`
-      const current = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { slug: true } })
-      if (/-[a-f0-9]{12}$/.test(current.slug)) await setPublicSlug(tx, businessId, data.name, true)
-      await tx.business.update({ where: { id: businessId }, data: { ...data, ...(data.category === 'FITNESS' ? { teamSize: 1 } : {}) } })
-    })
-  }
+async function requireActiveRoom(tx: Prisma.TransactionClient, businessId: string, rooms: { id: string }[]) {
+  const active = rooms.length && await tx.service.findFirst({
+    where: { businessId, type: 'VENUE_RENTAL', active: true, id: { in: rooms.map(room => venueServiceId(room.id)) } },
+    select: { id: true },
+  })
+  if (!active) throw new OnboardingRepair('Ai nevoie de cel puțin o sală activă. Adaugă o sală sau reactivează una la pasul 3.', 3)
+}
 
-  if (step === 2) {
-    await prisma.workingHours.deleteMany({ where: { businessId } })
-    await prisma.workingHours.createMany({ data: data.workingHours.map((wh: any) => ({ ...wh, businessId })) })
-  }
+// Step 3 is additive. A repeated submission must not replace records referenced by existing bookings.
+function itemKey(name: string, quantity: number | null | undefined, price: number | Prisma.Decimal | null | undefined) {
+  return JSON.stringify([name.trim(), quantity ?? null, price == null ? null : Number(price)])
+}
 
-  if (step === 3) {
-    const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { category: true } })
-    if (business?.category === 'EVENT_VENUE') {
-      await prisma.$transaction(async (tx) => {
-        await tx.business.update({ where: { id: businessId }, data: { showServicePrices: data.showServicePrices ?? false } })
-        for (const service of data.services) {
-          const resource = await tx.resource.create({ data: { businessId, name: service.name, capacity: service.capacity ?? null, basePrice: service.price ?? null } })
-          await ensureVenueService(resource, tx)
-        }
-        const resources = await tx.resource.findMany({ where: { businessId } })
-        for (const resource of resources) await ensureVenueService(resource, tx)
-      })
-    } else {
-      await prisma.business.update({ where: { id: businessId }, data: { showServicePrices: data.showServicePrices ?? false } })
-      await prisma.service.createMany({
-        data: data.services.map((s: any) => ({
-          businessId,
-          name: s.name,
-          type: 'APPOINTMENT',
-          durationMin: s.durationMin ?? null,
-          price: s.price ?? null,
-        })),
-      })
+async function addNewServices(tx: Prisma.TransactionClient, businessId: string, venue: boolean, items: z.infer<typeof stepSchemas[3]>['services']) {
+  if (venue) {
+    const rooms = await tx.resource.findMany({ where: { businessId } })
+    const seen = new Set(rooms.map(room => itemKey(room.name, room.capacity, room.basePrice)))
+    for (const item of items) {
+      const key = itemKey(item.name, item.capacity, item.price)
+      if (seen.has(key)) continue
+      seen.add(key)
+      rooms.push(await tx.resource.create({ data: { businessId, name: item.name, capacity: item.capacity, basePrice: item.price } }))
     }
+    const rentals = await tx.service.findMany({
+      where: { businessId, id: { in: rooms.map(room => venueServiceId(room.id)) } },
+      select: { id: true },
+    })
+    const linked = new Set(rentals.map(service => service.id))
+    for (const room of rooms) {
+      if (!linked.has(venueServiceId(room.id))) await ensureVenueService(room, tx)
+    }
+    await requireActiveRoom(tx, businessId, rooms)
+    return
   }
 
-  if (step === 4 && data.staff?.length) {
-    await prisma.staff.createMany({ data: data.staff.map((s: any) => ({ businessId, name: s.name })) })
+  if (!items.length) return
+  const existing = await tx.service.findMany({
+    where: { businessId, active: true, type: 'APPOINTMENT' },
+    select: { name: true, durationMin: true, price: true },
+  })
+  const seen = new Set(existing.map(service => itemKey(service.name, service.durationMin, service.price)))
+  const data: Prisma.ServiceCreateManyInput[] = []
+  for (const item of items) {
+    const key = itemKey(item.name, item.durationMin, item.price)
+    if (seen.has(key)) continue
+    seen.add(key)
+    data.push({ businessId, name: item.name, type: 'APPOINTMENT', durationMin: item.durationMin, price: item.price })
   }
-
-  // pasul 5 nu are date proprii — doar finalizează onboarding-ul (vezi POST handler)
+  if (data.length) await tx.service.createMany({ data })
 }

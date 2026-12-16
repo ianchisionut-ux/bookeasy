@@ -77,13 +77,177 @@ async function testUnifiedLogin() {
   console.log('PASS unified login matches passwords, preserves separate account roles and handles duplicate credentials')
 }
 
+function loadOnboarding(prisma, campaign = {}, role = 'OWNER') {
+  class LaunchSignupError extends Error {
+    constructor(message, status = 400) { super(message); this.status = status }
+  }
+  return load('app/api/onboarding/route.ts', {
+    '@/lib/business-public-slug': { setPublicSlug: async () => {} },
+    'next/server': { NextResponse: { json } },
+    '@/lib/prisma': { prisma },
+    '@/lib/business-auth': { auth: async () => ({ businessId: 'venue', role }) },
+    '@/lib/venue-services': load('lib/venue-services.ts', { './prisma': { prisma } }),
+    '@/lib/onboarding-hours': load('lib/onboarding-hours.ts', {}),
+    '@/lib/romanian-cities': { canonicalCity: value => value },
+    '@/lib/business-categories': { PUBLIC_CATEGORIES: ['SALON', 'EVENT_VENUE'], isAppointmentCategory: value => value === 'SALON' },
+    '@/lib/launch-campaign': { LaunchSignupError, activateLaunch: async () => {}, activateStandardSubscription: async () => {}, launchSignupData: async () => ({}), lockLaunchBusiness: async () => {}, ...campaign },
+    '@/lib/promotion-campaigns': { hasOpenPromotion: async () => false },
+  })
+}
+
+const validHours = [{ weekday: 1, startTime: '09:00', endTime: '18:00' }]
+
+async function testOnboardingRetries() {
+  let state = {
+    business: { category: 'SALON', city: 'Zalău', onboardingDone: false, showServicePrices: true },
+    hours: validHours,
+    services: [{ id: 'existing', businessId: 'venue', active: true, type: 'APPOINTMENT', name: 'Tuns', durationMin: 30, price: '50.00' }],
+    rooms: [],
+  }
+  let failHours = false
+  let activations = 0
+  const prisma = {
+    $transaction: async operation => {
+      const draft = structuredClone(state)
+      const rentalMatches = (row, where) => row.businessId === where.businessId &&
+        where.id.in.includes(row.id) && row.type === where.type && row.active === where.active
+      const tx = {
+        business: {
+          findUnique: async () => {
+            assert.equal(tx.locked, true)
+            return { ...draft.business, workingHours: draft.hours, resources: draft.rooms.map(({ id }) => ({ id })) }
+          },
+          update: async ({ data }) => Object.assign(draft.business, data),
+          updateMany: async ({ data }) => Object.assign(draft.business, data),
+        },
+        workingHours: {
+          deleteMany: async () => { draft.hours = [] },
+          createMany: async ({ data }) => {
+            if (failHours) throw new Error('simulated write failure')
+            draft.hours = data
+          },
+        },
+        service: {
+          findFirst: async ({ where }) => draft.services.find(row => rentalMatches(row, where)) ?? null,
+          updateMany: async ({ where, data }) => draft.services.filter(row => rentalMatches(row, where)).forEach(row => Object.assign(row, data)),
+          findMany: async ({ where }) => draft.services.filter(row => row.businessId === where.businessId &&
+            (where.id ? where.id.in.includes(row.id) : row.active === where.active && row.type === where.type)),
+          createMany: async ({ data }) => draft.services.push(...data.map(row => ({ ...row, active: true }))),
+          upsert: async ({ where, create, update }) => {
+            const existing = draft.services.find(row => row.id === where.id)
+            if (existing) Object.assign(existing, update)
+            else draft.services.push(create)
+          },
+        },
+        resource: {
+          findMany: async () => [...draft.rooms],
+          create: async ({ data }) => {
+            const room = { ...data, id: 'room-' + draft.rooms.length }
+            draft.rooms.push(room)
+            return room
+          },
+        },
+      }
+      const result = await operation(tx)
+      state = draft
+      return result
+    },
+  }
+  const campaign = {
+    lockLaunchBusiness: async (tx, businessId) => { assert.equal(businessId, 'venue'); tx.locked = true },
+    activateStandardSubscription: async () => { activations++ },
+  }
+  const route = loadOnboarding(prisma, campaign)
+  const submit = (step, data = {}) => route.POST(request({ step, data }))
+  for (const workingHours of [
+    [], [{ ...validHours[0], weekday: 7 }], [{ ...validHours[0], weekday: 1.5 }],
+    [{ ...validHours[0], endTime: '25:00' }], [{ ...validHours[0], endTime: '09:00' }],
+    [{ ...validHours[0], endTime: '08:00' }],
+    [validHours[0], validHours[0]],
+    [{ weekday: 1, startTime: '15:00', endTime: '19:00' }, validHours[0]],
+    [validHours[0], { weekday: 1, startTime: '10:00', endTime: '11:00' }],
+  ]) {
+    assert.equal((await submit(2, { workingHours })).status, 400)
+    assert.deepEqual(state.hours, validHours)
+    state.hours = workingHours
+    const invalidHours = await submit(5)
+    assert.equal(invalidHours.status, 400)
+    assert.equal(invalidHours.body.repairStep, 2)
+    assert.equal(state.business.onboardingDone, false)
+    assert.equal(activations, 0)
+    state.hours = validHours
+  }
+  const replacement = { workingHours: [{ weekday: 6, startTime: '00:00', endTime: '23:59' }] }
+  failHours = true
+  await assert.rejects(submit(2, replacement), /simulated write failure/)
+  assert.deepEqual(state.hours, validHours)
+  failHours = false
+  assert.equal((await submit(2, { workingHours: [
+    { weekday: 1, startTime: '12:30', endTime: '16:15' },
+    { weekday: 1, startTime: '09:00', endTime: '12:30' },
+    { weekday: 2, startTime: '09:00', endTime: '12:30' },
+  ] })).status, 200, 'adjacent shifts and matching times on different days are valid')
+  assert.equal((await submit(2, replacement)).status, 200)
+  assert.deepEqual(state.hours, [{ ...replacement.workingHours[0], businessId: 'venue' }])
+  console.log('PASS invalid hours blocked on save and activation, failed replacement preserves hours')
+
+  const item = { name: 'Tuns', durationMin: 30, price: 50 }
+  const longer = { ...item, durationMin: 60 }
+  const salon = { services: [item, longer, longer] }
+  assert.equal((await submit(3, salon)).status, 200)
+  assert.equal((await submit(3, salon)).status, 200)
+  assert.equal((await submit(3, { services: [] })).status, 200)
+  assert.equal(state.services.length, 2)
+  assert.equal(state.services[0].id, 'existing')
+  assert.equal(state.services[1].durationMin, 60)
+  assert.equal(state.business.showServicePrices, true)
+  console.log('PASS repeated service submissions preserve prior records, distinct durations and price visibility')
+
+  state.business.category = 'EVENT_VENUE'
+  const room = { name: 'Sala A', capacity: 100, price: 1200 }
+  const venue = { services: [room, room], showServicePrices: false }
+  assert.equal((await submit(3, venue)).status, 200)
+  assert.equal((await submit(3, venue)).status, 200)
+  const rental = state.services.find(row => row.type === 'VENUE_RENTAL')
+  rental.name = 'Denumire personalizată'
+  rental.active = false
+  assert.equal((await submit(3, venue)).status, 400, 'replaying the room must not reactivate it')
+  assert.equal((await submit(3, { services: [] })).status, 400)
+  const inactive = await submit(5)
+  assert.equal(inactive.status, 400)
+  assert.equal(inactive.body.repairStep, 3)
+  assert.match(inactive.body.error, /sală activă/)
+  assert.equal(activations, 0)
+  const reactivate = { services: [], reactivateRoomIds: [state.rooms[0].id] }
+  const staff = loadOnboarding(prisma, campaign, 'STAFF')
+  assert.equal((await staff.POST(request({ step: 3, data: reactivate }))).status, 403)
+  assert.equal((await submit(3, { services: [], reactivateRoomIds: ['other-business'] })).status, 400)
+  assert.equal(state.rooms.length, 1)
+  assert.equal(state.services.filter(row => row.type === 'VENUE_RENTAL').length, 1)
+  assert.deepEqual(state.services.find(row => row.type === 'VENUE_RENTAL'), rental)
+  assert.equal(state.business.showServicePrices, false)
+  assert.equal((await submit(3, { services: [{ ...room, name: 'Sala B' }] })).status, 200)
+  assert.deepEqual(state.services.find(row => row.id === rental.id), rental, 'another active room leaves the original disabled')
+  assert.equal((await submit(3, reactivate)).status, 200)
+  assert.equal((await submit(3, reactivate)).status, 200)
+  assert.deepEqual(state.services.find(row => row.id === rental.id), { ...rental, active: true })
+  state.services.find(row => row.id === rental.id).active = false
+  assert.equal((await submit(5)).status, 200)
+  assert.equal((await submit(5)).status, 200)
+  assert.equal(state.business.publicListed, true)
+  assert.equal(activations, 1)
+  assert.equal((await submit(3, venue)).status, 409)
+  assert.equal(state.services.find(row => row.id === rental.id).active, false)
+  console.log('PASS a bookable room is required, only the admin can opt in to reactivation, and retries preserve custom room details')
+}
+
 async function main() {
   await testUnifiedLogin()
-  let roomCount = 0
+  await testOnboardingRetries()
   let savedProfile
   const prisma = {
     business: {
-      findUnique: async () => ({ category: 'EVENT_VENUE', categoryLocked: false, onboardingDone: false, city: 'Zalău', _count: { services: 0, resources: roomCount, workingHours: 1 } }),
+      findUnique: async () => ({ category: 'EVENT_VENUE', categoryLocked: false, onboardingDone: false, city: 'Zalău', workingHours: validHours, resources: [] }),
       findUniqueOrThrow: async () => ({ slug: 'test-venue' }),
       update: async ({ data }) => { savedProfile = data },
       updateMany: async () => ({ count: 1 }),
@@ -91,17 +255,7 @@ async function main() {
     $executeRaw: async () => {},
     $transaction: async (operation) => operation(prisma),
   }
-  const onboarding = load('app/api/onboarding/route.ts', {
-    '@/lib/business-public-slug': { setPublicSlug: async () => {} },
-    'next/server': { NextResponse: { json } },
-    '@/lib/prisma': { prisma },
-    '@/lib/business-auth': { auth: async () => ({ businessId: 'venue' }) },
-    '@/lib/venue-services': { ensureVenueService: async () => {} },
-    '@/lib/romanian-cities': { canonicalCity: value => value },
-    '@/lib/business-categories': { PUBLIC_CATEGORIES: ['SALON', 'EVENT_VENUE'], isAppointmentCategory: value => value === 'SALON' },
-    '@/lib/launch-campaign': { LaunchSignupError: class extends Error {}, activateLaunch: async () => {}, activateStandardSubscription: async () => {}, launchSignupData: async () => ({}), lockLaunchBusiness: async () => {} },
-    '@/lib/promotion-campaigns': { hasOpenPromotion: async () => false },
-  })
+  const onboarding = loadOnboarding(prisma)
   const profile = { name: 'Afacere de test', city: 'Zalău', address: 'Adresă de test', contactPhone: '' }
   const profileStep = await onboarding.POST(request({ step: 1, data: { ...profile, latitude: 47, longitude: 23, mapLocationConfirmed: true } }))
   assert.equal(profileStep.status, 200)

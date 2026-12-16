@@ -41,11 +41,16 @@ export async function getClientProfile(session: Session | null): Promise<ClientP
   }
 }
 
-export async function saveBookingClientProfile(identity: NonNullable<ReturnType<typeof clientIdentity>>, name: string, phone: string) {
-  const current = await prisma.clientProfile.findUnique({ where: { ownerKey: identity.ownerKey } })
+export async function saveBookingClientProfile(
+  identity: NonNullable<ReturnType<typeof clientIdentity>>,
+  name: string,
+  phone: string,
+  db: Pick<typeof prisma, 'clientProfile'> = prisma,
+) {
+  const current = await db.clientProfile.findUnique({ where: { ownerKey: identity.ownerKey } })
   const source = current ?? identity
   const fullName = [source.firstName, source.lastName].filter(Boolean).join(' ')
   const names = name.trim() === fullName ? { firstName: source.firstName, lastName: source.lastName } : splitClientName(name)
   const data = { ...names, email: identity.email, phone }
-  return prisma.clientProfile.upsert({ where: { ownerKey: identity.ownerKey }, create: { ownerKey: identity.ownerKey, ...data }, update: data })
+  return db.clientProfile.upsert({ where: { ownerKey: identity.ownerKey }, create: { ownerKey: identity.ownerKey, ...data }, update: data })
 }

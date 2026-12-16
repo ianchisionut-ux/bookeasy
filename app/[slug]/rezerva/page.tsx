@@ -15,6 +15,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { businessMetadata } from '@/lib/seo'
+import { requiresPublicPractitioner, rescheduleSchema } from '@/lib/public-booking-rules'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true },
   })
   if (!business || business.category === 'HOTEL' || business.category === 'PENSIUNE') return { robots: { index: false, follow: false } }
-  return businessMetadata(business, true)
+  return { ...businessMetadata(business, true), referrer: 'no-referrer' }
 }
 
 const WEEKDAY_SHORT = ['Dum', 'Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm']
@@ -45,6 +46,9 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
   const { slug } = await params
   const query = (await searchParams) ?? {}
   await redirectPublicAlias(slug, '/rezerva', query)
+  const reschedule = query.rescheduleId !== undefined || query.rescheduleToken !== undefined
+    ? rescheduleSchema.safeParse({ bookingId: query.rescheduleId, token: query.rescheduleToken })
+    : undefined
   const business = await prisma.business.findUnique({
     where: { slug },
     include: {
@@ -114,7 +118,7 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
           <BackLink href={`/${slug}`} label={`Înapoi la ${business.name}`} />
           <div className="mt-5 border-t border-[var(--border-soft)] pt-5">
             <h2 className="font-semibold">Rezervă în câteva momente</h2>
-            <p className="mt-1 text-xs leading-relaxed text-gray-500">{isVenue ? 'Alegi sala, durata și ora potrivită.' : business.teamSize > 1 ? `Alegi serviciul, ${staff.definite} și ora potrivită.` : 'Alegi serviciul și ora potrivită.'} Confirmarea ajunge pe telefon.</p>
+            <p className="mt-1 text-xs leading-relaxed text-gray-500">{isVenue ? 'Alegi sala, durata și ora potrivită.' : requiresPublicPractitioner(business) ? `Alegi serviciul, ${staff.definite} și ora potrivită.` : 'Alegi serviciul și ora potrivită.'} După trimitere, verifică detaliile pe ecran.</p>
             <div className="mt-5 space-y-4">
               <div className="flex items-center gap-3 text-sm text-gray-700"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: accentSoft, color: accent }}><CalendarCheck2 size={15} /></span>{isVenue ? 'Alegi sala și durata' : business.teamSize > 1 ? `Alegi serviciul și ${staff.definite}` : 'Alegi serviciul'}</div>
               <div className="flex items-center gap-3 text-sm text-gray-700"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: accentSoft, color: accent }}><Clock3 size={15} /></span>Selectezi data și ora</div>
@@ -129,14 +133,15 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
             <h2 className="text-xl font-semibold">{booking.heading} nu sunt încă deschise</h2>
             <p className="mt-2 text-sm text-gray-500">Configurează ofertele și programul de lucru, apoi publică pagina afacerii. În această previzualizare nu se pot trimite {booking.plural}.</p>
             {business.accountActive && <Link href={businessSetupHref(business.onboardingDone, business.onboardingStep)} className="btn-primary mt-4 inline-flex">{business.onboardingDone ? 'Deschide setările' : 'Continuă configurarea'}</Link>}
-          </div> : <>
+          </div> : reschedule && !reschedule.success ? (
+            <p role="alert">Linkul de reprogramare este incomplet sau invalid. Deschide din nou linkul primit prin SMS.</p>
+          ) : <>
           <BookingFlow
             businessId={business.id}
             businessSlug={business.slug}
-            rescheduleBookingId={typeof query.rescheduleId === 'string' ? query.rescheduleId : null}
-            rescheduleToken={typeof query.rescheduleToken === 'string' ? query.rescheduleToken : null}
+            reschedule={reschedule?.data}
             category={business.category}
-            isMultiPractitioner={business.category !== 'FITNESS' && business.teamSize > 1}
+            isMultiPractitioner={requiresPublicPractitioner(business)}
             accentColor={accent}
             accentSoftColor={accentSoft}
             services={(business.category === 'EVENT_VENUE' ? venueServices.map(({ resource, service }) => ({
@@ -153,10 +158,11 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
               price: business.showServicePrices && service.price !== null ? Number(service.price) : null,
             })))}
           />
-          <div className="mt-6 rounded-2xl border border-[var(--border-soft)] bg-gray-50 p-4">
+          {/* Google callbacks return to a clean URL and cannot carry the SMS credential. */}
+          {!reschedule && <div className="mt-6 rounded-2xl border border-[var(--border-soft)] bg-gray-50 p-4">
             <p className="mb-3 text-sm text-gray-600">Opțional: conectează-te cu Google pentru a putea lăsa o recenzie verificată după vizită.</p>
             <CustomerGoogleAccount email={googleEmail} available={googleAvailable} returnTo={`/${slug}/rezerva`} />
-          </div>
+          </div>}
           </>}
         </section>
       </main>
