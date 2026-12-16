@@ -2,6 +2,16 @@
 
 Aplicație Next.js pentru programări, rezervări și administrarea afacerilor. Producția rulează pe Cloudflare Workers, cu PostgreSQL în Neon. Fotografiile, documentele, facturile, atașamentele și tutorialele folosesc Cloudflare R2.
 
+## Publicare pe bookeasy.ro
+
+Sursa de producție este [codex/cloudflare-workers](https://github.com/ianchisionut-ux/bookeasy/tree/codex/cloudflare-workers). Înainte de a lucra, actualizează o copie curată a acestei ramuri cu `git pull --ff-only`. Pentru o versiune deja publicată, caută în istoricul ramurii identificatorul Git afișat la **Tag** în Cloudflare. Versiunea recuperată pe 16 decembrie 2026 are și eticheta Git [cloudflare-03fef04](https://github.com/ianchisionut-ux/bookeasy/tree/cloudflare-03fef04).
+
+1. Verifică schimbările și rulează testele, inclusiv `npm run test:deploy`. Salvează codul în Git și trimite-l pe ramura de producție. GitHub Actions verifică separat pachetul Preview. Un push nu mută automat traficul.
+2. Pe copia curată a ultimului commit de pe ramură, rulează `npm run check:cloudflare`. Comanda citește GitHub și Cloudflare fără să publice. Ai nevoie de sesiune Wrangler și de istoricul care include versiunea activă.
+3. Pentru publicare folosește `npm run deploy:cloudflare`. Scriptul verifică sursa și versiunea activă înainte și după compilare. Înainte de încărcare salvează în GitHub eticheta `cloudflare-<12 caractere din SHA>` pentru commitul deja trimis. Ai nevoie de drept de scriere a etichetelor. Scriptul păstrează variabilele Worker-ului și confirmă eticheta Git și traficul după publicare. O etichetă Git poate exista pentru o încărcare eșuată. Verifică versiunea activă în Cloudflare.
+
+Dacă apare o diferență, verifică modificările locale, actualizează istoricul Git și regăsește versiunea activă înainte să continui. Evită comenzile manuale de publicare din copii vechi. O publicare directă din consola Cloudflare sau prin API nu trece prin acest script.
+
 ## Dezvoltare și verificare
 
 Instalează dependențele cu npm ci, configurează mediul local după .env.example, generează clientul cu npx prisma generate și pornește aplicația cu npm run dev.

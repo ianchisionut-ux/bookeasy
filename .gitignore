@@ -41,3 +41,6 @@ next-env.d.ts
 static/wasm/
 .env*
 .local-secrets/
+
+# Obsolete local export, never part of a Worker build
+/artifacts/BookEasy_Prospectare.zip

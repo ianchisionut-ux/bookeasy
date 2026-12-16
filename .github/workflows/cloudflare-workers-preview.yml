@@ -34,6 +34,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run migration regression checks
         run: |
+          npm run test:deploy
+          npx --no-install tsx scripts/test-mobile-calendar.ts
+          node scripts/test-google-calendar-outbox.cjs
+          node scripts/test-google-calendar-retry.cjs
           node --experimental-strip-types scripts/test-business-invitation-history.ts
           npm run test:ipay
           node scripts/test-cloudflare-cron.cjs

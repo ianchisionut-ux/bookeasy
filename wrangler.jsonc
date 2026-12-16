@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "bookeasy",
+  "build": {
+    "command": "node scripts/deploy-cloudflare.mjs --wrangler-guard"
+  },
   "workers_dev": true,
   "routes": [
     { "pattern": "bookeasy.ro/*", "zone_name": "bookeasy.ro" },
