@@ -107,7 +107,7 @@ export default function PwaManager() {
   }
 
   const isClientPage = /^\/(descopera|harta|fitness|cont)(\/|$)/.test(pathname) || /^\/[^/]+\/(rezerva|recenzie)(\/|$)/.test(pathname)
-  const manualInstallOnly = isClientPage || /^\/dashboard\/(calendar|programari)(\/|$)/.test(pathname)
+  const manualInstallOnly = isClientPage || pathname === '/demo/cont' || /^\/dashboard\/(calendar|programari)(\/|$)/.test(pathname)
   useEffect(() => {
     if (!manualInstallOnly && online && (installPrompt || iosInstallable) && claimInstallSuggestion()) {
       setDismissed(false)

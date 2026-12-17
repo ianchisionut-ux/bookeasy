@@ -15,13 +15,12 @@ export default function CookieConsent() {
   const [marketing, setMarketing] = useState(false)
   const pathname = usePathname()
   const inDashboard = pathname?.startsWith('/dashboard') || pathname?.startsWith('/superadmin')
-  const onSignup = pathname === '/signup'
+  const manualOnly = pathname === '/signup' || pathname === '/demo/cont'
 
   useEffect(() => {
-    // Înrolarea pornește doar cu stocarea esențială. Alegerea funcțională rămâne
-    // accesibilă din linkul de sub formular, fără a acoperi câmpurile pe mobil.
+    // Înscrierea și simularea pot funcționa doar cu stocarea esențială.
     const saved = readCookieConsent()
-    setPanel(!onSignup && saved?.googleAnalytics === undefined ? 'summary' : null)
+    setPanel(!manualOnly && saved?.googleAnalytics === undefined ? 'summary' : null)
     const restorePreferences = (saved: CookieConsentValue | null) => {
       setFunctional(saved?.functional ?? false)
       setAnalytics(saved?.analytics ?? false)
@@ -35,7 +34,7 @@ export default function CookieConsent() {
     }
     window.addEventListener(COOKIE_PREFERENCES_OPEN_EVENT, openPreferences)
     return () => window.removeEventListener(COOKIE_PREFERENCES_OPEN_EVENT, openPreferences)
-  }, [onSignup])
+  }, [manualOnly])
 
   function save(options: Required<Pick<CookieConsentValue, 'functional' | 'analytics' | 'googleAnalytics' | 'marketing'>>) {
     const consent: CookieConsentValue = { essential: true, ...options, version: 3, savedAt: new Date().toISOString() }
