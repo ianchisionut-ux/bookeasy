@@ -4,11 +4,12 @@ const vm = require('node:vm')
 const ts = require('typescript')
 const source = fs.readFileSync('components/cookie-consent.tsx','utf8')
 const code = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
-function mount(pathname) {
+function mount(pathname, saved) {
   const storage=new Map(), listeners=new Map(), effects=[], slots=[];let cursor=0, events=0
   const window={localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:()=>{},dispatchEvent:event=>{events++;listeners.get(event.type)?.(event)}}
   const helperExports={}
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/cookie-consent.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:helperExports,window})
+  if (saved) storage.set(helperExports.COOKIE_CONSENT_KEY, JSON.stringify(saved))
   const jsx=(type,props)=>({type,props})
   const react={useState:initial=>{const i=cursor++; if(!(i in slots))slots[i]=initial;return [slots[i],v=>slots[i]=v]},useEffect:fn=>{effects.push(fn)}}
   const exports={},body={tagName:'BODY'}
@@ -27,18 +28,67 @@ function mount(pathname) {
   let tree=render();effects.splice(0).forEach(fn=>fn());tree=render()
   return {render,nodes,tree,body,storage,helperExports,events:()=>events,open:()=>listeners.get(helperExports.COOKIE_PREFERENCES_OPEN_EVENT)?.()}
 }
-for(const pathname of ['/descopera','/dashboard/calendar','/signup']){
- const app=mount(pathname)
- if(pathname==='/signup'){assert.equal(app.tree,null);app.open();app.tree=app.render()}
- assert.equal(app.tree.portal,true);assert.equal(app.tree.target,app.body)
- const button=app.nodes(app.tree).find(n=>n.type==='button'&&n.props.children==='Salvează alegerea')
- assert.ok(button);button.props.onClick();assert.equal(app.render(),null)
- const consent=JSON.parse(app.storage.get(app.helperExports.COOKIE_CONSENT_KEY))
- assert.equal(consent.version,3);assert.equal(consent.essential,true);assert.equal(consent.googleAnalytics,false);assert.equal(app.events(),1)
- app.open();assert.ok(app.render().portal)
- const reject=app.nodes(app.render()).find(n=>n.type==='button'&&n.props.children==='Fără opționale');reject.props.onClick()
- assert.equal(app.render(),null);assert.equal(app.events(),2)
+function click(app, label) {
+  const button = app.nodes(app.render()).find(n => n.type === 'button' && (
+    n.props['aria-label'] === label || app.nodes(n).some(child => typeof child === 'string' && child.trim() === label)
+  ))
+  assert.ok(button, label)
+  button.props.onClick()
 }
+const choices = app => app.nodes(app.render()).filter(n => n.type === 'input' && n.props.type === 'checkbox')
+const saved = app => JSON.parse(app.storage.get(app.helperExports.COOKIE_CONSENT_KEY))
+const optional = consent => [consent.functional, consent.analytics, consent.googleAnalytics, consent.marketing]
+const none = [false, false, false, false]
+
+for (const pathname of ['/descopera', '/dashboard/calendar', '/superadmin', '/signup']) {
+  const app = mount(pathname)
+  if (pathname === '/signup') {
+    assert.equal(app.tree, null)
+    app.open()
+  } else {
+    assert.equal(choices(app).length, 0)
+    assert.ok(app.nodes(app.tree).some(n => n.type === 'a' && n.props.href === '/legal/cookies'))
+    click(app, 'Opțiuni')
+  }
+  assert.equal(app.render().portal, true)
+  assert.equal(app.render().target, app.body)
+  assert.deepEqual(choices(app).map(input => input.props.checked), none)
+  assert.equal(app.events(), 0)
+  assert.equal(app.storage.size, 0)
+  choices(app)[2].props.onChange({ target: { checked: true } })
+  click(app, 'Salvează')
+  assert.equal(app.render(), null)
+  const consent = saved(app)
+  assert.equal(consent.version, 3)
+  assert.equal(consent.essential, true)
+  assert.deepEqual(optional(consent), [false, false, true, false])
+  assert.equal(app.events(), 1)
+  assert.equal(mount(pathname, consent).tree, null)
+  app.open()
+  assert.deepEqual(choices(app).map(input => input.props.checked), optional(consent))
+  click(app, 'Doar necesare')
+  assert.equal(app.render(), null)
+  assert.deepEqual(optional(saved(app)), none)
+  assert.equal(app.events(), 2)
+}
+
+const first = mount('/descopera')
+click(first, 'Doar necesare')
+assert.deepEqual(optional(saved(first)), none)
+assert.equal(first.events(), 1)
+assert.equal(first.render(), null)
+
+const closed = mount('/descopera')
+click(closed, 'Închide')
+assert.equal(closed.render(), null)
+assert.equal(closed.storage.size, 0)
+assert.equal(closed.events(), 0)
+
+const legacy = mount('/descopera', { version: 3, essential: true, functional: true, analytics: true, marketing: false })
+click(legacy, 'Închide')
+assert.deepEqual(optional(saved(legacy)), [true, true, false, false])
+assert.equal(legacy.events(), 1)
+
 const css=fs.readFileSync('app/globals.css','utf8').split('/* Cookie choices are an overlay')[1]
 assert.ok(css.includes('100dvh'))
 assert.ok(css.includes('touch-action: manipulation'))
