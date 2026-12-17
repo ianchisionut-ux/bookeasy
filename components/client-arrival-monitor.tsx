@@ -15,7 +15,7 @@ export default function ClientArrivalMonitor() {
   const [needsLocation, setNeedsLocation] = useState(false)
   const [locationRequest, setLocationRequest] = useState(0)
   const consumedRequest = useRef(0)
-  const isPublicPage = !/^\/(dashboard|superadmin|admin|api|demo\/cont)(\/|$)/.test(pathname ?? '')
+  const isPublicPage = !/^\/(dashboard|superadmin|admin|api)(\/|$)/.test(pathname ?? '')
 
   const refresh = useCallback(() => {
     const saved = readClientArrivals()
