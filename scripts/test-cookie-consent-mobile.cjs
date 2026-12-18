@@ -37,8 +37,8 @@ function click(app, label) {
 }
 const choices = app => app.nodes(app.render()).filter(n => n.type === 'input' && n.props.type === 'checkbox')
 const saved = app => JSON.parse(app.storage.get(app.helperExports.COOKIE_CONSENT_KEY))
-const optional = consent => [consent.functional, consent.analytics, consent.googleAnalytics, consent.marketing]
-const none = [false, false, false, false]
+const optional = consent => [consent.functional, consent.analytics, consent.googleAnalytics, consent.marketing, consent.googleAds]
+const none = [false, false, false, false, false]
 
 for (const pathname of ['/descopera', '/dashboard/calendar', '/superadmin', '/signup']) {
   const app = mount(pathname)
@@ -61,7 +61,7 @@ for (const pathname of ['/descopera', '/dashboard/calendar', '/superadmin', '/si
   const consent = saved(app)
   assert.equal(consent.version, 3)
   assert.equal(consent.essential, true)
-  assert.deepEqual(optional(consent), [false, false, true, false])
+  assert.deepEqual(optional(consent), [false, false, true, false, false])
   assert.equal(app.events(), 1)
   assert.equal(mount(pathname, consent).tree, null)
   app.open()
@@ -86,8 +86,15 @@ assert.equal(closed.events(), 0)
 
 const legacy = mount('/descopera', { version: 3, essential: true, functional: true, analytics: true, marketing: false })
 click(legacy, 'Închide')
-assert.deepEqual(optional(saved(legacy)), [true, true, false, false])
+assert.deepEqual(optional(saved(legacy)), [true, true, false, false, false])
 assert.equal(legacy.events(), 1)
+
+// Visitors who answered before Google ads existed are asked once more, and
+// closing keeps every earlier choice while leaving ads off.
+const beforeAds = mount('/descopera', { version: 3, essential: true, functional: true, analytics: false, googleAnalytics: true, marketing: false })
+assert.notEqual(beforeAds.tree, null)
+click(beforeAds, 'Închide')
+assert.deepEqual(optional(saved(beforeAds)), [true, false, true, false, false])
 
 const css=fs.readFileSync('app/globals.css','utf8').split('/* Cookie choices are an overlay')[1]
 assert.ok(css.includes('100dvh'))
