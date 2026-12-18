@@ -7,8 +7,6 @@ export type CookieConsentValue = {
   functional: boolean
   analytics: boolean
   googleAnalytics?: boolean
-  // Google AdSense ads on public pages. Undefined until the visitor has been asked.
-  googleAds?: boolean
   marketing: boolean
   version: 3
   savedAt: string
@@ -23,7 +21,6 @@ export function readCookieConsent(): CookieConsentValue | null {
       ...stored,
       analytics: stored.analytics === true,
       googleAnalytics: typeof stored.googleAnalytics === 'boolean' ? stored.googleAnalytics : undefined,
-      googleAds: typeof stored.googleAds === 'boolean' ? stored.googleAds : undefined,
     } as CookieConsentValue
   } catch {
     return null
@@ -32,10 +29,6 @@ export function readCookieConsent(): CookieConsentValue | null {
 
 export function hasFunctionalConsent() {
   return readCookieConsent()?.functional === true
-}
-
-export function hasGoogleAdsConsent() {
-  return readCookieConsent()?.googleAds === true
 }
 
 export function hasMarketingConsent() {

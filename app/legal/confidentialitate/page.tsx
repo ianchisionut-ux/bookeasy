@@ -9,7 +9,7 @@ const processors = [
   ['Cloudflare', 'Găzduire și distribuție prin Workers, stocarea fișierelor în R2 și statistici Web Analytics după acord', 'Conform regiunii configurate și operațiunilor furnizorului'],
   ['Neon', 'Baza de date PostgreSQL', 'Conform regiunii configurate și operațiunilor furnizorului'],
   ['Resend Inc.', 'E-mail tranzacțional', 'UE/SUA'],
-  ['Google LLC', 'Autentificare opțională a clienților, Hărți, Calendar, Business Profile și statistici Google Analytics și reclame Google AdSense pe pagina Descoperă, fiecare după acord separat', 'UE/SUA'],
+  ['Google LLC', 'Autentificare opțională a clienților, Hărți, Calendar, Business Profile și statistici Google Analytics după acord separat și reclame Google AdSense pe pagina Descoperă, cu acordul cerut prin mesajul certificat al Google', 'UE/SUA'],
   ['Meta', 'Facebook, Instagram și WhatsApp, după configurare. Meta Pixel pentru măsurarea reclamelor se activează doar după acord.', 'UE/SUA'],
   ['OpenStreetMap și Geoapify', 'Afișarea hărților și geocodarea adreselor de afaceri', 'Conform serviciului utilizat'],
   ['Operatorii de telefonie și SMSAPI, când este activ', 'Expedierea SMS-urilor de programare la numărul destinatarului', 'Conform furnizorului selectat și rutării operatorilor'],

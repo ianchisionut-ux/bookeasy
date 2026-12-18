@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { COOKIE_CONSENT_CHANGED_EVENT, hasGoogleAdsConsent } from '@/lib/cookie-consent'
 import { ADSENSE_CLIENT, ADSENSE_DISCOVER_LAYOUT_KEY, ADSENSE_DISCOVER_SLOT } from '@/lib/adsense'
 
 const SCRIPT_ID = 'bookeasy-adsense'
@@ -17,26 +16,27 @@ function loadAdSense() {
 }
 
 // One native in-feed ad shaped like a Descoperă card and labelled "Publicitate".
-// Nothing renders without consent, and the card hides itself when Google has
-// no ad to fill it with, so the grid never shows an empty box.
+// The AdSense tag also shows Google's certified consent message (AdSense >
+// Privacy & messaging, "BookEasy - Consimtamant reclame"); Google serves
+// personalised, non-personalised or limited ads according to that choice.
+// The card hides itself when there is no ad, so the grid never shows a gap.
 export default function DiscoverAd() {
-  const [allowed, setAllowed] = useState(false)
   const [filled, setFilled] = useState<boolean | null>(null)
   const slotRef = useRef<HTMLModElement>(null)
   const pushedRef = useRef(false)
 
   useEffect(() => {
-    const update = () => setAllowed(hasGoogleAdsConsent())
-    update()
-    window.addEventListener(COOKIE_CONSENT_CHANGED_EVENT, update)
-    return () => window.removeEventListener(COOKIE_CONSENT_CHANGED_EVENT, update)
-  }, [])
-
-  useEffect(() => {
     const slot = slotRef.current
-    if (!allowed || !slot || pushedRef.current) return
+    if (!slot || pushedRef.current) return
     pushedRef.current = true
     loadAdSense()
+    // Arriving from "Reclame Google: modifică acordul" on another page.
+    if (window.location.hash === '#reclame') {
+      const w = window as unknown as { googlefc?: { callbackQueue?: unknown[]; showRevocationMessage?: () => void } }
+      w.googlefc = w.googlefc || {}
+      w.googlefc.callbackQueue = w.googlefc.callbackQueue || []
+      w.googlefc.callbackQueue.push(() => w.googlefc?.showRevocationMessage?.())
+    }
     try {
       const queue = ((window as unknown as { adsbygoogle?: unknown[] }).adsbygoogle ||= [])
       queue.push({})
@@ -48,9 +48,9 @@ export default function DiscoverAd() {
     })
     observer.observe(slot, { attributes: true, attributeFilter: ['data-ad-status'] })
     return () => observer.disconnect()
-  }, [allowed])
+  }, [])
 
-  if (!allowed || filled === false) return null
+  if (filled === false) return null
 
   return (
     <aside className="marketplace-ad" aria-label="Publicitate" data-filled={filled ? 'true' : undefined}>
