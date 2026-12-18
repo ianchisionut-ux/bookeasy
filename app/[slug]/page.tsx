@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { heroImageStyle } from '@/lib/hero-image-position'
 import Link from 'next/link'
 import NearbyBusinesses from '@/components/nearby-businesses'
+import { MAX_GALLERY_PHOTOS } from '@/lib/photo-limits'
 import BookingFlow from './rezerva/booking-flow'
 import SelectServiceButton from '@/components/select-service-button'
 import { firstQueryValue, publicBookingServices } from '@/lib/public-booking-services'
@@ -46,7 +47,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
     include: {
       services: { where: { active: true }, orderBy: { name: 'asc' } },
       resources: { orderBy: { name: 'asc' } },
-      photos: { orderBy: { createdAt: 'desc' } },
+      photos: { orderBy: { createdAt: 'desc' }, take: MAX_GALLERY_PHOTOS },
       reviews: { orderBy: { createdAt: 'desc' }, take: 20 },
     },
   })

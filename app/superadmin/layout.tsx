@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { href: '/superadmin/tichete', label: 'Suport tehnic', icon: 'tichete' },
   { href: '/superadmin/sms', label: 'SMS', icon: 'mesaje' },
   { href: '/superadmin/email', label: 'Email', icon: 'email' },
+  { href: '/superadmin/poze', label: 'Poze', icon: 'poze' },
   { href: '/superadmin/ghid-utilizare', label: 'Ghid de utilizare', icon: 'ghid' },
 ]
 

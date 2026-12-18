@@ -114,6 +114,14 @@ async function markDeleted(bucket: FilesBucket, key: string) {
   if (!written) throw new Error('Marcajul de ștergere R2 nu a putut fi salvat.')
 }
 
+// Size of a stored file in bytes, or null when it is missing.
+export async function r2FileSize(value: string | null | undefined): Promise<number | null> {
+  const key = r2Key(value)
+  if (!key) return null
+  const object = await filesBucket().head(key)
+  return object ? object.size : null
+}
+
 export async function deleteR2File(value: string | null | undefined) {
   const key = r2Key(value)
   if (!key) return false

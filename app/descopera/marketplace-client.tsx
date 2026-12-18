@@ -8,6 +8,7 @@ import ClientInstallBanner from '@/components/client-install-banner'
 import './marketplace.css'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
+import { ROMANIAN_CITY_COORDINATES } from '@/lib/romanian-city-coordinates'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
 import { canonicalCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, GraduationCap, Heart, LayoutGrid, MapPin, Menu, Navigation, Search, ShieldCheck, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
@@ -103,6 +104,7 @@ function bookingHref(slug: string, availability: Availability | undefined, time?
   if (!availability || !time) return '/' + slug + '#rezervare'
   return '/' + slug + '?serviciu=' + encodeURIComponent(availability.serviceId) + '&ora=' + encodeURIComponent(time) + '#rezervare'
 }
+const ALL_CITY_NAMES = ROMANIAN_CITY_COORDINATES.map(([name]) => name)
 const favoritesKey = 'bookeasy-client-favorites-v1'
 const preferredCityKey = 'bookeasy-client-preferred-city-v1'
 
@@ -121,6 +123,9 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const [availability, setAvailability] = useState<Record<string, Availability> | null>(null)
   const [availabilityFailed, setAvailabilityFailed] = useState(false)
   const [when, setWhen] = useState<When>('ANY')
+  // The visitor's real city, even where BookEasy has no places yet; used to
+  // invite local businesses ("Ai o afacere în Cluj-Napoca?").
+  const [deviceCity, setDeviceCity] = useState<string | null>(null)
   const [today, setToday] = useState(() => bucharestDayFormatter.format(new Date()))
   const resultsRef = useRef<HTMLElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -165,6 +170,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
     setLocating(true)
     try {
       const position = await getClientLocation(userInitiated)
+      if (position) setDeviceCity(cityNearLocation(position.latitude, position.longitude, ALL_CITY_NAMES))
       if (!position || cityChoiceRef.current) return
       const nearbyCity = cityNearLocation(position.latitude, position.longitude, cities)
       if (nearbyCity) {
@@ -491,7 +497,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                   })}
                   {section.id === resultSections[resultSections.length - 1].id && !favoritesOnly && !query.trim() && (
                     <Link href="/pentru-afaceri#creare-cont" className="marketplace-owner-card">
-                      <strong>Ai o afacere{city === 'ALL' ? '' : ' în ' + city}?</strong>
+                      <strong>Ai o afacere{(city !== 'ALL' ? city : deviceCity) ? ' în ' + (city !== 'ALL' ? city : deviceCity) : ''}?</strong>
                       <span>Primești rezervări online și pe WhatsApp, direct în calendarul tău.</span>
                       <span className="marketplace-owner-card-link">Adaugă afacerea <ArrowRight size={16} aria-hidden="true" /></span>
                     </Link>

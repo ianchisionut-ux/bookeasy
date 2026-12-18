@@ -8,6 +8,8 @@ type Point = { x: number; y: number }
 type View = Point & { zoom: number }
 const initialView: View = { x: 0, y: 0, zoom: 1 }
 const maxZoom = 4
+// Thumbnails shown on the page; the rest open in the viewer.
+const VISIBLE_TILES = 6
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
@@ -87,7 +89,7 @@ export function BusinessPhotoGallery({ photos, businessName }: { photos: { id: s
   return (
     <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {photos.map((item, index) => (
+        {photos.slice(0, VISIBLE_TILES).map((item, index) => (
           <button
             key={item.id}
             type="button"
@@ -97,6 +99,9 @@ export function BusinessPhotoGallery({ photos, businessName }: { photos: { id: s
           >
             <Image src={item.url} unoptimized={item.url.startsWith('/api/storage/public/')} alt={`${businessName} – fotografie ${index + 1}`} fill sizes={index === 0 ? '(max-width: 640px) 95vw, 520px' : '(max-width: 640px) 48vw, 260px'} className="object-cover motion-safe:transition motion-safe:group-hover:scale-[1.03]" quality={90} />
             <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-black/50 p-1.5 text-white" aria-hidden="true"><ZoomIn size={15} /></span>
+            {index === VISIBLE_TILES - 1 && photos.length > VISIBLE_TILES && (
+              <span className="absolute inset-0 grid place-items-center bg-black/55 text-lg font-semibold text-white">+{photos.length - VISIBLE_TILES} poze</span>
+            )}
           </button>
         ))}
       </div>

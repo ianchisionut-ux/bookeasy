@@ -13,7 +13,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ key
   const headers = new Headers()
   object.writeHttpMetadata(headers)
   headers.set('ETag', object.httpEtag)
-  headers.set('Cache-Control', 'public, max-age=0, must-revalidate')
+  // Every upload gets a new file name, so a stored file never changes. Browsers
+  // keep it for 30 days instead of downloading every photo on each visit.
+  headers.set('Cache-Control', 'public, max-age=2592000, immutable')
   headers.set('X-Content-Type-Options', 'nosniff')
   return new NextResponse(object.body, { headers })
 }

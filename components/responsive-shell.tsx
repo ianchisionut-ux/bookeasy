@@ -4,7 +4,7 @@ import { useState, useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { User, PanelLeftClose, PanelLeftOpen, Menu, X } from 'lucide-react'
+import { User, PanelLeftClose, PanelLeftOpen, Menu, X, ImageIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import {
   Calendar,
@@ -50,6 +50,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   planuri: BarChart3,
   marketing: MessagesSquare,
   wallet: CreditCard,
+  poze: ImageIcon,
 }
 
 // amestecă o culoare hex cu alb, la un procent dat — produce o culoare SOLIDĂ (nu transparentă).

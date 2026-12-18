@@ -6,6 +6,8 @@ import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { Card } from '@/components/ui/card'
 import Image from 'next/image'
 import { Move, RotateCcw } from 'lucide-react'
+import { compressImage } from '@/lib/image-compress'
+import { COVER_MAX_SIDE, GALLERY_MAX_SIDE, MAX_GALLERY_PHOTOS } from '@/lib/photo-limits'
 import {
   DEFAULT_HERO_IMAGE_POSITION,
   MAX_HERO_IMAGE_ZOOM,
@@ -182,33 +184,48 @@ export default function BusinessPhotosUploader({
   const heroInputRef = useRef<HTMLInputElement>(null)
   const galleryInputRef = useRef<HTMLInputElement>(null)
 
-  async function upload(file: File, kind: 'hero' | 'gallery') {
-    setUploading(true)
-    setError('')
-    const formData = new FormData()
-    formData.append('file', file)
-    formData.append('kind', kind)
+  const [progress, setProgress] = useState('')
+  const galleryFull = gallery.length >= MAX_GALLERY_PHOTOS
 
+  // Every photo is compressed in the browser first (WebP, max 1920–2400 px),
+  // so a 10 MB phone photo is stored as a few hundred KB.
+  async function upload(files: File[], kind: 'hero' | 'gallery') {
+    const room = kind === 'hero' ? 1 : Math.max(0, MAX_GALLERY_PHOTOS - gallery.length)
+    const selected = files.filter((file) => file.type.startsWith('image/')).slice(0, room)
+    if (selected.length === 0) {
+      setError(kind === 'gallery' && room === 0 ? `Galeria are deja ${MAX_GALLERY_PHOTOS} poze. Șterge una ca să adaugi alta.` : 'Alege o imagine JPG, PNG sau WebP.')
+      return
+    }
+    setUploading(true)
+    setError(files.length > selected.length && kind === 'gallery' ? `Am adăugat doar ${selected.length}: galeria are maximum ${MAX_GALLERY_PHOTOS} poze.` : '')
     try {
-      const res = await fetchWithTimeout('/api/business/photos', { method: 'POST', body: formData }, 60000)
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        setError(data.error ?? 'Eroare la încărcare.')
-        return
+      for (const [index, file] of selected.entries()) {
+        setProgress(selected.length > 1 ? `Se încarcă ${index + 1} din ${selected.length}...` : 'Se încarcă...')
+        const compressed = await compressImage(file, kind === 'hero' ? COVER_MAX_SIDE : GALLERY_MAX_SIDE, file.name)
+        const formData = new FormData()
+        formData.append('file', compressed)
+        formData.append('kind', kind)
+        const res = await fetchWithTimeout('/api/business/photos', { method: 'POST', body: formData }, 60000)
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          setError(data.error ?? 'Eroare la încărcare.')
+          break
+        }
       }
       router.refresh()
     } catch {
       setError('Conexiune eșuată sau upload prea lent. Verifică internetul și încearcă din nou.')
     } finally {
       setUploading(false)
+      setProgress('')
     }
   }
 
   function handleDrop(e: React.DragEvent, kind: 'hero' | 'gallery') {
     e.preventDefault()
     setDragging(null)
-    const file = e.dataTransfer.files?.[0]
-    if (file) upload(file, kind)
+    const files = Array.from(e.dataTransfer.files ?? [])
+    if (files.length) upload(kind === 'hero' ? files.slice(0, 1) : files, kind)
   }
 
   async function removeHero() {
@@ -285,7 +302,7 @@ export default function BusinessPhotosUploader({
               className="aspect-video rounded-xl border-2 border-dashed flex items-center justify-center text-sm text-gray-400 cursor-pointer transition"
               style={{ borderColor: dragging === 'hero' ? 'var(--accent)' : 'var(--border-soft)' }}
             >
-              {uploading ? 'Se încarcă...' : 'Trage o poză aici sau apasă pentru a alege'}
+              {uploading ? progress || 'Se încarcă...' : 'Trage o poză aici sau apasă pentru a alege'}
             </div>
           )}
           <input
@@ -293,36 +310,48 @@ export default function BusinessPhotosUploader({
             type="file"
             accept="image/jpeg,image/png,image/webp"
             className="hidden"
-            onChange={(e) => e.target.files?.[0] && upload(e.target.files[0], 'hero')}
+            onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) upload(files.slice(0, 1), 'hero') }}
           />
         </div>
 
         {/* ── Galerie ── */}
         <div>
-          <p className="text-sm text-gray-500 mb-2">Galerie ({gallery.length})</p>
-          <div
-            onDragOver={(e) => {
-              e.preventDefault()
-              setDragging('gallery')
-            }}
-            onDragLeave={() => setDragging(null)}
-            onDrop={(e) => handleDrop(e, 'gallery')}
-            onClick={() => galleryInputRef.current?.click()}
-            className="aspect-video rounded-xl border-2 border-dashed flex items-center justify-center text-sm text-gray-400 cursor-pointer transition"
-            style={{ borderColor: dragging === 'gallery' ? 'var(--accent)' : 'var(--border-soft)' }}
-          >
-            {uploading ? 'Se încarcă...' : '+ Adaugă poză'}
-          </div>
+          <p className="text-sm text-gray-500 mb-2">Galerie ({gallery.length}/{MAX_GALLERY_PHOTOS})</p>
+          {galleryFull ? (
+            <div className="aspect-video rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 p-4 text-center text-sm text-gray-500" style={{ borderColor: 'var(--border-soft)' }}>
+              <span className="font-medium text-gray-700">Galeria este plină</span>
+              <span>Maximum {MAX_GALLERY_PHOTOS} poze. Șterge una ca să adaugi alta.</span>
+            </div>
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault()
+                setDragging('gallery')
+              }}
+              onDragLeave={() => setDragging(null)}
+              onDrop={(e) => handleDrop(e, 'gallery')}
+              onClick={() => !uploading && galleryInputRef.current?.click()}
+              className="aspect-video rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 text-sm text-gray-400 cursor-pointer transition"
+              style={{ borderColor: dragging === 'gallery' ? 'var(--accent)' : 'var(--border-soft)' }}
+            >
+              <span>{uploading ? progress || 'Se încarcă...' : '+ Adaugă poze'}</span>
+              {!uploading && <span className="text-xs">Poți alege mai multe odată · încă {MAX_GALLERY_PHOTOS - gallery.length}</span>}
+            </div>
+          )}
           <input
             ref={galleryInputRef}
             type="file"
+            multiple
             accept="image/jpeg,image/png,image/webp"
             className="hidden"
-            onChange={(e) => e.target.files?.[0] && upload(e.target.files[0], 'gallery')}
+            onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) upload(files, 'gallery') }}
           />
         </div>
       </div>
 
+      {gallery.length > MAX_GALLERY_PHOTOS && (
+        <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Ai {gallery.length} poze în galerie. Pe pagina publică apar doar cele mai noi {MAX_GALLERY_PHOTOS}. Șterge {gallery.length - MAX_GALLERY_PHOTOS} ca să poți adăuga altele.</p>
+      )}
       {gallery.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mt-4">
           {gallery.map((photo) => (
