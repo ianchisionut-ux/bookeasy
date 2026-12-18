@@ -12,6 +12,7 @@ import CustomerGoogleAccount from '@/components/customer-google-account'
 import { canPreviewBusiness, businessSetupHref } from '@/lib/business-preview'
 import BusinessPreviewNotice from '@/components/business-preview-notice'
 import Image from 'next/image'
+import { heroImageStyle } from '@/lib/hero-image-position'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { businessMetadata } from '@/lib/seo'
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const business = await prisma.business.findUnique({
     where: { slug },
-    select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true, ...publicOfferSelect },
+    select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, heroImagePosition: true, publicListed: true, accountActive: true, ...publicOfferSelect },
   })
   if (!business || business.category === 'HOTEL' || business.category === 'PENSIUNE') return { robots: { index: false, follow: false } }
   return { ...businessMetadata(business, true, hasPublicOffer(business)), referrer: 'no-referrer' }
@@ -101,6 +102,7 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
                   fill
                   sizes="(min-width: 640px) 64px, 48px"
                   className="object-cover"
+                  style={heroImageStyle(business.heroImagePosition)}
                   unoptimized={business.heroImageUrl.startsWith('/api/storage/public/') || /^https?:\/\//i.test(business.heroImageUrl)}
                 />
               ) : initials}

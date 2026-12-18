@@ -92,6 +92,7 @@ model Business {
   mapLocationConfirmed Boolean    @default(false)
   address            String?
   heroImageUrl       String?
+  heroImagePosition  String?      // încadrarea pozei de copertă: "x y zoom" (punct de interes în %, zoom 1–2.5)
   publicListed       Boolean      @default(true)
   showServicePrices  Boolean      @default(false)
   accountActive      Boolean      @default(true)

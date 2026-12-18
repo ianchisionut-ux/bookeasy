@@ -3,6 +3,7 @@ import { redirectPublicAlias } from '@/lib/business-public-slug'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
 import Image from 'next/image'
+import { heroImageStyle } from '@/lib/hero-image-position'
 import Link from 'next/link'
 import NearbyBusinesses from '@/components/nearby-businesses'
 import BusinessDirections from '@/components/business-directions'
@@ -84,7 +85,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
       <div className="px-3 pt-4 sm:px-6 sm:pt-8">
         <section className="relative mx-auto min-h-[260px] max-w-6xl overflow-hidden rounded-[22px] shadow-xl sm:min-h-[340px] sm:rounded-[26px]">
           {business.heroImageUrl && (
-            <Image src={business.heroImageUrl} unoptimized={business.heroImageUrl.startsWith('/api/storage/public/')} alt={business.name} fill className="object-cover" priority quality={95} />
+            <Image src={business.heroImageUrl} unoptimized={business.heroImageUrl.startsWith('/api/storage/public/')} alt={business.name} fill className="object-cover" style={heroImageStyle(business.heroImagePosition)} priority quality={95} />
           )}
           <div className="absolute inset-0" style={{ background: business.heroImageUrl ? 'linear-gradient(90deg, rgba(38,59,63,.66) 0%, rgba(38,59,63,.5) 30%, rgba(38,59,63,.12) 58%, transparent 80%)' : `linear-gradient(125deg, var(--brand-ink) 0%, ${accent} 150%)` }} />
           <div className="relative flex min-h-[260px] max-w-3xl flex-col justify-end p-5 text-white sm:min-h-[340px] sm:p-9 lg:p-11">

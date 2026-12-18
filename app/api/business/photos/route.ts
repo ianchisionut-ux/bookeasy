@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     const url = publicR2Url(filename)
 
     if (kind === 'hero') {
-      await prisma.business.update({ where: { id: businessId }, data: { heroImageUrl: url } })
+      await prisma.business.update({ where: { id: businessId }, data: { heroImageUrl: url, heroImagePosition: null } })
     } else {
       await prisma.businessPhoto.create({ data: { businessId, url } })
     }

@@ -10,7 +10,8 @@ import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
 import { canonicalCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
-import { ArrowRight, ArrowUpRight, CalendarDays, Heart, MapPin, Menu, Navigation, Search, ShieldCheck, Star, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, GraduationCap, Heart, LayoutGrid, MapPin, Menu, Navigation, Search, ShieldCheck, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
+import { heroImageStyle } from '@/lib/hero-image-position'
 
 type Category = 'ALL' | PublicCategory
 type Business = {
@@ -23,6 +24,7 @@ type Business = {
   rating: number | null
   reviewCount: number | null
   heroImageUrl: string | null
+  heroImagePosition: string | null
 }
 
 const categories = [{value: 'ALL' as const, label: 'Toate'}, ...PUBLIC_CATEGORIES.map(value => ({ value, label: CATEGORY_LABEL[value] }))]
@@ -44,6 +46,7 @@ function BusinessCoverImage({ business }: { business: Business }) {
       fill
       sizes="(max-width: 640px) 100vw, (max-width: 1023px) 50vw, 25vw"
       className="object-cover"
+      style={showOwnImage ? heroImageStyle(business.heroImagePosition) : undefined}
       unoptimized={src.startsWith('/api/storage/public/')}
       onError={() => { if (showOwnImage && ownImage) setFailedUrl(ownImage) }}
     />
@@ -56,6 +59,15 @@ function groupForCategory(value: string): CategoryGroup {
 }
 function shortGroupLabel(label: string) {
   return label === 'Beauty & îngrijire' ? 'Beauty' : label === 'Relaxare & wellness' ? 'Wellness' : label === 'Sport & mișcare' ? 'Sport' : label
+}
+const GROUP_ICON: Record<string, LucideIcon> = { beauty: Sparkles, health: Stethoscope, sport: Dumbbell, education: GraduationCap, services: Wrench }
+const CATEGORY_ORDER: string[] = PUBLIC_CATEGORY_GROUPS.flatMap((group) => [...group.categories])
+function categoryRank(value: string) {
+  const index = CATEGORY_ORDER.indexOf(canonicalCategory(value))
+  return index === -1 ? CATEGORY_ORDER.length : index
+}
+function byCategoryThenName(a: Business, b: Business) {
+  return categoryRank(a.category) - categoryRank(b.category) || a.name.localeCompare(b.name, 'ro-RO')
 }
 const favoritesKey = 'bookeasy-client-favorites-v1'
 const preferredCityKey = 'bookeasy-client-preferred-city-v1'
@@ -166,6 +178,24 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
       (!normalized || [business.name, business.city, business.address, CATEGORY_LABEL[business.category as keyof typeof CATEGORY_LABEL]].some((value) => value?.toLocaleLowerCase('ro-RO').includes(normalized)))
     )
   }, [activeGroup, businesses, category, city, favorites, favoritesOnly, query])
+
+  // In „Toate” the results are split into one section per category group, so beauty,
+  // events and services never sit mixed in the same grid. Inside a section, businesses
+  // follow the subcategory order, then their name.
+  const resultSections = useMemo(() => {
+    if (activeGroup !== 'ALL' || category !== 'ALL' || favoritesOnly) {
+      return [{ id: 'results', label: null as string | null, icon: LayoutGrid, businesses: [...visible].sort(byCategoryThenName) }]
+    }
+    const sections = PUBLIC_CATEGORY_GROUPS.map((group) => ({
+      id: group.id as string,
+      label: group.label as string | null,
+      icon: GROUP_ICON[group.id] ?? LayoutGrid,
+      businesses: visible.filter((business) => groupForCategory(business.category) === group.id).sort(byCategoryThenName),
+    }))
+    const others = visible.filter((business) => groupForCategory(business.category) === 'ALL')
+    if (others.length) sections.push({ id: 'other', label: 'Alte servicii', icon: LayoutGrid, businesses: others.sort(byCategoryThenName) })
+    return sections.filter((section) => section.businesses.length > 0)
+  }, [activeGroup, category, favoritesOnly, visible])
 
   const displayedCategories = (activeGroup === 'ALL'
     ? showAllCategories ? PUBLIC_CATEGORY_GROUPS.flatMap((group) => group.categories) : featuredCategories
@@ -328,8 +358,18 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             {businesses.length > 0 && <button type="button" className="marketplace-reset-button" onClick={() => { selectGroup('ALL'); chooseCity('ALL'); setQuery('') }}>Vezi toate locurile <ArrowRight size={17} /></button>}
           </div>
         ) : (
-          <div className="marketplace-business-grid">
-                  {visible.map((business) => {
+          <div className="marketplace-groups">
+            {resultSections.map((section) => (
+              <section key={section.id} aria-labelledby={section.label ? 'marketplace-group-' + section.id : undefined} className="marketplace-group">
+                {section.label && (
+                  <div className="marketplace-group-heading">
+                    <span className="marketplace-group-icon"><section.icon size={20} aria-hidden="true" /></span>
+                    <h3 id={'marketplace-group-' + section.id}>{section.label}</h3>
+                    <span className="marketplace-group-count">{section.businesses.length} {section.businesses.length === 1 ? 'loc' : 'locuri'}</span>
+                  </div>
+                )}
+                <div className="marketplace-business-grid">
+                  {section.businesses.map((business) => {
                     const isFavorite = ready && favorites.includes(business.slug)
                     return (
                       <article key={business.slug} className="marketplace-business-card">
@@ -357,6 +397,9 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                       </article>
                     )
                   })}
+                </div>
+              </section>
+            ))}
           </div>
         )}
       </section>

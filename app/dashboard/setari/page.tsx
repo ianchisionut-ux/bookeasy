@@ -89,7 +89,7 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
           <ServicesManager showServicePrices={business.showServicePrices} category={business.category} services={business.services.map(service => ({ id: service.id, name: service.name, durationMin: service.durationMin, price: service.price ? Number(service.price) : null, active: service.active }))} resources={business.resources.map(resource => ({ id: resource.id, name: resource.name, capacity: resource.capacity, basePrice: resource.basePrice ? Number(resource.basePrice) : null }))} />
         </div>
         <div className="mb-5 break-inside-avoid">
-          <BusinessPhotosUploader heroImageUrl={business.heroImageUrl} gallery={business.photos.map(photo => ({ id: photo.id, url: photo.url }))} />
+          <BusinessPhotosUploader heroImageUrl={business.heroImageUrl} heroImagePosition={business.heroImagePosition} gallery={business.photos.map(photo => ({ id: photo.id, url: photo.url }))} />
         </div>
         {launch && <div className="break-inside-avoid"><LaunchBusinessCard details={launch} businessId={businessId} /></div>}
         <PublicPageLinkCard businessName={business.name} canEdit={(session as any).role === 'OWNER'} slug={business.slug} category={business.category} isClinic={isPatientCategory(business.category)} publicListed={business.publicListed} accountActive={business.accountActive} onboardingDone={business.onboardingDone} onboardingStep={business.onboardingStep} activeServiceCount={business._count.services} />

@@ -11,7 +11,7 @@ export default async function DiscoverPage() {
   const businesses = await prisma.business.findMany({
     where: publicMarketplaceWhere,
     select: {
-      slug: true, name: true, category: true, city: true, address: true, rating: true, reviewCount: true, heroImageUrl: true,
+      slug: true, name: true, category: true, city: true, address: true, rating: true, reviewCount: true, heroImageUrl: true, heroImagePosition: true,
       ...publicOfferSelect,
     },
     orderBy: { name: 'asc' },
