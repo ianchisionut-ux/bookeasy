@@ -9,6 +9,7 @@ import ClientArrivalMonitor from '@/components/client-arrival-monitor'
 import SiteAnalytics from '@/components/site-analytics'
 import GoogleAnalytics from '@/components/google-analytics'
 import { SITE_DESCRIPTION, SITE_URL } from '@/lib/seo'
+import { ADSENSE_CLIENT } from '@/lib/adsense'
 
 const manrope = Manrope({ subsets: ['latin', 'latin-ext'], variable: '--font-manrope' })
 
@@ -30,6 +31,8 @@ export const metadata: Metadata = {
     ],
     apple: '/apple-touch-icon.png',
   },
+  // Connects the site to the AdSense account; ads themselves load only with consent.
+  other: { 'google-adsense-account': ADSENSE_CLIENT },
 }
 export const viewport: Viewport = {
   themeColor: '#178f92',

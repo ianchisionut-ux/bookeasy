@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import MarketplaceHeroVideos from '@/components/marketplace-hero-videos'
 import ClientInstallBanner from '@/components/client-install-banner'
+import DiscoverAd from '@/components/discover-ad'
 import './marketplace.css'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
@@ -451,12 +452,15 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                   </div>
                 )}
                 <div className={'marketplace-business-grid' + (section.label && section.businesses.length > 1 ? ' is-rail' : '')}>
-                  {section.businesses.map((business) => {
+                  {section.businesses.map((business, businessIndex) => {
                     const isFavorite = ready && favorites.includes(business.slug)
                     const free = availability?.[business.slug]
                     const firstDay = free?.days[0]
+                    // One labelled ad, as the third card of the first section.
+                    const adAfter = section.id === resultSections[0].id && businessIndex === Math.min(1, section.businesses.length - 1) && !favoritesOnly && !query.trim()
                     return (
-                      <article key={business.slug} className="marketplace-business-card">
+                      <Fragment key={business.slug}>
+                      <article className="marketplace-business-card">
                         <Link href={'/' + business.slug} className="marketplace-business-card-link" aria-label={'Vezi afacerea ' + business.name} />
                         <div className="marketplace-business-image">
                           <BusinessCoverImage business={business} />
@@ -493,6 +497,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                           </div>
                         </div>
                       </article>
+                      {adAfter && <DiscoverAd />}
+                      </Fragment>
                     )
                   })}
                   {section.id === resultSections[resultSections.length - 1].id && !favoritesOnly && !query.trim() && (

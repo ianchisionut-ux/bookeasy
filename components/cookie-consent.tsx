@@ -13,6 +13,7 @@ export default function CookieConsent() {
   const [analytics, setAnalytics] = useState(false)
   const [googleAnalytics, setGoogleAnalytics] = useState(false)
   const [marketing, setMarketing] = useState(false)
+  const [googleAds, setGoogleAds] = useState(false)
   const pathname = usePathname()
   const inDashboard = pathname?.startsWith('/dashboard') || pathname?.startsWith('/superadmin')
   const onSignup = pathname === '/signup'
@@ -21,12 +22,14 @@ export default function CookieConsent() {
     // Înrolarea pornește doar cu stocarea esențială. Alegerea funcțională rămâne
     // accesibilă din linkul de sub formular, fără a acoperi câmpurile pe mobil.
     const saved = readCookieConsent()
-    setPanel(!onSignup && saved?.googleAnalytics === undefined ? 'summary' : null)
+    // Ask again once when a new optional purpose (Google ads) is added.
+    setPanel(!onSignup && (saved?.googleAnalytics === undefined || saved?.googleAds === undefined) ? 'summary' : null)
     const restorePreferences = (saved: CookieConsentValue | null) => {
       setFunctional(saved?.functional ?? false)
       setAnalytics(saved?.analytics ?? false)
       setGoogleAnalytics(saved?.googleAnalytics ?? false)
       setMarketing(saved?.marketing ?? false)
+      setGoogleAds(saved?.googleAds ?? false)
     }
     restorePreferences(saved)
     const openPreferences = () => {
@@ -37,7 +40,7 @@ export default function CookieConsent() {
     return () => window.removeEventListener(COOKIE_PREFERENCES_OPEN_EVENT, openPreferences)
   }, [onSignup])
 
-  function save(options: Required<Pick<CookieConsentValue, 'functional' | 'analytics' | 'googleAnalytics' | 'marketing'>>) {
+  function save(options: Required<Pick<CookieConsentValue, 'functional' | 'analytics' | 'googleAnalytics' | 'marketing' | 'googleAds'>>) {
     const consent: CookieConsentValue = { essential: true, ...options, version: 3, savedAt: new Date().toISOString() }
     try {
       localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(consent))
@@ -47,12 +50,12 @@ export default function CookieConsent() {
     setPanel(null)
   }
 
-  const rejectOptional = () => save({ functional: false, analytics: false, googleAnalytics: false, marketing: false })
-  const saveSelection = () => save({ functional, analytics, googleAnalytics, marketing })
+  const rejectOptional = () => save({ functional: false, analytics: false, googleAnalytics: false, marketing: false, googleAds: false })
+  const saveSelection = () => save({ functional, analytics, googleAnalytics, marketing, googleAds })
   const closePreferences = () => {
     const saved = readCookieConsent()
-    if (saved && saved.googleAnalytics === undefined) {
-      save({ functional: saved.functional, analytics: saved.analytics, googleAnalytics: false, marketing: saved.marketing })
+    if (saved && (saved.googleAnalytics === undefined || saved.googleAds === undefined)) {
+      save({ functional: saved.functional, analytics: saved.analytics, googleAnalytics: saved.googleAnalytics ?? false, marketing: saved.marketing, googleAds: saved.googleAds ?? false })
       return
     }
     setPanel(null)
@@ -91,6 +94,7 @@ export default function CookieConsent() {
               <label><input type="checkbox" checked={analytics} onChange={event => setAnalytics(event.target.checked)} />Statistici de vizitare Cloudflare</label>
               <label><input type="checkbox" checked={googleAnalytics} onChange={event => setGoogleAnalytics(event.target.checked)} />Statistici de vizitare Google Analytics</label>
               <label><input type="checkbox" checked={marketing} onChange={event => setMarketing(event.target.checked)} />Măsurarea reclamelor prin Meta Pixel</label>
+              <label><input type="checkbox" checked={googleAds} onChange={event => setGoogleAds(event.target.checked)} />Reclame Google (AdSense) pe pagina Descoperă</label>
             </div>
           </>
         ) : (
