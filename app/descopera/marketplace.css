@@ -71,7 +71,7 @@
 .marketplace-business-image{position:relative;height:220px;overflow:hidden;background:#d9eeeb}
 .marketplace-business-image img{transition:transform .4s}
 .marketplace-business-card:hover .marketplace-business-image img{transform:scale(1.04)}
-.marketplace-business-tag{position:absolute;left:15px;top:15px;display:inline-block;background:#fff;padding:8px 12px;border-radius:10px;box-shadow:0 3px 10px #00000010;color:#208985;font-size:11px;font-weight:800}
+.marketplace-business-tag{display:block;margin:0 0 4px;color:#14817e;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .marketplace-favorite-heart{position:absolute;z-index:2;right:14px;top:13px;display:grid;place-items:center;width:41px;height:41px;border-radius:50%;color:#1a8181;background:#fffffff2;box-shadow:0 4px 15px #00000019;transition:transform .2s}
 .marketplace-favorite-heart:hover{transform:scale(1.08)}
 .marketplace-favorite-heart.is-active{color:#d64b65}
@@ -305,3 +305,37 @@
  .marketplace-how-it-works:before{background:linear-gradient(180deg,#e8f5f0 0%,#e8f5f0 52%,#e8f5f0bb 65%,transparent 86%)}
 }
 @media(prefers-reduced-motion:reduce){.marketplace-hero-videos video{transition:none}}
+
+/* Free times, Când filter and owner card (December 2026 redesign). */
+.marketplace-chip-count{margin-left:3px;opacity:.65;font-weight:700}
+.marketplace-when{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:1100px;margin:12px auto 0}
+.marketplace-when-label{display:inline-flex;align-items:center;gap:6px;margin-right:4px;color:#3f5c59;font-size:13px;font-weight:800}
+.marketplace-when-chip{flex-shrink:0;min-height:40px;padding:7px 16px;border:1px solid #d6e7e2;border-radius:999px;background:#fff;color:#476965;font-size:13px;font-weight:750;cursor:pointer}
+.marketplace-when-chip:hover,.marketplace-when-chip.is-active{border-color:#168d8d;background:#e8f7f4;color:#0f6f70}
+.marketplace-when-chip:disabled{opacity:.45;cursor:not-allowed}
+.marketplace-group-more{display:inline-flex;align-items:center;gap:5px;margin-left:14px;min-height:36px;color:#128782;font-size:13px;font-weight:800}
+.marketplace-group-more:hover{text-decoration:underline}
+.marketplace-slots{width:100%}
+.marketplace-slots-day{margin:0 0 7px;font-size:12px;font-weight:800;color:#3f5c59}
+.marketplace-slots-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.marketplace-slot{display:flex;align-items:center;justify-content:center;min-height:42px;border:1px solid #b9ddd6;border-radius:10px;background:#fff;color:#0f6f70;font-size:13px;font-weight:800;transition:background .15s,color .15s,border-color .15s}
+.marketplace-slot:hover,.marketplace-slot:focus-visible{border-color:#168d8d;background:#168d8d;color:#fff}
+.marketplace-slots-loading{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;padding-top:19px}
+.marketplace-slots-loading span{height:42px;border-radius:10px;background:linear-gradient(90deg,#eef5f3,#f7fbfa,#eef5f3);background-size:200% 100%;animation:marketplace-shimmer 1.2s linear infinite}
+@keyframes marketplace-shimmer{to{background-position:-200% 0}}
+.marketplace-owner-card{display:flex;flex-direction:column;justify-content:center;gap:9px;min-height:220px;padding:24px;border:1.5px dashed #b7d8d1;border-radius:23px;background:#fbfdfc;color:#1e3c3d;transition:border-color .2s,background .2s}
+.marketplace-owner-card strong{font-size:17px;font-weight:800;letter-spacing:-.02em}
+.marketplace-owner-card span{font-size:13px;line-height:1.55;color:#5d7572}
+.marketplace-owner-card .marketplace-owner-card-link{display:inline-flex;align-items:center;gap:6px;color:#128782;font-size:14px;font-weight:800}
+.marketplace-owner-card:hover{border-color:#60b7ac;background:#f2faf8}
+@media(min-width:1024px){.marketplace-owner-card{min-height:0;border-radius:15px;padding:18px}.marketplace-slot{min-height:38px;font-size:12px}.marketplace-slots-loading span{height:38px}}
+@media(max-width:640px){
+.marketplace-business-grid.is-rail{display:flex;gap:12px;margin-inline:-16px;padding:2px 16px 8px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none}
+.marketplace-business-grid.is-rail::-webkit-scrollbar{display:none}
+.marketplace-business-grid.is-rail>*{flex:0 0 82%;scroll-snap-align:start}
+.marketplace-when{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.marketplace-when::-webkit-scrollbar{display:none}
+.marketplace-group-more{margin-left:auto}
+.marketplace-group-heading .marketplace-group-count{display:none}
+}
+@media(prefers-reduced-motion:reduce){.marketplace-slots-loading span{animation:none}}

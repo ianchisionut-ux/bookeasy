@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PublicHeader } from '@/components/ui/public-header'
 import { BackLink } from '@/components/ui/back-link'
 import BookingFlow from './booking-flow'
-import { venueServiceId } from '@/lib/venue-services'
+import { firstQueryValue, publicBookingServices } from '@/lib/public-booking-services'
 import { CalendarCheck2, Check, Clock3, ShieldCheck } from 'lucide-react'
 import { CATEGORY_LABEL, bookingTerminology, practitionerLabel } from '@/lib/business-categories'
 import { auth } from '@/lib/auth'
@@ -68,13 +68,6 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
 
   // Services are created when a resource is saved. Rendering a public page must
   // never create or update records, including on crawlers and link previews.
-  const venueServices = business.category === 'EVENT_VENUE'
-    ? business.resources.flatMap((resource) => {
-        const service = business.services.find((item) => item.id === venueServiceId(resource.id))
-        return service ? [{ resource, service }] : []
-      })
-    : []
-
   const initials = business.name.split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase()
   const openSummary = summarizeOpenDays(business.workingHours)
   const accent = business.brandColor || 'var(--accent)'
@@ -147,19 +140,9 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
             isMultiPractitioner={requiresPublicPractitioner(business)}
             accentColor={accent}
             accentSoftColor={accentSoft}
-            services={(business.category === 'EVENT_VENUE' ? venueServices.map(({ resource, service }) => ({
-              id: service.id,
-              resourceId: resource.id,
-              name: resource.name,
-              durationMin: 60,
-              price: business.showServicePrices && resource.basePrice !== null ? Number(resource.basePrice) : null,
-            })) : business.services.map((service) => ({
-              id: service.id,
-              resourceId: null,
-              name: service.name,
-              durationMin: service.durationMin,
-              price: business.showServicePrices && service.price !== null ? Number(service.price) : null,
-            })))}
+            services={publicBookingServices(business)}
+            initialServiceId={firstQueryValue(query.serviciu)}
+            initialSlot={firstQueryValue(query.ora)}
           />
           {/* Google callbacks return to a clean URL and cannot carry the SMS credential. */}
           {!reschedule && hasPublicOffer(business) && <div className="mt-6 rounded-2xl border border-[var(--border-soft)] bg-gray-50 p-4">

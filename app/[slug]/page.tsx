@@ -6,6 +6,10 @@ import Image from 'next/image'
 import { heroImageStyle } from '@/lib/hero-image-position'
 import Link from 'next/link'
 import NearbyBusinesses from '@/components/nearby-businesses'
+import BookingFlow from './rezerva/booking-flow'
+import SelectServiceButton from '@/components/select-service-button'
+import { firstQueryValue, publicBookingServices } from '@/lib/public-booking-services'
+import { requiresPublicPractitioner } from '@/lib/public-booking-rules'
 import BusinessDirections from '@/components/business-directions'
 import ShareBookingLink from '@/components/share-booking-link'
 import { BusinessPhotoGallery } from '@/components/business-photo-gallery'
@@ -35,12 +39,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function PublicBusinessPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { slug } = await params
-  await redirectPublicAlias(slug, '', (await searchParams) ?? {})
+  const query = (await searchParams) ?? {}
+  await redirectPublicAlias(slug, '', query)
   const business = await prisma.business.findUnique({
     where: { slug },
     include: {
       services: { where: { active: true }, orderBy: { name: 'asc' } },
-      resources: publicOfferSelect.resources,
+      resources: { orderBy: { name: 'asc' } },
       photos: { orderBy: { createdAt: 'desc' } },
       reviews: { orderBy: { createdAt: 'desc' }, take: 20 },
     },
@@ -97,9 +102,9 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               {business.rating && <span className="flex items-center gap-1.5"><Star size={15} fill="#facc15" color="#facc15" />{business.rating.toString()} · {business.reviewCount ?? 0} recenzii</span>}
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              {canBook && <Link href={`/${business.slug}/rezerva`} className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-3 text-[var(--brand-ink)] shadow-lg hover:bg-white">
+              {canBook && <a href="#rezervare" className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-3 text-[var(--brand-ink)] shadow-lg hover:bg-white">
                 <CalendarCheck2 size={17} /> {bookingLabel} <ArrowRight size={16} />
-              </Link>}
+              </a>}
               {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/20"><Phone size={15} /> Sună acum</a>}
               {!preview && canBook && <ShareBookingLink businessName={business.name} url={`${SITE_URL}/${encodeURIComponent(business.slug)}/rezerva`} />}
             </div>
@@ -107,9 +112,9 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
         </section>
       </div>
 
-      <main className="mx-auto grid min-w-0 max-w-6xl gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+      <main className="mx-auto grid min-w-0 max-w-6xl gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
         <div className="min-w-0 space-y-5">
-          <section className="card min-w-0 overflow-hidden p-4 sm:p-7">
+          <section className={'card min-w-0 overflow-hidden p-4 sm:p-7' + (canBook && !preview ? ' hidden lg:block' : '')}>
             <div className="mb-5 flex items-end justify-between gap-3">
               <div>
                 {canBook && <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: accent }}>Ce poți rezerva</p>}
@@ -122,7 +127,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
             ) : (
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                 {services.map((service) => (
-                  <Link key={service.id} href={`/${business.slug}/rezerva`} className="group min-w-0 rounded-2xl border border-[var(--border-soft)] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+                  <SelectServiceButton key={service.id} serviceId={service.id} className="group min-w-0 rounded-2xl border border-[var(--border-soft)] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md">
                     <div className="flex min-w-0 items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="break-words font-medium">{service.name}</h3>
@@ -130,8 +135,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
                       </div>
                       {business.showServicePrices && service.price !== null && <span className="shrink-0 text-sm font-semibold">{service.price.toString()} lei</span>}
                     </div>
-                    <p className="mt-3 flex items-center gap-1 text-xs font-medium opacity-0 transition group-hover:opacity-100" style={{ color: accent }}>Alege serviciul <ArrowRight size={13} /></p>
-                  </Link>
+                    <p className="mt-3 flex items-center gap-1 text-xs font-medium opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" style={{ color: accent }}>Alege serviciul <ArrowRight size={13} /></p>
+                  </SelectServiceButton>
                 ))}
               </div>
             )}
@@ -172,23 +177,39 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
           <NearbyBusinesses businessId={business.id} />
         </div>
 
-        <aside className="card min-w-0 overflow-hidden p-4 sm:p-5 lg:sticky lg:top-6">
-          <BackLink href="/harta" label="Înapoi la hartă" />
-          <div className="mt-5 border-t border-[var(--border-soft)] pt-5">
-            {canBook ? <>
-            <h2 className="font-semibold">Programare simplă și rapidă</h2>
-            <p className="mt-1 text-sm leading-relaxed text-gray-500">Alege serviciul și ora potrivită, apoi confirmă cu numărul tău de telefon.</p>
-            <div className="mt-4 space-y-3 text-sm text-gray-600">
-              <p className="flex items-center gap-2"><CalendarCheck2 size={16} style={{ color: accent }} /> Programare online, oricând</p>
-              <p className="flex items-center gap-2"><ShieldCheck size={16} style={{ color: accent }} /> Datele tale rămân protejate</p>
+        <div className="order-first min-w-0 space-y-4 lg:order-last">
+          {canBook && !preview && (
+            <section id="rezervare" aria-label={bookingLabel} className="card min-w-0 scroll-mt-4 overflow-hidden p-4 sm:p-6">
+              <BookingFlow
+                businessId={business.id}
+                businessSlug={business.slug}
+                category={business.category}
+                isMultiPractitioner={requiresPublicPractitioner(business)}
+                accentColor={accent}
+                accentSoftColor={accentSoft}
+                services={publicBookingServices(business)}
+                initialServiceId={firstQueryValue(query.serviciu)}
+                initialSlot={firstQueryValue(query.ora)}
+                variant="panel"
+              />
+            </section>
+          )}
+          <aside className="card min-w-0 overflow-hidden p-4 sm:p-5">
+            <BackLink href="/harta" label="Înapoi la hartă" />
+            <div className="mt-5 border-t border-[var(--border-soft)] pt-5">
+              {canBook && preview && <>
+              <h2 className="font-semibold">Programare simplă și rapidă</h2>
+              <p className="mt-1 text-sm leading-relaxed text-gray-500">Alege serviciul și ora potrivită, apoi confirmă cu numărul tău de telefon.</p>
+              <Link href={`/${business.slug}/rezerva`} className="btn-primary mt-5 flex w-full items-center justify-center gap-2">{bookingLabel} <ArrowRight size={15} /></Link>
+              </>}
+              {!canBook && <p className="text-sm text-gray-600">Rezervările online sunt momentan indisponibile.{business.contactPhone ? ' Sună pentru detalii.' : ''}</p>}
+              {canBook && !preview && <p className="flex items-center gap-2 text-sm text-gray-600"><ShieldCheck size={16} style={{ color: accent }} /> Datele tale rămân protejate</p>}
+              {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="btn-secondary mt-3 flex w-full items-center justify-center gap-2"><Phone size={15} /> {business.contactPhone}</a>}
             </div>
-            <Link href={`/${business.slug}/rezerva`} className="btn-primary mt-5 flex w-full items-center justify-center gap-2">{bookingLabel} <ArrowRight size={15} /></Link>
-            </> : <p className="text-sm text-gray-600">Rezervările online sunt momentan indisponibile.{business.contactPhone ? ' Sună pentru detalii.' : ''}</p>}
-            {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="btn-secondary mt-2 flex w-full items-center justify-center gap-2"><Phone size={15} /> {business.contactPhone}</a>}
-          </div>
-          {hasCoordinates && <BusinessDirections name={business.name} address={business.address ?? business.city} latitude={business.latitude!} longitude={business.longitude!} />}
-          {city && <Link href={publicCityPath(city.slug)} className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">Alte servicii in {city.name} <ArrowRight size={16} aria-hidden="true" /></Link>}
-        </aside>
+            {hasCoordinates && <BusinessDirections name={business.name} address={business.address ?? business.city} latitude={business.latitude!} longitude={business.longitude!} />}
+            {city && <Link href={publicCityPath(city.slug)} className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">Alte servicii in {city.name} <ArrowRight size={16} aria-hidden="true" /></Link>}
+          </aside>
+        </div>
       </main>
 
     </div>

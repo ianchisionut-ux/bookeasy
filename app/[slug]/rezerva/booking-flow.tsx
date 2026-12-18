@@ -10,7 +10,7 @@ import { CalendarDays, Check, Clock3, ShieldCheck, UserRound } from 'lucide-reac
 import { bookingTerminology, isAppointmentCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
 import type { ClientArrival } from '@/lib/client-arrival'
 import ArrivalOptIn from '@/components/arrival-opt-in'
-import { bookingDateKey, nextBucharestBookingDays } from '@/lib/public-booking-dates'
+import { bookingDateKey, bucharestDateKey, nextBucharestBookingDays } from '@/lib/public-booking-dates'
 
 type Service = {
   id: string
@@ -34,6 +34,9 @@ export default function BookingFlow({
   services,
   accentColor,
   accentSoftColor,
+  initialServiceId,
+  initialSlot,
+  variant = 'page',
 }: {
   businessId: string
   businessSlug: string
@@ -43,7 +46,13 @@ export default function BookingFlow({
   services: Service[]
   accentColor: string
   accentSoftColor: string
+  // A time picked on a Descoperă card: the form opens on that day with it selected.
+  initialServiceId?: string
+  initialSlot?: string
+  // 'panel' is the narrow column on the business page.
+  variant?: 'page' | 'panel'
 }) {
+  const panel = variant === 'panel'
   const isAppointment = isAppointmentCategory(category)
   const isVenue = category === 'EVENT_VENUE'
   const staff = practitionerLabel(category)
@@ -52,8 +61,15 @@ export default function BookingFlow({
   const bookingDefinite = category === 'FITNESS' ? 'ședința' : category === 'CURSURI' ? 'înscrierea' : booking.singular === 'rezervare' ? 'rezervarea' : 'programarea'
   const bookingGenitive = category === 'FITNESS' ? 'ședinței' : category === 'CURSURI' ? 'înscrierii' : booking.singular === 'rezervare' ? 'rezervării' : 'programării'
   const days = useMemo(() => nextBucharestBookingDays(30), [])
+  const initialDay = useMemo(() => {
+    if (!initialSlot || Number.isNaN(Date.parse(initialSlot))) return days[0]
+    const key = bucharestDateKey(new Date(initialSlot))
+    return days.find((day) => bookingDateKey(day) === key) ?? days[0]
+  }, [days, initialSlot])
+  const pendingSlotRef = useRef<string | null>(initialSlot ?? null)
+  const [slotTaken, setSlotTaken] = useState(false)
 
-  const [service, setService] = useState<Service | null>(services[0] ?? null)
+  const [service, setService] = useState<Service | null>(services.find((item) => item.id === initialServiceId) ?? services[0] ?? null)
   const [practitioners, setPractitioners] = useState<Practitioner[]>([])
   const [practitionerServiceId, setPractitionerServiceId] = useState<string | null>(null)
   const [availabilityError, setAvailabilityError] = useState(false)
@@ -62,7 +78,7 @@ export default function BookingFlow({
   const [retryPractitioners, setRetryPractitioners] = useState(0)
   const [practitionerId, setPractitionerId] = useState<string | null>(null)
   const practitionerRequired = isMultiPractitioner && (!practitionerId || practitionerServiceId !== service?.id)
-  const [selectedDate, setSelectedDate] = useState<Date>(days[0])
+  const [selectedDate, setSelectedDate] = useState<Date>(initialDay)
   const [daySlots, setDaySlots] = useState<DaySlot[]>([])
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null)
   const [venueDurationHours, setVenueDurationHours] = useState(1)
@@ -79,6 +95,16 @@ export default function BookingFlow({
   function scrollDays(direction: 'left' | 'right') {
     daysScrollRef.current?.scrollBy({ left: direction === 'left' ? -220 : 220, behavior: 'smooth' })
   }
+
+  // The service cards on the business page pick the offer in this panel.
+  useEffect(() => {
+    const onSelect = (event: Event) => {
+      const next = services.find((item) => item.id === (event as CustomEvent<string>).detail)
+      if (next) setService(next)
+    }
+    window.addEventListener('bookeasy-select-service', onSelect)
+    return () => window.removeEventListener('bookeasy-select-service', onSelect)
+  }, [services])
 
   useEffect(() => {
     if (!hasFunctionalConsent()) return
@@ -153,7 +179,18 @@ export default function BookingFlow({
         if (!res.ok) throw new Error('availability_request_failed')
         return res.json()
       })
-      .then((data) => { if (!controller.signal.aborted) setDaySlots(data.allSlots ?? []) })
+      .then((data) => {
+        if (controller.signal.aborted) return
+        const slots: DaySlot[] = data.allSlots ?? []
+        setDaySlots(slots)
+        const wanted = pendingSlotRef.current
+        if (wanted) {
+          pendingSlotRef.current = null
+          const match = slots.find((slot) => slot.available && new Date(slot.time).getTime() === new Date(wanted).getTime())
+          if (match) setSelectedSlot(match.time)
+          else setSlotTaken(true)
+        }
+      })
       .catch(() => { if (!controller.signal.aborted) setAvailabilityError(true) })
       .finally(() => { if (!controller.signal.aborted) setLoadingSlots(false) })
     return () => controller.abort()
@@ -242,7 +279,9 @@ export default function BookingFlow({
         )}
         {walletUrl && <a href={walletUrl} target="_blank" rel="noopener noreferrer" className="btn-primary mx-auto mt-5 inline-flex min-h-11 items-center justify-center">Adaugă rezervarea în Google Wallet</a>}
         {arrival && <ArrivalOptIn arrival={arrival} />}
-        <div className="public-flow-actions mt-6"><a href={`/${businessSlug}`} className="btn-secondary">Înapoi la pagina afacerii</a></div>
+        <div className="public-flow-actions mt-6">{panel
+          ? <button type="button" className="btn-secondary" onClick={() => { setDone(false); setSelectedSlot(null); setArrival(null); setWalletUrl(null); setRetryAvailability((value) => value + 1) }}>Fă încă o {booking.singular}</button>
+          : <a href={`/${businessSlug}`} className="btn-secondary">Înapoi la pagina afacerii</a>}</div>
       </div>
     )
   }
@@ -265,14 +304,14 @@ export default function BookingFlow({
       {/* Alege serviciul */}
       <div>
         <h2 className="font-semibold mb-3">Alege din {offer.plural}</h2>
-        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className={'grid min-w-0 grid-cols-1 gap-2' + (panel ? '' : ' sm:grid-cols-2')}>
           {services.map((s) => {
             const active = service?.id === s.id
             return (
               <button
                 key={s.id}
                 onClick={() => selectService(s)}
-                className="relative min-w-0 max-w-full rounded-xl border p-3 pr-10 text-left transition hover:-translate-y-0.5 hover:shadow-md sm:min-h-[82px] sm:rounded-2xl sm:p-4 sm:pr-10"
+                className={'relative min-w-0 max-w-full rounded-xl border p-3 pr-10 text-left transition hover:-translate-y-0.5 hover:shadow-md sm:rounded-2xl sm:p-4 sm:pr-10' + (panel ? '' : ' sm:min-h-[82px]')}
                 style={{
                   borderColor: active ? accentColor : 'var(--border-soft)',
                   background: active ? accentSoftColor : 'white',
@@ -382,6 +421,7 @@ export default function BookingFlow({
       {(isAppointment || isVenue) && (
         <div>
           <h2 className="font-semibold mb-3">Alege ora</h2>
+          {slotTaken && <p role="status" className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Ora aleasă tocmai s-a ocupat. Alege altă oră din listă.</p>}
           {rescheduleExpired ? (
             <p role="alert" className="text-sm text-gray-700">Linkul de reprogramare nu mai este valabil. Contactează direct afacerea.</p>
           ) : availabilityError ? (
@@ -400,7 +440,7 @@ export default function BookingFlow({
           ) : !daySlots.some(slot => slot.available) ? (
             <p className="text-sm text-gray-500">Nicio oră disponibilă în această zi. Alege altă dată.</p>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            <div className={'grid gap-2 ' + (panel ? 'grid-cols-3 sm:grid-cols-4 lg:grid-cols-3' : 'grid-cols-3 sm:grid-cols-4')}>
               {daySlots.map((slot) => {
                 const time = new Date(slot.time).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Bucharest' })
                 const active = selectedSlot === slot.time
@@ -417,7 +457,7 @@ export default function BookingFlow({
                 return (
                   <button
                     key={slot.time}
-                    onClick={() => setSelectedSlot(slot.time)}
+                    onClick={() => { setSelectedSlot(slot.time); setSlotTaken(false) }}
                     className="min-h-11 rounded-xl border py-2.5 text-center text-sm font-medium transition"
                     style={{
                       borderColor: active ? accentColor : 'var(--border-soft)',
@@ -438,7 +478,7 @@ export default function BookingFlow({
       <div>
         {reschedule && !rescheduleExpired && <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Programarea actuală rămâne valabilă până când confirmi o nouă oră aici.</p>}
         <h2 className="font-semibold mb-3">Detaliile tale</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className={'grid gap-2' + (panel ? '' : ' sm:grid-cols-2')}>
           <Input aria-label="Numele tău" autoComplete="name" placeholder="Numele tău" value={name} onChange={(e) => setName(e.target.value)} />
           <Input aria-label="Telefon" placeholder="Telefon" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </div>
