@@ -5,7 +5,7 @@ import { cache } from 'react'
 import { ArrowRight, Lightbulb, MapPin, Star } from 'lucide-react'
 import { PublicHeader } from '@/components/ui/public-header'
 import { PublicFooter } from '@/components/ui/public-footer'
-import { categoryDatabaseValues, PUBLIC_CATEGORIES, type PublicCategory } from '@/lib/business-categories'
+import { bookingTerminology, categoryDatabaseValues, PUBLIC_CATEGORIES, type PublicCategory } from '@/lib/business-categories'
 import { CATEGORY_SEO, categoryFromSlug, cityCategoryPath, curiositiesPath } from '@/lib/category-seo'
 import { CURIOSITIES } from '@/lib/curiosities'
 import { prisma } from '@/lib/prisma'
@@ -74,7 +74,7 @@ function texts(cityName: string, category: PublicCategory, businesses: Array<{ p
   const count = businesses.length
   const prices = businesses.map((business) => business.priceFrom).filter((price): price is number => price !== null)
   const rated = businesses.filter((business) => business.rating && business.reviewCount > 0)
-  const action = onlineBookingAction(category).toLocaleLowerCase('ro-RO')
+  const action = bookingTerminology(category).singular === 'rezervare' ? 'rezervi online' : 'te programezi online'
   const heading = `${seo.plural} în ${cityName}`
   const answer = `În ${cityName} găsești ${count} ${count === 1 ? 'afacere' : 'afaceri'} din categoria ${seo.plural.toLocaleLowerCase('ro-RO')} cu programare online pe BookEasy. Vezi orele libere și ${action} direct din pagina afacerii, fără telefoane.`
   const facts = [
