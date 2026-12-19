@@ -2,7 +2,7 @@ import { GoogleBusinessConnectionError } from './google-business-oauth'
 import { prisma } from './prisma'
 import { ChannelOwnershipError } from './business-channel-connection'
 
-export type GoogleLocation = { id: string; title: string; account: string }
+export type GoogleLocation = { id: string; title: string; account: string; placeId?: string }
 
 async function getList(url: string, token: string, field: 'accounts' | 'locations') {
   const items: any[] = []
@@ -35,10 +35,11 @@ export async function listGoogleLocations(token: string): Promise<GoogleLocation
   const locations: GoogleLocation[] = []
   for (const account of accounts) {
     if (!/^accounts\/\d+$/.test(account.name)) continue
-    const rows = await getList(`https://mybusinessbusinessinformation.googleapis.com/v1/${account.name}/locations?readMask=name,title&pageSize=100`, token, 'locations')
+    const rows = await getList(`https://mybusinessbusinessinformation.googleapis.com/v1/${account.name}/locations?readMask=name,title,metadata&pageSize=100`, token, 'locations')
     for (const location of rows) {
       if (!/^locations\/\d+$/.test(location.name)) continue
-      locations.push({ id: `${account.name}/${location.name}`, title: location.title || location.name, account: account.accountName || account.name })
+      const placeId = typeof location.metadata?.placeId === 'string' && /^[A-Za-z0-9_-]{10,200}$/.test(location.metadata.placeId) ? location.metadata.placeId : undefined
+      locations.push({ id: `${account.name}/${location.name}`, title: location.title || location.name, account: account.accountName || account.name, ...(placeId ? { placeId } : {}) })
     }
   }
   return locations
@@ -57,6 +58,9 @@ export async function selectGoogleLocation(id: string, userId: string, businessI
     if (existing) await tx.channel.update({ where: { id: existing.id }, data })
     else await tx.channel.create({ data: { businessId, type: 'GOOGLE_BUSINESS', externalId: locationId, ...data } })
     await tx.channel.updateMany({ where: { businessId, type: 'GOOGLE_BUSINESS', externalId: { not: locationId } }, data: { status: 'DISCONNECTED', enabledByOwner: false } })
+    // The chosen location's Place ID powers the public review link and Maps link.
+    const chosen = (pending.locations as unknown as GoogleLocation[]).find(item => item.id === locationId)
+    if (chosen?.placeId) await tx.business.update({ where: { id: businessId }, data: { googlePlaceId: chosen.placeId } })
     return pending.redirectTo
   })
 }

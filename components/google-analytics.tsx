@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { COOKIE_CONSENT_CHANGED_EVENT, readCookieConsent } from '@/lib/cookie-consent'
 import { googleAnalyticsPageView, publicGoogleAnalyticsVisit, validGoogleAnalyticsId } from '@/lib/google-analytics'
+import { clearStoredAiSource, currentAiSource, persistAiSource, rememberEntryAiSource } from '@/lib/ai-traffic'
 
 type GoogleTag = (...args: unknown[]) => void
 type AnalyticsWindow = Window & {
@@ -52,6 +53,7 @@ export default function GoogleAnalytics() {
     const browser: AnalyticsWindow = window
     const update = () => {
       const granted = readCookieConsent()?.googleAnalytics === true
+      if (!granted) clearStoredAiSource()
       if (!granted && measurementId.current) {
         Reflect.set(browser, `ga-disable-${measurementId.current}`, true)
         if (consentActive.current) {
@@ -73,7 +75,11 @@ export default function GoogleAnalytics() {
   useEffect(() => {
     const browser: AnalyticsWindow = window
     const visit = publicGoogleAnalyticsVisit(new URL(window.location.href), document.referrer)
-    if (entryVisit.current === undefined) entryVisit.current = visit
+    if (entryVisit.current === undefined) {
+      entryVisit.current = visit
+      rememberEntryAiSource(new URL(window.location.href), document.referrer)
+    }
+    if (allowed) persistAiSource()
     if (!visit) previousLocation.current = null
     if (!allowed || !visit) return
 
@@ -119,7 +125,9 @@ export default function GoogleAnalytics() {
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
       })
-      tag('event', 'page_view', { ...pageView, send_to: id })
+      const aiSource = currentAiSource()
+      tag('event', 'page_view', { ...pageView, traffic_ai_source: aiSource ?? 'none', send_to: id })
+      if (aiSource && !hasSentView.current) tag('event', 'ai_referral', { traffic_ai_source: aiSource, send_to: id })
       previousLocation.current = visit.location
       configured.current = true
       hasSentView.current = true

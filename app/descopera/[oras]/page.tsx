@@ -11,6 +11,7 @@ import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCityPath, publicCitySlug, publicMarketplaceWhere, romanianPublicCities, withoutDiacritics } from '@/lib/public-marketplace'
 import { citySeo, jsonLd, onlineBookingAction, publicMetadata, SITE_URL } from '@/lib/seo'
 import { listedMarketplaceCities } from '../listed-cities'
+import { cityCategoryPath } from '@/lib/category-seo'
 
 export const dynamic = 'force-dynamic'
 
@@ -115,7 +116,7 @@ export default async function CityPage({ params }: CityPageProps) {
           <h2 id="city-businesses-heading" className="text-xl font-semibold sm:text-2xl">Afaceri in {city.name}</h2>
           <div className="mt-5 space-y-8">
             {businessesByCategory.map(({ category, label, businesses: categoryBusinesses }) => <section key={category} aria-labelledby={`category-${category}`}>
-              <h3 id={`category-${category}`} className="text-lg font-semibold">{label} in {city.name}</h3>
+              <h3 id={`category-${category}`} className="text-lg font-semibold"><Link href={cityCategoryPath(city.slug, category)} className="hover:underline">{label} in {city.name}</Link></h3>
               <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {categoryBusinesses.map((business) => {
                   const businessPath = `/${encodeURIComponent(business.slug)}`

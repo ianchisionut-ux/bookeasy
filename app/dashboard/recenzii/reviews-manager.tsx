@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { Star, CheckCircle2 } from 'lucide-react'
@@ -85,11 +85,13 @@ export default function ReviewsManager({
   reviewCount,
   reviews,
   googleConnected,
+  googleReviewSlot,
 }: {
   rating: number | null
   reviewCount: number
   reviews: Review[]
   googleConnected: boolean
+  googleReviewSlot?: ReactNode
 }) {
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
@@ -123,6 +125,7 @@ export default function ReviewsManager({
         )}
       </div>
       {syncMessage && <p className="text-xs text-gray-500 mb-2">{syncMessage}</p>}
+      {googleReviewSlot}
       <p className="text-sm text-gray-500 mb-6 flex items-center gap-1">
         {rating ? (
           <>

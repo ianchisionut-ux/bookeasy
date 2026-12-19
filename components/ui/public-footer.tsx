@@ -54,6 +54,7 @@ export function PublicFooter({ cityNavigation }: { cityNavigation?: ReactNode } 
         <div className="min-w-0">
           <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand-green)]">Legal</h2>
           <nav className={`mt-1 grid grid-cols-2 gap-x-3 text-sm text-white/85 ${compact ? 'lg:grid-cols-1' : 'md:grid-cols-1'}`} aria-label="Documente legale">
+            <Link href="/stiai-ca" className={footerNavLink}>Știai că? Curiozități</Link>
             <Link href="/contact" className={footerNavLink}>Contact și suport</Link>
             <Link href="/legal/termeni" className={footerNavLink}>Termeni și condiții</Link>
             <Link href="/legal/confidentialitate" className={footerNavLink}>Confidențialitate</Link>

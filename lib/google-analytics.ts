@@ -1,4 +1,5 @@
 import { romanianPublicCities } from './public-marketplace'
+import { CATEGORY_SEO, categoryFromSlug } from './category-seo'
 
 const publicPageTitles = new Map([
   ['/', 'BookEasy'],
@@ -10,6 +11,28 @@ const publicPageTitles = new Map([
   ['/signup', 'Înscriere | BookEasy'],
   ...romanianPublicCities.map(({ slug, name }): [string, string] => [`/descopera/${slug}`, `${name} | BookEasy`]),
 ])
+
+const cityNames = new Map(romanianPublicCities.map(({ slug, name }) => [slug, name]))
+
+// Category pages and the "Știai că?" hub have a fixed, non-personal set of URLs.
+function publicPageTitle(pathname: string): string | undefined {
+  const fixed = publicPageTitles.get(pathname)
+  if (fixed) return fixed
+  if (pathname === '/stiai-ca') return 'Știai că? | BookEasy'
+  const hub = /^\/stiai-ca\/([a-z0-9-]+)$/.exec(pathname)
+  if (hub) {
+    const category = categoryFromSlug(hub[1])
+    // Every public category has a hub page (lib/curiosities.ts covers all 28).
+    return category ? `Știai că? ${CATEGORY_SEO[category].plural} | BookEasy` : undefined
+  }
+  const cityCategory = /^\/descopera\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(pathname)
+  if (cityCategory) {
+    const city = cityNames.get(cityCategory[1])
+    const category = categoryFromSlug(cityCategory[2])
+    return city && category ? `${CATEGORY_SEO[category].plural} în ${city} | BookEasy` : undefined
+  }
+  return undefined
+}
 
 const campaignKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_content', 'utm_term']
 const campaignLabel = /^[a-z0-9][a-z0-9_.-]{0,79}$/i
@@ -29,14 +52,14 @@ function safeReferrer(rawReferrer: string, origin: string) {
     const referrer = new URL(rawReferrer)
     if (referrer.protocol !== 'https:' && referrer.protocol !== 'http:') return ''
     if (referrer.origin !== origin) return `${referrer.origin}/`
-    return publicPageTitles.has(referrer.pathname) ? `${origin}${referrer.pathname}` : ''
+    return publicPageTitle(referrer.pathname) ? `${origin}${referrer.pathname}` : ''
   } catch {
     return ''
   }
 }
 
 export function publicGoogleAnalyticsVisit(url: URL, referrer: string): PublicVisit | null {
-  const title = publicPageTitles.get(url.pathname)
+  const title = publicPageTitle(url.pathname)
   if (!title) return null
 
   const campaign = new URLSearchParams()

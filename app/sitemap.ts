@@ -1,6 +1,8 @@
 import type { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
-import { PUBLIC_CITY_DIRECTORY_PATH, publicCities, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
+import { PUBLIC_CITY_DIRECTORY_PATH, publicCities, publicCity, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
+import { cityCategoryPath, curiositiesPath } from '@/lib/category-seo'
+import { CURIOSITIES } from '@/lib/curiosities'
 import { SITE_URL as origin } from '@/lib/seo'
 import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
 
@@ -22,12 +24,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${origin}/harta`, changeFrequency: 'daily', priority: 0.7 },
     { url: `${origin}/pentru-afaceri`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${origin}/contact`, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${origin}/stiai-ca`, changeFrequency: 'monthly', priority: 0.6 },
+    ...CURIOSITIES.map(({ category }) => ({ url: `${origin}${curiositiesPath(category)}`, changeFrequency: 'monthly' as const, priority: 0.6 })),
   ]
+  // One page per city and category that has at least one published business.
+  const cityCategories = new Map<string, string>()
+  for (const business of businesses) {
+    const city = publicCity(business.city)
+    if (!city) continue
+    const path = cityCategoryPath(city.slug, business.category)
+    if (path !== publicCityPath(city.slug)) cityCategories.set(path, path)
+  }
   return [
     ...pages,
-    ...publicCities(businesses).slice(0, 50_000 - pages.length - businesses.length - bookable.length).map(({ slug }) => ({
+    ...publicCities(businesses).slice(0, 50_000 - pages.length - cityCategories.size - businesses.length - bookable.length).map(({ slug }) => ({
       url: `${origin}${publicCityPath(slug)}`,
       changeFrequency: 'daily' as const,
+    })),
+    ...[...cityCategories.values()].map((path) => ({
+      url: `${origin}${path}`,
+      changeFrequency: 'daily' as const,
+      priority: 0.9,
     })),
     ...businesses.map(({ slug }) => ({
       url: `${origin}/${encodeURIComponent(slug)}`,

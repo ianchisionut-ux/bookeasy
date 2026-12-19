@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { hasFunctionalConsent } from '@/lib/cookie-consent'
+import { trackBookingConversion } from '@/lib/analytics-conversion'
 import { CalendarDays, Check, Clock3, ShieldCheck, UserRound } from 'lucide-react'
 import { bookingTerminology, isAppointmentCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
 import type { ClientArrival } from '@/lib/client-arrival'
@@ -256,6 +257,7 @@ export default function BookingFlow({
       }
       setWalletUrl(typeof data.walletUrl === 'string' ? data.walletUrl : null)
       setDone(true)
+      if (!reschedule) void trackBookingConversion(category)
     } catch {
       setError('Conexiune eșuată. Încearcă din nou.')
     } finally {

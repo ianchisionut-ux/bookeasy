@@ -17,13 +17,16 @@ import { BusinessPhotoGallery } from '@/components/business-photo-gallery'
 import { PublicHeader } from '@/components/ui/public-header'
 import { BackLink } from '@/components/ui/back-link'
 import { ArrowRight, CalendarCheck2, CheckCircle2, Clock3, MapPin, Phone, ShieldCheck, Star } from 'lucide-react'
-import { CATEGORY_LABEL, isAppointmentCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, isAppointmentCategory, type PublicCategory } from '@/lib/business-categories'
 import { auth } from '@/lib/auth'
 import { canPreviewBusiness } from '@/lib/business-preview'
 import BusinessPreviewNotice from '@/components/business-preview-notice'
 import type { Metadata } from 'next'
 import { businessMetadata, jsonLd, SITE_URL } from '@/lib/seo'
 import { publicCity, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
+import { CATEGORY_SEO, cityCategoryPath } from '@/lib/category-seo'
+import { googleMapsPlaceUrl, googleReviewUrl } from '@/lib/google-place-links'
+import { canonicalCity } from '@/lib/romanian-cities'
 import { hasPublicOffer, publicOfferSelect, publicServices } from '@/lib/public-offers'
 
 export const dynamic = 'force-dynamic'
@@ -69,6 +72,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const hasCoordinates = business.mapLocationConfirmed && business.latitude !== null && business.longitude !== null
     && Number.isFinite(business.latitude) && Number.isFinite(business.longitude)
     && Math.abs(business.latitude) <= 90 && Math.abs(business.longitude) <= 180
+  const mapsUrl = googleMapsPlaceUrl(business.googlePlaceId)
+  const reviewOnGoogle = googleReviewUrl(business.googlePlaceId)
   const businessJsonLd = !preview ? {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',
@@ -77,7 +82,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
     url: `${SITE_URL}/${encodeURIComponent(business.slug)}`,
     ...(business.heroImageUrl ? { image: business.heroImageUrl.startsWith('http') ? business.heroImageUrl : `${SITE_URL}${business.heroImageUrl}` } : {}),
     ...(business.contactPhone ? { telephone: business.contactPhone } : {}),
-    ...(business.address || business.city ? { address: { '@type': 'PostalAddress', ...(business.address ? { streetAddress: business.address } : {}), ...(business.city ? { addressLocality: business.city } : {}), addressCountry: 'RO' } } : {}),
+    ...(business.address || business.city ? { address: { '@type': 'PostalAddress', ...(business.address ? { streetAddress: business.address } : {}), ...(business.city ? { addressLocality: (business.city && canonicalCity(business.city)) ?? business.city } : {}), addressCountry: 'RO' } } : {}),
+    ...(mapsUrl ? { hasMap: mapsUrl, sameAs: [mapsUrl] } : {}),
     ...(hasCoordinates ? { geo: { '@type': 'GeoCoordinates', latitude: business.latitude, longitude: business.longitude } } : {}),
     ...(business.rating && business.reviewCount && business.reviewCount > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: Number(business.rating), reviewCount: business.reviewCount } } : {}),
   } : null
@@ -153,7 +159,10 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
           <section className="card min-w-0 overflow-hidden p-4 sm:p-7">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-xl font-semibold">Recenzii {business.reviewCount ? `(${business.reviewCount})` : ''}</h2>
-              {!preview && <Link href={`/${slug}/recenzie`} className="shrink-0 text-sm font-medium" style={{ color: accent }}>Lasă o recenzie</Link>}
+              {!preview && <div className="flex shrink-0 flex-wrap justify-end gap-x-4 gap-y-1">
+                <Link href={`/${slug}/recenzie`} className="text-sm font-medium" style={{ color: accent }}>Lasă o recenzie</Link>
+                {reviewOnGoogle && <a href={reviewOnGoogle} target="_blank" rel="noopener noreferrer" className="text-sm font-medium" style={{ color: accent }}>Recenzie pe Google</a>}
+              </div>}
             </div>
             {business.reviews.length === 0 ? (
               <p className="text-sm text-gray-500">Nicio recenzie încă — fii primul!</p>
@@ -208,7 +217,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="btn-secondary mt-3 flex w-full items-center justify-center gap-2"><Phone size={15} /> {business.contactPhone}</a>}
             </div>
             {hasCoordinates && <BusinessDirections name={business.name} address={business.address ?? business.city} latitude={business.latitude!} longitude={business.longitude!} />}
-            {city && <Link href={publicCityPath(city.slug)} className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">Alte servicii in {city.name} <ArrowRight size={16} aria-hidden="true" /></Link>}
+            {city && <Link href={cityCategoryPath(city.slug, business.category)} className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">{CATEGORY_SEO[canonicalCategory(business.category) as PublicCategory]?.plural ?? 'Alte servicii'} în {city.name} <ArrowRight size={16} aria-hidden="true" /></Link>}
+            {city && <Link href={publicCityPath(city.slug)} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">Alte servicii in {city.name} <ArrowRight size={16} aria-hidden="true" /></Link>}
           </aside>
         </div>
       </main>
