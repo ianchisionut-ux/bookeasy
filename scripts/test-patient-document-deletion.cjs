@@ -93,6 +93,7 @@ async function testPhotoDeleteRoute() {
   let heroUpdates = 0
   let photoDeletes = 0
   const route = load('app/api/business/photos/[id]/route.ts', {
+    '@/lib/hero-image-position': load('lib/hero-image-position.ts', {}),
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
     '@/lib/prisma': { prisma: {
       business: {
