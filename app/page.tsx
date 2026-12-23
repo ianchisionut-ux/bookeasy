@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
+import { discoverRedirect } from '@/lib/signal-campaign'
 
-export default function HomePage() {
-  redirect('/descopera')
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  redirect(discoverRedirect(await searchParams))
 }

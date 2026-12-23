@@ -105,7 +105,7 @@ export default function CookieConsent() {
             <div className="cookie-consent-options divide-y divide-[var(--border-soft)] text-sm">
               <label><input type="checkbox" autoFocus checked={functional} onChange={event => setFunctional(event.target.checked)} />Reține numele și telefonul pentru rezervări viitoare</label>
               <label><input type="checkbox" checked={analytics} onChange={event => setAnalytics(event.target.checked)} />Statistici de vizitare Cloudflare</label>
-              <label><input type="checkbox" checked={googleAnalytics} onChange={event => setGoogleAnalytics(event.target.checked)} />Statistici de vizitare Google Analytics</label>
+              <label><input type="checkbox" checked={googleAnalytics} onChange={event => setGoogleAnalytics(event.target.checked)} />Google Analytics și statistici despre rezervările din campanii</label>
               <label><input type="checkbox" checked={marketing} onChange={event => setMarketing(event.target.checked)} />Măsurarea reclamelor prin Meta Pixel</label>
             </div>
             <button type="button" onClick={showGoogleAdChoices} className="mt-1 min-h-11 px-1 text-left text-sm font-semibold text-[var(--brand-teal-dark)] underline underline-offset-2">Reclame Google pe pagina Descoperă: modifică acordul</button>

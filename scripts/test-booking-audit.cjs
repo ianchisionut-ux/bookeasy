@@ -64,7 +64,7 @@ async function testRescheduleLink() {
 async function testAtomicTransfer() {
   const startAt = new Date('2027-12-11T10:00:00Z')
   const previous = {
-    businessId: 'business', status: 'PENDING', startAt: new Date('2027-12-10T10:00:00Z'),
+    businessId: 'business', status: 'PENDING', startAt: new Date('2027-12-10T10:00:00Z'), signalCampaign: 'curiozitati',
     confirmationRequestToken: token, confirmationRequestSent: true, customerConfirmed: null,
   }
   let failCreate = true
@@ -77,6 +77,7 @@ async function testAtomicTransfer() {
     findUnique: async () => null,
     upsert: async ({update}) => { saved.name = update.firstName; return { id: 'profile' } },
   }, $queryRaw: async () => [{ id: 'customer' }], booking: {
+    findUnique: async () => previous,
     updateMany: async () => {
       if (previous.status !== 'PENDING' || previous.customerConfirmed !== null) return { count: 0 }
       previous.status = 'CANCELLED'
@@ -85,6 +86,7 @@ async function testAtomicTransfer() {
     },
     create: async ({ data }) => {
       attempts++
+      assert.equal(data.signalCampaign, expectedIgnored ? 'curiozitati' : 'bookeasy_30_zile_20261214')
       assert.equal(data.clientProfileId, 'profile')
       assert.equal(data.customerId, 'customer')
       if (failCreate) throw new Error('BOOKEASY_SLOT_CONFLICT')
@@ -108,6 +110,7 @@ async function testAtomicTransfer() {
     },
   }
   const route = load('app/api/public/bookings/route.ts', {
+    '@/lib/signal-campaign': load('lib/signal-campaign.ts'),
     '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
     '@/lib/booking-conflict': { isBookingConflict: error => String(error?.message).includes('BOOKEASY_SLOT_CONFLICT') },
     'next/server': { NextResponse: { json } },
@@ -138,9 +141,10 @@ async function testAtomicTransfer() {
   const input = {
     businessId: 'business', serviceId: 'service', startAt: startAt.toISOString(),
     customerName: 'Client', customerPhone: '0712345678',
+    googleAnalyticsConsent: true,
     reschedule: { bookingId: 'old', token },
   }
-  const req = { json: async () => input, nextUrl: { origin: 'https://bookeasy.ro' } }
+  const req = { json: async () => input, cookies: { get: () => ({ value: `${Date.now()}.bookeasy_30_zile_20261214` }) }, nextUrl: { origin: 'https://bookeasy.ro' } }
   business.teamSize = 2
   assert.equal((await route.POST(req)).status, 400, 'team appointments require a practitioner')
   business.teamSize = 1
@@ -271,6 +275,8 @@ async function testReschedulePage() {
   const business = { name: 'Test', category: 'SALON', slug: 'test', services: [{ id: 's', name: 'Test' }], resources: [], workingHours: [], publicListed: true, accountActive: true }
   const prisma = { business: { findUnique: async () => business } }
   const page = load('app/[slug]/rezerva/page.tsx', {
+    '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './venue-services': {} }),
+    '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
     '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
     '@/lib/prisma': { prisma }, 'next/navigation': {}, 'next/link': () => null, 'next/image': () => null,
     '@/components/ui/public-header': { PublicHeader: () => null }, '@/components/ui/back-link': { BackLink: () => null },
@@ -330,6 +336,8 @@ async function testPublicOffers() {
     services: [], resources: [], photos: [], reviews: [], contactPhone: '0000000000' }
   const orphan = { ...business, slug: 'room', category: 'EVENT_VENUE', resources: [{ id: 'A' }], services: [{ id: venue.venueServiceId('B') }] }
   const shared = {
+    '@/lib/category-seo': load('lib/category-seo.ts', { './business-categories': categories }),
+    '@/lib/curiosities': load('lib/curiosities.ts'),
     '@/lib/prisma': { prisma: { business: {
       findUnique: async () => business,
       findMany: async ({ select }) => {
@@ -342,9 +350,17 @@ async function testPublicOffers() {
   const sitemap = load('app/sitemap.ts', shared).default
   const urls = async () => (await sitemap()).map(({ url }) => new URL(url).pathname)
   const profile = load('app/[slug]/page.tsx', {
+    '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
+    '@/lib/photo-limits': load('lib/photo-limits.ts'),
+    '@/lib/google-place-links': load('lib/google-place-links.ts'),
+    '@/lib/romanian-cities': load('lib/romanian-cities.ts'),
+    '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './venue-services': venue }),
+    '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': shared['@/lib/prisma'] }),
+    './rezerva/booking-flow': () => 'BOOKING_FORM',
+    '@/components/select-service-button': ({ children }) => children,
     ...shared, '@/lib/business-categories': categories, '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
     '@/lib/auth': {}, '@/lib/business-preview': {}, '@/lib/review-privacy': {}, 'next/navigation': {},
-    'next/image': () => null, 'next/link': ({ href }) => href, '@/components/share-booking-link': () => 'SHARE_LINK',
+    'next/image': () => null, 'next/link': ({ href }) => href, '@/components/share-booking-link': ({ url }) => `SHARE_LINK ${url}`,
     '@/components/ui/public-header': { PublicHeader: () => null }, '@/components/ui/back-link': { BackLink: () => null },
     '@/components/nearby-businesses': () => null, '@/components/business-directions': () => null,
     '@/components/business-preview-notice': () => null, '@/components/business-photo-gallery': { BusinessPhotoGallery: () => null },
@@ -355,6 +371,7 @@ async function testPublicOffers() {
   assert.ok(!paths.some(path => path.endsWith('/rezerva')))
   const empty = await render()
   assert.match(empty, /tel:0000000000/)
+  assert.doesNotMatch(empty, /BOOKING_FORM/)
   assert.doesNotMatch(empty, /\/test\/rezerva|SHARE_LINK/)
   assert.equal(seo.businessMetadata(business, true, false).robots.index, false)
   assert.notEqual(seo.businessMetadata(business, false, false).robots?.index, false)
@@ -363,12 +380,14 @@ async function testPublicOffers() {
   const next = await urls()
   assert.ok(next.includes('/test/rezerva') && next.includes('/room/rezerva'))
   const open = await render()
+  assert.match(open, /BOOKING_FORM/)
   assert.match(open, /\/test\/rezerva/)
   assert.match(open, /SHARE_LINK/)
   console.log('PASS inactive offers keep contact links and profiles, booking URLs return only for active services and matching rooms')
 }
 
 async function main() {
+  if (process.argv.includes('--signal')) return testAtomicTransfer()
   await testPublicOffers()
   await testRoomIsolation()
   await testDaylightSaving()

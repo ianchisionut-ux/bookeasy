@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
-import { hasFunctionalConsent } from '@/lib/cookie-consent'
+import { hasFunctionalConsent, readCookieConsent } from '@/lib/cookie-consent'
 import { trackBookingConversion } from '@/lib/analytics-conversion'
 import { CalendarDays, Check, Clock3, ShieldCheck, UserRound } from 'lucide-react'
 import { bookingTerminology, isAppointmentCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
@@ -242,6 +242,7 @@ export default function BookingFlow({
           startAt,
           customerName: name,
           customerPhone: phone,
+          googleAnalyticsConsent: readCookieConsent()?.googleAnalytics === true,
           reschedule,
         }),
       })

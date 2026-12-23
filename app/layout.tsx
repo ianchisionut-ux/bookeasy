@@ -9,6 +9,8 @@ import ClientBottomNav from '@/components/client-bottom-nav'
 import ClientArrivalMonitor from '@/components/client-arrival-monitor'
 import SiteAnalytics from '@/components/site-analytics'
 import GoogleAnalytics from '@/components/google-analytics'
+import { Suspense } from 'react'
+import SignalCampaign from '@/components/signal-campaign'
 import { jsonLd, SITE_DESCRIPTION, SITE_URL } from '@/lib/seo'
 import { ADSENSE_CLIENT } from '@/lib/adsense'
 
@@ -84,6 +86,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ClientBottomNav />
         <ClientArrivalMonitor />
         <SiteAnalytics />
+        <Suspense fallback={null}><SignalCampaign /></Suspense>
         <GoogleAnalytics />
         </CustomerSession>
       </body>

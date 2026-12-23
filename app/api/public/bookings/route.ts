@@ -23,6 +23,7 @@ import { canonicalCustomerPhone } from '@/lib/customer-phone'
 import { findCustomerByPhone } from '@/lib/customer-lookup'
 import { createHash, randomBytes } from 'node:crypto'
 import { createBookingWalletRedirectUrl } from '@/lib/google-wallet'
+import { SIGNAL_COOKIE, signalCookieTag, signalTag } from '@/lib/signal-campaign'
 
 const schema = z.object({
   businessId: z.string(),
@@ -36,6 +37,7 @@ const schema = z.object({
   customerEmail: z.string().trim().email().max(254).optional(),
   paymentMethod: z.enum(['CASH', 'ONLINE']).optional(),
   reschedule: rescheduleSchema.optional(),
+  googleAnalyticsConsent: z.boolean().optional(),
 })
 
 class RescheduleConflict extends Error {}
@@ -196,6 +198,8 @@ export async function POST(req: NextRequest) {
   // A conflict must leave the previous booking, the client's profile and any
   // archived customer record untouched. Notify Google only after commit.
   const booking = await prisma.$transaction(async (tx) => {
+    let signalCampaign: string | null = null
+    const canAttribute = parsed.data.googleAnalyticsConsent === true && !/(^|[-_])(demo|test)([-_]|$)/i.test(business.slug)
     if (reschedule) {
       const changed = await tx.booking.updateMany({
         where: {
@@ -210,6 +214,14 @@ export async function POST(req: NextRequest) {
         data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
       if (changed.count !== 1) throw new RescheduleConflict()
+      // Only a successful transfer may read the previous booking's campaign.
+      // Rebooking through a reminder never attributes the sale to a new click.
+      if (canAttribute) {
+        const original = await tx.booking.findUnique({ where: { id: reschedule.bookingId }, select: { signalCampaign: true } })
+        signalCampaign = signalTag(original?.signalCampaign)
+      }
+    } else if (canAttribute) {
+      signalCampaign = signalCookieTag(req.cookies.get(SIGNAL_COOKIE)?.value)
     }
     const profile = identity ? await saveBookingClientProfile(identity, customerName, customerPhone, tx) : null
     const existingCustomer = await findCustomerByPhone(businessId, customerPhone, tx)
@@ -218,7 +230,7 @@ export async function POST(req: NextRequest) {
       create: { businessId, name: customerName, phone: customerPhone, email: customerEmail },
       update: { archivedAt: null },
     })
-    return tx.booking.create({ data: { ...bookingData, customerId: customer.id, clientProfileId: profile?.id ?? null } })
+    return tx.booking.create({ data: { ...bookingData, signalCampaign, customerId: customer.id, clientProfileId: profile?.id ?? null } })
   })
   schedulePublicBookingCalendarSync(booking.id, reschedule?.bookingId)
   const walletUrl = createBookingWalletRedirectUrl({ id: booking.id, business }, req.nextUrl.origin)
