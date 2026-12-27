@@ -32,6 +32,7 @@ import type { BusinessPlan } from '@/lib/business-plans'
 const NAV_ICONS: Record<string, LucideIcon> = {
   calendar: Calendar,
   fitness: Dumbbell,
+  cnas: ShieldCheck,
   mesaje: MessagesSquare,
   programari: ClipboardList,
   clienti: Users,

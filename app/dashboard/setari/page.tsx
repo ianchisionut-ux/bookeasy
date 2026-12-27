@@ -85,6 +85,13 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
       </div>
 
       <div className="columns-1 gap-5 md:columns-2 2xl:columns-3">
+        {business.category === 'CLINICA' && (
+          <section className="card mb-5 break-inside-avoid space-y-3 p-5">
+            <h2 className="font-semibold">Programări prin CNAS</h2>
+            <p className="text-sm text-slate-600">Gestionează solicitările pacienților. Administratorul clinicii poate alege serviciile și indica unde se cere bilet de trimitere.</p>
+            <Link className="btn-secondary" href="/dashboard/cnas#configurare">Deschide modulul CNAS</Link>
+          </section>
+        )}
         <div id="servicii" className="mb-5 break-inside-avoid scroll-mt-6">
           <ServicesManager showServicePrices={business.showServicePrices} category={business.category} services={business.services.map(service => ({ id: service.id, name: service.name, durationMin: service.durationMin, price: service.price ? Number(service.price) : null, active: service.active }))} resources={business.resources.map(resource => ({ id: resource.id, name: resource.name, capacity: resource.capacity, basePrice: resource.basePrice ? Number(resource.basePrice) : null }))} />
         </div>

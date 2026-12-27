@@ -5,6 +5,8 @@ import ProgramariManager from './programari-manager'
 import { calculateAdaptiveSlotStep } from '@/lib/availability'
 import { effectiveBusinessPlan } from '@/lib/business-plans'
 import { isPlatformSmsReady } from '@/lib/sms-routing'
+import { getCnasOptions } from '@/lib/cnas'
+import { clinicAccess } from '@/lib/cnas-access'
 
 export default async function ProgramariPage({
   searchParams,
@@ -12,7 +14,7 @@ export default async function ProgramariPage({
   searchParams: Promise<{ status?: string; q?: string }>
 }) {
   const session = await auth()
-  const businessId = (session as any)?.businessId
+  const businessId: string | undefined = (session as any)?.businessId
   if (!businessId) redirect('/login')
 
   const { status, q } = await searchParams
@@ -35,8 +37,9 @@ export default async function ProgramariPage({
   await prisma.booking.updateMany({ where: { businessId, confirmationSeenByAdmin: false }, data: { confirmationSeenByAdmin: true } })
 
   const isMultiPractitioner = business?.category !== 'FITNESS' && (business?.teamSize ?? 1) > 1
+  const showCnas = business?.category === 'CLINICA' && (await clinicAccess(session))?.businessId === businessId
 
-  const [bookings, customers, services, blockedSlots, practitioners] = await Promise.all([
+  const [bookings, customers, services, blockedSlots, practitioners, cnasOptions] = await Promise.all([
     prisma.booking.findMany({
       where: {
         businessId,
@@ -45,7 +48,10 @@ export default async function ProgramariPage({
           ? { customer: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { phone: { contains: q, mode: 'insensitive' } }] } }
           : {}),
       },
-      include: { customer: true, service: true, resource: true, practitioner: true },
+      include: {
+        customer: true, service: true, resource: true, practitioner: true,
+        cnasRequest: showCnas ? { select: { businessId: true, status: true } } : false,
+      },
       orderBy: { startAt: 'desc' },
       take: 200,
     }),
@@ -55,12 +61,14 @@ export default async function ProgramariPage({
     isMultiPractitioner
       ? prisma.practitioner.findMany({ where: { businessId, active: true }, orderBy: { name: 'asc' } })
       : Promise.resolve([]),
+    showCnas ? getCnasOptions(businessId, business.category) : null,
   ])
 
   return (
     <ProgramariManager
       newlyConfirmedIds={newlyConfirmedIds}
       category={business?.category ?? 'SALON'}
+      cnasOptions={cnasOptions}
       canUseStandard={business ? effectiveBusinessPlan(business, (session as any)?.isSuperAdmin) !== 'FREE' : false}
       smsReconfirmationEnabled={business?.smsReconfirmationEnabled ?? true}
       initialSmsAvailable={Boolean(platformSmsReady && business?.smsGatewayEnabled && business?.accountActive)}
@@ -69,7 +77,7 @@ export default async function ProgramariPage({
       bookings={bookings.map((b) => ({
         id: b.id,
         sequenceNumber: b.sequenceNumber,
-        customerName: b.customer.name ?? b.customer.phone ?? 'Fără nume',
+        customerName: b.contactName ?? b.customer.name ?? b.customer.phone ?? 'Fără nume',
         customerPhone: b.customer.phone ?? '',
         customerId: b.customerId,
         serviceName: b.service.name,
@@ -80,6 +88,7 @@ export default async function ProgramariPage({
         endAt: b.endAt.toISOString(),
         status: b.status,
         channel: b.channel,
+        ...(business?.category === 'CLINICA' && b.cnasRequest?.businessId === businessId ? { cnasStatus: b.cnasRequest.status } : {}),
         confirmationRequestSent: b.confirmationRequestSent,
         customerConfirmed: b.customerConfirmed,
         seriesId: b.seriesId,

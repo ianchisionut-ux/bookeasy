@@ -14,6 +14,7 @@ import { PrintButton } from '@/components/print-button'
 import { CheckCircle2, Clock } from 'lucide-react'
 import { WorkingRange } from '@/components/working-date-time-picker'
 import { bookingTerminology, isAppointmentCategory, isPatientCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
+import { CnasBookingChoice, CnasBookingLink, type CnasBookingOptions } from '@/components/cnas-booking'
 import Link from 'next/link'
 
 type Booking = {
@@ -30,6 +31,7 @@ type Booking = {
   endAt: string
   status: string
   channel: string
+  cnasStatus?: string
   confirmationRequestSent: boolean
   customerConfirmed: boolean | null
   seriesId: string | null
@@ -92,6 +94,7 @@ function SortableHeader({
 
 export default function ProgramariManager({
   category,
+  cnasOptions,
   canUseStandard,
   smsReconfirmationEnabled,
   initialSmsAvailable,
@@ -108,6 +111,7 @@ export default function ProgramariManager({
   newlyConfirmedIds,
 }: {
   category: BusinessCategory
+  cnasOptions?: CnasBookingOptions
   canUseStandard: boolean
   smsReconfirmationEnabled: boolean
   initialSmsAvailable: boolean
@@ -246,7 +250,10 @@ export default function ProgramariManager({
             {b.customerName}
           </a>
         </td>
-        <td>{b.serviceName}{b.seriesId && <span title="Programare dintr-o serie recurentă" className="ml-2 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">↻</span>}</td>
+        <td>
+          {b.serviceName}{b.seriesId && <span title="Programare dintr-o serie recurentă" className="ml-2 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">↻</span>}
+          {category === 'CLINICA' && b.cnasStatus && <CnasBookingLink bookingId={b.id} status={b.cnasStatus} />}
+        </td>
         <td className="text-gray-500">{new Date(b.startAt).toLocaleString('ro-RO', { dateStyle: 'short', timeStyle: 'short', hour12: false, timeZone: 'Europe/Bucharest' })}</td>
         {isMultiPractitioner ? (
           <>
@@ -334,6 +341,7 @@ export default function ProgramariManager({
           {b.sequenceNumber && <span className="shrink-0 text-xs text-gray-400">#{String(b.sequenceNumber).padStart(3, '0')}</span>}
         </div>
         <p className="mt-1 text-sm font-medium text-[var(--foreground)]">{b.serviceName}{b.seriesId && <span className="ml-2 text-xs text-[var(--accent)]">↻ Recurentă</span>}</p>
+        {category === 'CLINICA' && b.cnasStatus && <CnasBookingLink bookingId={b.id} status={b.cnasStatus} />}
         {(b.practitionerName || b.resourceName) && <p className="mt-1 text-sm text-gray-500">{b.practitionerName ?? b.resourceName}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <select
@@ -401,6 +409,7 @@ export default function ProgramariManager({
         <NewBookingForm
           initialCustomerId={customers.some((customer) => customer.id === searchParams.get('customerId')) ? searchParams.get('customerId')! : ''}
           category={category}
+          cnasOptions={cnasOptions}
           isMultiPractitioner={isMultiPractitioner}
           customers={customers}
           services={services}
@@ -540,6 +549,7 @@ function weekRangeLabel(bookings: Booking[]) {
 function NewBookingForm({
   initialCustomerId,
   category,
+  cnasOptions,
   isMultiPractitioner,
   customers,
   services,
@@ -551,6 +561,7 @@ function NewBookingForm({
 }: {
   initialCustomerId: string
   category: BusinessCategory
+  cnasOptions?: CnasBookingOptions
   isMultiPractitioner: boolean
   customers: { id: string; name: string }[]
   services: { id: string; name: string; durationMin: number | null }[]
@@ -567,6 +578,8 @@ function NewBookingForm({
   const [newCustomerName, setNewCustomerName] = useState('')
   const [newCustomerPhone, setNewCustomerPhone] = useState('')
   const [serviceId, setServiceId] = useState('')
+  const [cnas, setCnas] = useState(false)
+  const cnasEligible = category === 'CLINICA' && cnasOptions && cnasOptions.serviceIds.includes(serviceId)
   const [practitionerId, setPractitionerId] = useState(practitioners.length === 1 ? practitioners[0].id : '')
   const [slotDate, setSlotDate] = useState(() => {
     const d = new Date()
@@ -648,6 +661,7 @@ function NewBookingForm({
             ? { customerName: newCustomerName.trim(), customerPhone: newCustomerPhone.trim() }
             : { customerId }),
           serviceId,
+          ...(cnasEligible && cnas ? { cnas: true } : {}),
           practitionerId: isMultiPractitioner ? practitionerId : undefined,
           startAt: start.toISOString(),
           endAt: end.toISOString(),
@@ -681,7 +695,7 @@ function NewBookingForm({
             <label className="text-sm text-gray-500">{isClinic ? 'Pacient' : 'Client'}</label>
             <button
               type="button"
-              onClick={() => setNewCustomerMode((v) => !v)}
+              onClick={() => { setNewCustomerMode((v) => !v); setCnas(false) }}
               className="text-xs text-[var(--accent)] font-medium"
             >
               {newCustomerMode ? `← Alege ${isClinic ? 'pacient' : 'client'} existent` : `+ ${isClinic ? 'Pacient' : 'Client'} nou`}
@@ -699,7 +713,7 @@ function NewBookingForm({
               />
             </div>
           ) : (
-            <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="input-field w-full">
+            <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); setCnas(false) }} className="input-field w-full">
               <option value="">{isClinic ? 'Alege pacient' : 'Alege client'}</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -711,7 +725,7 @@ function NewBookingForm({
         </div>
         <div>
           <label className="text-sm text-gray-500 block mb-1.5">Serviciu</label>
-          <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="input-field w-full">
+          <select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setCnas(false) }} className="input-field w-full">
             <option value="">Alege serviciu</option>
             {services.map((s) => (
               <option key={s.id} value={s.id}>
@@ -721,6 +735,10 @@ function NewBookingForm({
           </select>
         </div>
       </div>
+
+      {cnasEligible && <div className="mb-3">
+        <CnasBookingChoice checked={cnas} onChange={setCnas} recurring={frequency !== 'NONE'} referral={cnasOptions.referralServiceIds.includes(serviceId)} />
+      </div>}
 
       {isMultiPractitioner ? (
         <div className="mb-3">

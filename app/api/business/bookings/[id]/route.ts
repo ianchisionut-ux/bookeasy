@@ -15,7 +15,7 @@ const schema = z.object({
 })
 
 async function assertOwnership(id: string, businessId: string) {
-  const booking = await prisma.booking.findUnique({ where: { id } })
+  const booking = await prisma.booking.findUnique({ where: { id }, include: { business: { select: { category: true } } } })
   return booking && booking.businessId === businessId ? booking : null
 }
 
@@ -122,7 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     })
   }
 
-  const updated = await prisma.booking.updateMany({
+  const change = {
     where: {
       id, businessId, startAt: owned.startAt, endAt: owned.endAt, status: owned.status,
       customerConfirmed: owned.customerConfirmed,
@@ -130,7 +130,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       confirmationRequestToken: owned.confirmationRequestToken,
     },
     data,
-  })
+  }
+  const updated = owned.business.category === 'CLINICA' && (startAtActuallyChanged || becomesActive)
+    ? await prisma.$transaction(async tx => {
+        const result = await tx.booking.updateMany(change)
+        if (result.count) {
+          await tx.cnasRequest.updateMany({
+            where: { businessId, bookingId: id, status: { not: 'REQUESTED' } },
+            data: { status: 'REQUESTED', reviewedAt: null, reviewedBy: null },
+          })
+        }
+        return result
+      })
+    : await prisma.booking.updateMany(change)
   if (updated.count !== 1) {
     return NextResponse.json({ error: 'Programarea s-a modificat între timp. Reîncarcă înainte de a salva.' }, { status: 409 })
   }

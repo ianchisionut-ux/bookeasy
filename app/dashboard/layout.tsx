@@ -120,6 +120,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const navItems = [
     ...NAV_ITEMS.slice(0, 3),
     ...(category === 'FITNESS' ? [{ href: '/dashboard/fitness', label: 'Fitness & coaching', icon: 'fitness' }] : []),
+    ...(category === 'CLINICA' ? [{ href: '/dashboard/cnas', label: 'CNAS', icon: 'cnas' }] : []),
     ...(category !== 'FITNESS' && teamSize > 1 ? [{ href: '/dashboard/medici', label: practitionerLabel(category).plural, icon: 'medici' }] : []),
     ...NAV_ITEMS.slice(3),
   ].map((item) => ({

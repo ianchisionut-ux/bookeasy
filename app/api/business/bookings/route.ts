@@ -10,6 +10,8 @@ import { syncBookingToGoogle } from '@/lib/google-calendar'
 import { canonicalCustomerPhone } from '@/lib/customer-phone'
 import { findCustomerByPhone } from '@/lib/customer-lookup'
 import { buildRecurringSlots, type RecurringSlot } from '@/lib/booking-recurrence'
+import { canRequestCnas } from '@/lib/cnas'
+import { clinicAccess } from '@/lib/cnas-access'
 
 const schema = z
   .object({
@@ -17,6 +19,7 @@ const schema = z
     customerName: z.string().min(1).optional(),
     customerPhone: z.string().min(6).transform(canonicalCustomerPhone).optional(),
     serviceId: z.string(),
+    cnas: z.boolean().optional(),
     staffId: z.string().nullable().optional(),
     resourceId: z.string().nullable().optional(),
     practitionerId: z.string().nullable().optional(),
@@ -40,7 +43,7 @@ export const maxDuration = 300
 
 export async function GET(req: NextRequest) {
   const session = await auth()
-  const businessId = (session as any)?.businessId
+  const businessId: string | undefined = (session as any)?.businessId
   if (!businessId) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
 
   const parsed = rangeSchema.safeParse({
@@ -55,6 +58,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Intervalul solicitat este prea mare.' }, { status: 400 })
   }
 
+  const includeCnas = req.nextUrl.searchParams.get('cnas') === '1' &&
+    (await clinicAccess(session))?.businessId === businessId
   const bookings = await prisma.booking.findMany({
     where: { businessId, status: { not: 'CANCELLED' }, startAt: { gte: from, lte: to } },
     select: {
@@ -75,6 +80,7 @@ export async function GET(req: NextRequest) {
       customer: { select: { name: true, phone: true, createdAt: true } },
       service: { select: { name: true } },
       practitioner: { select: { name: true } },
+      cnasRequest: includeCnas ? { select: { businessId: true, status: true } } : false,
     },
     orderBy: { startAt: 'asc' },
   })
@@ -87,6 +93,7 @@ export async function GET(req: NextRequest) {
       end: booking.endAt.toISOString(),
       status: booking.status,
       channel: booking.channel,
+      ...(includeCnas && booking.cnasRequest?.businessId === businessId ? { cnasStatus: booking.cnasRequest.status } : {}),
       customerId: booking.customerId,
       customerName: booking.contactName ?? booking.customer.name ?? booking.customer.phone ?? 'Fără nume',
       customerPhone: booking.customer.phone ?? '',
@@ -105,8 +112,10 @@ export async function GET(req: NextRequest) {
 }
 
 class CustomerPhoneConflict extends Error {}
+class CnasUnavailable extends Error {}
 
-async function saveManualCustomer(tx: Prisma.TransactionClient, businessId: string, input: z.infer<typeof schema>) {
+async function prepareManualBooking(tx: Prisma.TransactionClient, businessId: string, input: z.infer<typeof schema>) {
+  if (input.cnas && !(await canRequestCnas(tx, businessId, input.serviceId))) throw new CnasUnavailable()
   const { customerId, customerName, customerPhone } = input
   const matching = customerPhone ? await findCustomerByPhone(businessId, customerPhone, tx) : null
   if (customerId) {
@@ -147,6 +156,9 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  if (parsed.data.cnas && (!businessId || (await clinicAccess(session))?.businessId !== businessId)) {
+    return NextResponse.json({ error: 'Opțiunea solicitată nu este disponibilă.' }, { status: 403 })
+  }
 
   const startDate = new Date(parsed.data.startAt)
   const endDate = new Date(parsed.data.endAt)
@@ -251,7 +263,7 @@ export async function POST(req: NextRequest) {
         if (slots.some((slot) => existing.some((booking) => slot.startAt < booking.endAt && booking.startAt < slot.endAt))) {
           throw new Error('RECURRENCE_CONFLICT')
         }
-        const customerId = await saveManualCustomer(tx, businessId, parsed.data)
+        const customerId = await prepareManualBooking(tx, businessId, parsed.data)
         const created = await tx.bookingSeries.create({
           data: {
             businessId,
@@ -263,9 +275,10 @@ export async function POST(req: NextRequest) {
             untilDate: new Date(`${recurrence.untilDate}T00:00:00Z`),
           },
         })
-        await tx.booking.createMany({ data: slots.map((slot) => ({
+        const data: Prisma.BookingCreateManyInput[] = slots.map((slot) => ({
           businessId,
           customerId,
+          ...(parsed.data.cnas && parsed.data.customerName ? { contactName: parsed.data.customerName } : {}),
           serviceId: parsed.data.serviceId,
           staffId: parsed.data.staffId ?? null,
           resourceId: parsed.data.resourceId ?? null,
@@ -275,7 +288,13 @@ export async function POST(req: NextRequest) {
           status: 'CONFIRMED',
           channel: 'MANUAL',
           seriesId: created.id,
-        })) })
+        }))
+        if (parsed.data.cnas) {
+          const bookings = await tx.booking.createManyAndReturn({ data, select: { id: true } })
+          await tx.cnasRequest.createMany({ data: bookings.map(({ id }) => ({ businessId, bookingId: id })) })
+        } else {
+          await tx.booking.createMany({ data })
+        }
         return created
       }, { timeout: 30_000 })
 
@@ -297,7 +316,7 @@ export async function POST(req: NextRequest) {
   }
 
   const booking = await prisma.$transaction(async tx => {
-    const customerId = await saveManualCustomer(tx, businessId, parsed.data)
+    const customerId = await prepareManualBooking(tx, businessId, parsed.data)
     return tx.booking.create({
       data: {
         businessId,
@@ -311,6 +330,7 @@ export async function POST(req: NextRequest) {
         // Programările operatorului pornesc mereu confirmate; statusul nu vine din browser.
         status: 'CONFIRMED',
         channel: 'MANUAL',
+        ...(parsed.data.cnas ? { contactName: parsed.data.customerName, cnasRequest: { create: { businessId } } } : {}),
       },
     })
   })
@@ -320,6 +340,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ booking })
   } catch (error) {
+    if (error instanceof CnasUnavailable) return NextResponse.json({ error: 'Serviciul selectat nu este disponibil prin CNAS. Verifică setările clinicii.' }, { status: 409 })
     if (error instanceof CustomerPhoneConflict) return NextResponse.json({ error: 'Telefonul aparține unei fișe existente. Unește fișele duplicate din Clienți.' }, { status: 409 })
     if (isBookingConflict(error)) return NextResponse.json({ error: 'Intervalul tocmai a fost ocupat. Alege altă oră.' }, { status: 409 })
     throw error

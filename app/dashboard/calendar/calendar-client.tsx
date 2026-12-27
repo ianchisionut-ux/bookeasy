@@ -12,6 +12,7 @@ import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import 'react-big-calendar/lib/css/react-big-calendar.css'
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css'
 import type { BookingDetail } from '@/components/booking-edit-modal'
+import { CnasBookingChoice, type CnasBookingOptions } from '@/components/cnas-booking'
 import { useSmsAvailability } from '@/components/use-sms-availability'
 import { Lock, X, Search, SlidersHorizontal, Users, AlertTriangle, Clock3, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck } from 'lucide-react'
 import { PrintButton } from '@/components/print-button'
@@ -63,6 +64,7 @@ export type Event = {
   end: Date
   status: string
   channel: string
+  cnasStatus?: string
   customerId: string
   customerName: string
   customerPhone: string
@@ -114,6 +116,7 @@ function shiftCalendarMonth(date: Date, direction: number) {
 export default function CalendarClient({
   initialSmsAvailable,
   category,
+  cnasOptions,
   services,
   resources,
   events,
@@ -127,6 +130,7 @@ export default function CalendarClient({
 }: {
   initialSmsAvailable: boolean
   category: BusinessCategory
+  cnasOptions?: CnasBookingOptions
   services: { id: string; name: string }[]
   resources: { id: string; name: string }[]
   events: Event[]
@@ -209,7 +213,8 @@ export default function CalendarClient({
     const to = new Date(calendarYear, calendarMonth + 2, 1)
     const controller = new AbortController()
     setLoadingRange(true)
-    fetchWithTimeout(`/api/business/bookings?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`, {
+    const cnasQuery = category === 'CLINICA' ? '&cnas=1' : ''
+    fetchWithTimeout(`/api/business/bookings?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${cnasQuery}`, {
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -234,7 +239,7 @@ export default function CalendarClient({
       })
       .finally(() => { if (!controller.signal.aborted) setLoadingRange(false) })
     return () => controller.abort()
-  }, [calendarYear, calendarMonth, events])
+  }, [calendarYear, calendarMonth, events, category])
 
   function changePractitionerFilter(value: string) {
     setPractitionerFilter(value)
@@ -839,6 +844,7 @@ export default function CalendarClient({
               endAt: selected.end.toISOString(),
               status: selected.status as BookingDetail['status'],
               channel: selected.channel,
+              cnasStatus: category === 'CLINICA' ? selected.cnasStatus : undefined,
             } as BookingDetail
           }
           onClose={() => setSelected(null)}
@@ -850,6 +856,7 @@ export default function CalendarClient({
       {showBookingModal && (
         <CalendarQuickBookingModal
           category={category}
+          cnasOptions={cnasOptions}
           isAppointmentBased={isAppointmentBased}
           isClinic={isClinic}
           businessWorkingHours={businessWorkingHours}
@@ -904,7 +911,7 @@ function CalendarEventCard({ event }: { event: Event | BreakEvent | BlockedEvent
     <div className="calendar-event-time">{format(bookingEvent.start, 'HH:mm')} – {format(bookingEvent.end, 'HH:mm')}</div>
     <div className="calendar-event-name">{bookingEvent.customerName}</div>
     {bookingEvent.arrivedAt && <div className="calendar-arrival-note" aria-label={`${bookingEvent.customerName} a ajuns`}><span className="calendar-arrival-dot" aria-hidden="true" />A ajuns</div>}
-    <div className="calendar-event-service">{bookingEvent.serviceName}{!compact && bookingEvent.practitionerName ? ` · ${bookingEvent.practitionerName}` : ''}</div>
+    <div className="calendar-event-service">{bookingEvent.cnasStatus && <span className="print:hidden">CNAS · </span>}{bookingEvent.serviceName}{!compact && bookingEvent.practitionerName ? ` · ${bookingEvent.practitionerName}` : ''}</div>
   </div>
 }
 
@@ -932,7 +939,7 @@ function MiniCalendar({ date, onSelect }: { date: Date; onSelect: (date: Date) =
   </div>
 }
 
-function CalendarQuickBookingModal({ category, onClose, onCreated, initialStart, initialPractitionerId, businessWorkingHours, stepMinutes, isAppointmentBased, isClinic }: { category: BusinessCategory; onClose: () => void; onCreated: () => void; initialStart?: Date; initialPractitionerId?: string; businessWorkingHours: { weekday: number; startTime: string; endTime: string }[]; stepMinutes: number; isAppointmentBased: boolean; isClinic: boolean }) {
+function CalendarQuickBookingModal({ category, cnasOptions, onClose, onCreated, initialStart, initialPractitionerId, businessWorkingHours, stepMinutes, isAppointmentBased, isClinic }: { category: BusinessCategory; cnasOptions?: CnasBookingOptions; onClose: () => void; onCreated: () => void; initialStart?: Date; initialPractitionerId?: string; businessWorkingHours: { weekday: number; startTime: string; endTime: string }[]; stepMinutes: number; isAppointmentBased: boolean; isClinic: boolean }) {
   const booking = bookingTerminology(category)
   const definite = category === 'FITNESS' ? 'ședința' : category === 'CURSURI' ? 'înscrierea' : booking.singular === 'rezervare' ? 'rezervarea' : 'programarea'
   const genitive = category === 'FITNESS' ? 'ședinței' : category === 'CURSURI' ? 'înscrierii' : booking.singular === 'rezervare' ? 'rezervării' : 'programării'
@@ -946,6 +953,8 @@ function CalendarQuickBookingModal({ category, onClose, onCreated, initialStart,
   const [customerId, setCustomerId] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [serviceId, setServiceId] = useState('')
+  const [cnas, setCnas] = useState(false)
+  const cnasEligible = category === 'CLINICA' && cnasOptions && cnasOptions.serviceIds.includes(serviceId)
   const [practitionerId, setPractitionerId] = useState(initialPractitionerId ?? '')
   const [slotDate, setSlotDate] = useState(() => {
     const d = initialStart ?? new Date()
@@ -1051,6 +1060,7 @@ function CalendarQuickBookingModal({ category, onClose, onCreated, initialStart,
         body: JSON.stringify({
           ...(customerId ? { customerId } : { customerName: customerName.trim(), customerPhone: customerPhone.trim() }),
           serviceId,
+          ...(cnasEligible && cnas ? { cnas: true } : {}),
           practitionerId: isMultiPractitioner ? practitionerId : undefined,
           startAt: start.toISOString(),
           endAt: end.toISOString(),
@@ -1089,6 +1099,7 @@ function CalendarQuickBookingModal({ category, onClose, onCreated, initialStart,
                 const id = e.target.value
                 const customer = customers.find((item) => item.id === id)
                 setCustomerId(id)
+                setCnas(false)
                 setCustomerName(customer?.name ?? '')
                 setCustomerPhone(customer?.phone ?? '')
                 setError('')
@@ -1102,7 +1113,7 @@ function CalendarQuickBookingModal({ category, onClose, onCreated, initialStart,
               <input aria-label="Telefon" type="tel" inputMode="tel" readOnly={!!customerId} value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="Telefon" className="input-field" />
             </div>
 
-            <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="input-field w-full">
+            <select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setCnas(false) }} className="input-field w-full">
               <option value="">Alege serviciul</option>
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -1110,6 +1121,8 @@ function CalendarQuickBookingModal({ category, onClose, onCreated, initialStart,
                 </option>
               ))}
             </select>
+
+            {cnasEligible && <CnasBookingChoice checked={cnas} onChange={setCnas} referral={cnasOptions.referralServiceIds.includes(serviceId)} />}
 
             {isMultiPractitioner ? (
               <>

@@ -214,7 +214,7 @@ export default function MobileCalendar({
               <button type="button" className="calendar-mobile-entry" onClick={() => onSelectBooking(event)}>
                 <span className="calendar-mobile-entry-mark" style={{ backgroundColor: bookingColor(event, serviceColors) }} aria-hidden="true" />
                 <span className="calendar-mobile-entry-content">
-                  <strong>{event.serviceName}</strong>
+                  <strong>{event.cnasStatus && <span className="print:hidden">CNAS · </span>}{event.serviceName}</strong>
                   <span>{event.customerName}{event.practitionerName ? ` · ${event.practitionerName}` : ''}</span>
                   {status && <span className={`calendar-mobile-status${event.arrivedAt ? ' calendar-mobile-arrived' : ''}`}>{status}</span>}
                 </span>

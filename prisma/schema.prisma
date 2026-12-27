@@ -76,6 +76,7 @@ model FitnessProgress {
 }
 
 model Business {
+  cnasConfig         CnasConfig?
   billingModeChanges BillingModeChange[]
   invitations        BusinessInvitation[]
   slugAliases        BusinessSlugAlias[]
@@ -467,6 +468,7 @@ enum ServiceType {
 // ─────────────────────────────────────────────
 
 model Customer {
+  cnasCheck        CnasCheck?
   id               String   @id @default(cuid())
   businessId       String
   business         Business @relation(fields: [businessId], references: [id])
@@ -539,6 +541,7 @@ model SmsJob {
 }
 
 model Booking {
+  cnasRequest     CnasRequest?
   contactName String?
   contactEmail String?
   id              String        @id @default(cuid())
@@ -600,6 +603,39 @@ model Booking {
   @@index([practitionerId])
   @@index([seriesId, startAt])
   @@index([googleCalendarSyncAttemptedAt])
+}
+
+model CnasConfig {
+  businessId         String   @id
+  business           Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  enabled            Boolean  @default(false)
+  casName            String   @default("")
+  contractNumber     String   @default("")
+  serviceIds         String[] @default([])
+  referralServiceIds String[] @default([])
+  updatedAt          DateTime @updatedAt
+}
+
+// An internal clinic decision, never a reimbursement decision from SIUI.
+model CnasRequest {
+  bookingId   String    @id
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  businessId  String
+  status      String    @default("REQUESTED")
+  reviewedAt  DateTime?
+  reviewedBy  String?
+
+  @@index([businessId, status])
+}
+
+// The latest manual check only. No duplicate national ID, certificates or raw response.
+model CnasCheck {
+  customerId  String    @id
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  businessId  String
+  result      String
+  checkedAt   DateTime  @default(now())
+  checkedBy   String
 }
 
 model BookingSequence {

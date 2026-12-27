@@ -11,6 +11,8 @@ import Link from 'next/link'
 import { Apple, CalendarDays, Dumbbell } from 'lucide-react'
 import '@/components/fitness/fitness.css'
 import { isPlatformSmsReady } from '@/lib/sms-routing'
+import { getCnasOptions } from '@/lib/cnas'
+import { clinicAccess } from '@/lib/cnas-access'
 
 function computeMinMax(hours: { startTime: string; endTime: string }[], fallbackMin = '08:00', fallbackMax = '20:00') {
   if (hours.length === 0) return { minTime: fallbackMin, maxTime: fallbackMax }
@@ -34,33 +36,39 @@ export default async function CalendarPage() {
   }), isPlatformSmsReady()])
 
   const isMultiPractitioner = business?.category !== 'FITNESS' && (business?.teamSize ?? 1) > 1
+  const showCnas = business?.category === 'CLINICA' && (await clinicAccess(session))?.businessId === businessId
   const now = new Date()
   const initialFrom = new Date(now)
   initialFrom.setDate(initialFrom.getDate() - 45)
   const initialTo = new Date(now)
   initialTo.setDate(initialTo.getDate() + 75)
 
-  const [bookings, blockedSlots, practitioners] = await Promise.all([
+  const [bookings, blockedSlots, practitioners, cnasOptions] = await Promise.all([
     prisma.booking.findMany({
       where: { businessId, status: { not: 'CANCELLED' }, startAt: { gte: initialFrom, lte: initialTo } },
-      include: { customer: true, service: true, practitioner: true },
+      include: {
+        customer: true, service: true, practitioner: true,
+        cnasRequest: showCnas ? { select: { businessId: true, status: true } } : false,
+      },
       orderBy: { startAt: 'asc' },
     }),
     prisma.blockedSlot.findMany({ where: { businessId } }),
     isMultiPractitioner
       ? prisma.practitioner.findMany({ where: { businessId, active: true }, include: { workingHours: true }, orderBy: { name: 'asc' } })
       : Promise.resolve([]),
+    showCnas ? getCnasOptions(businessId, business.category) : null,
   ])
 
   const events = bookings.map((b) => ({
     id: b.id,
-    title: `${b.customer.name ?? b.customer.phone} — ${b.service.name}${b.practitioner ? ` (${b.practitioner.name})` : ''}`,
+    title: `${b.contactName ?? b.customer.name ?? b.customer.phone} — ${b.service.name}${b.practitioner ? ` (${b.practitioner.name})` : ''}`,
     start: b.startAt,
     end: b.endAt,
     status: b.status,
     channel: b.channel,
+    ...(business?.category === 'CLINICA' && b.cnasRequest?.businessId === businessId ? { cnasStatus: b.cnasRequest.status } : {}),
     customerId: b.customerId,
-    customerName: b.customer.name ?? b.customer.phone ?? 'Fără nume',
+    customerName: b.contactName ?? b.customer.name ?? b.customer.phone ?? 'Fără nume',
     customerPhone: b.customer.phone ?? '',
     customerCreatedAt: b.customer.createdAt.toISOString(),
     serviceId: b.serviceId,
@@ -81,6 +89,7 @@ export default async function CalendarPage() {
     <CalendarClient
       initialSmsAvailable={Boolean(platformSmsReady && business?.smsGatewayEnabled && business?.accountActive)}
       category={business?.category ?? 'SALON'}
+      cnasOptions={cnasOptions}
       services={(business?.services ?? []).map((service) => ({ id: service.id, name: service.name }))}
       resources={business?.resources ?? []}
       events={events}

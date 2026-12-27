@@ -1,6 +1,7 @@
 'use client'
 
 import BookingSmsHistory from '@/components/booking-sms-history'
+import { CnasBookingLink } from '@/components/cnas-booking'
 import { useSmsAllowances } from '@/components/use-sms-allowances'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -21,6 +22,7 @@ export type BookingDetail = {
   endAt: string
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW'
   channel: string
+  cnasStatus?: string
   confirmationRequestSent?: boolean
   customerConfirmed?: boolean | null
 }
@@ -225,6 +227,7 @@ export default function BookingEditModal({
           <button onClick={onClose} className="w-9 h-9 rounded-full border border-[var(--border-soft)] flex items-center justify-center" aria-label="Închide"><X size={18}/></button>
         </div>
         <div className="mb-5 rounded-2xl bg-[var(--surface-muted)] p-4">
+          {booking.cnasStatus && <CnasBookingLink bookingId={booking.id} status={booking.cnasStatus} />}
           <div className="flex justify-end mb-2"><Pill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Pill></div>
           {editingPatient ? (
             <div className="flex flex-col gap-2">

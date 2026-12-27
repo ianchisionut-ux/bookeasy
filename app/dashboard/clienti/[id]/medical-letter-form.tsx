@@ -7,6 +7,7 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { Printer } from 'lucide-react'
+import type { CnasConfigFields } from '@/lib/cnas-types'
 
 type Letter = Record<string, any>
 
@@ -49,10 +50,12 @@ export default function MedicalLetterForm({
   customerId,
   patientName,
   letters,
+  defaults,
 }: {
   customerId: string
   patientName: string
   letters: Letter[]
+  defaults?: Pick<CnasConfigFields, 'casName' | 'contractNumber'> | null
 }) {
   const router = useRouter()
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -68,7 +71,7 @@ export default function MedicalLetterForm({
   }
 
   function startNew() {
-    setForm({ ...EMPTY, patientName })
+    setForm({ ...EMPTY, ...defaults, patientName })
     setEditingId('NEW')
   }
 

@@ -47,6 +47,14 @@ function setup(overrides = {}, connected = false) {
     sent: [], requests: [], connected, deleteStatus: 204,
   }
   const prisma = {
+    $transaction: fn => fn(prisma),
+    cnasRequest: {
+      updateMany: async ({ where, data }) => {
+        assert.equal(where.businessId, 'company')
+        assert.equal(where.bookingId, 'b')
+        state.review = data
+      },
+    },
     booking: {
       findUnique: async () => structuredClone(state.row),
       findMany: async () => [structuredClone(state.row)],
@@ -107,6 +115,17 @@ function setup(overrides = {}, connected = false) {
   state.cron = () => load('lib/scheduled-reconfirmation.ts', mocks).sendScheduledReconfirmations(new Date('2040-01-03T07:05:00Z'))
   return state
 }
+
+test('clinic review applies only to the same appointment time, not moves or reactivation', async () => {
+  const s = setup({ business: { category: 'CLINICA' } })
+  assert.equal((await s.patch({ startAt: startAt.toISOString() })).status, 200)
+  assert.equal(s.review, undefined)
+  assert.equal((await s.patch(moved)).status, 200)
+  assert.deepEqual(s.review, { status: 'REQUESTED', reviewedAt: null, reviewedBy: null })
+  const cancelled = setup({ business: { category: 'CLINICA' }, status: 'CANCELLED' })
+  assert.equal((await cancelled.patch({ status: 'CONFIRMED' })).status, 200)
+  assert.deepEqual(cancelled.review, s.review)
+})
 
 test('moving an appointment resets the previous reply and alerts, unchanged start preserves them', async () => {
   const s = setup({ customerConfirmed: true })

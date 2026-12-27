@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -30,9 +30,11 @@ export default function BookingFlow({
   businessId,
   businessSlug,
   reschedule,
+  confirmPrivateTransfer = false,
   category,
   isMultiPractitioner,
   services,
+  cnasOptions,
   accentColor,
   accentSoftColor,
   initialServiceId,
@@ -42,9 +44,11 @@ export default function BookingFlow({
   businessId: string
   businessSlug: string
   reschedule?: { bookingId: string; token: string }
+  confirmPrivateTransfer?: boolean
   category: BusinessCategory
   isMultiPractitioner: boolean
   services: Service[]
+  cnasOptions?: { serviceIds: string[]; referralServiceIds: string[] } | null
   accentColor: string
   accentSoftColor: string
   // A time picked on a Descoperă card: the form opens on that day with it selected.
@@ -71,6 +75,13 @@ export default function BookingFlow({
   const [slotTaken, setSlotTaken] = useState(false)
 
   const [service, setService] = useState<Service | null>(services.find((item) => item.id === initialServiceId) ?? services[0] ?? null)
+  const [requestCnas, setRequestCnas] = useState<boolean | null>(reschedule ? null : false)
+  const coverage = category === 'CLINICA' ? cnasOptions : null
+  const canChooseCnas = Boolean(service && coverage?.serviceIds.includes(service.id))
+  const cnas = canChooseCnas && requestCnas === true
+  const privateTransfer = category === 'CLINICA' && !!reschedule && confirmPrivateTransfer && !canChooseCnas
+  const needsCoverageChoice = privateTransfer ? requestCnas !== false : canChooseCnas && requestCnas === null
+  const requiresReferral = Boolean(cnas && service && coverage?.referralServiceIds.includes(service.id))
   const [practitioners, setPractitioners] = useState<Practitioner[]>([])
   const [practitionerServiceId, setPractitionerServiceId] = useState<string | null>(null)
   const [availabilityError, setAvailabilityError] = useState(false)
@@ -88,7 +99,7 @@ export default function BookingFlow({
   const [phone, setPhone] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState<{ service: Service; slot: string | null; cnas: boolean; requiresReferral: boolean } | null>(null)
   const [arrival, setArrival] = useState<ClientArrival | null>(null)
   const [walletUrl, setWalletUrl] = useState<string | null>(null)
   const daysScrollRef = useRef<HTMLDivElement>(null)
@@ -97,15 +108,20 @@ export default function BookingFlow({
     daysScrollRef.current?.scrollBy({ left: direction === 'left' ? -220 : 220, behavior: 'smooth' })
   }
 
+  const selectService = useCallback((next: Service) => {
+    if (service?.id !== next.id) setRequestCnas(reschedule ? null : false)
+    setService(next)
+  }, [service?.id, reschedule])
+
   // The service cards on the business page pick the offer in this panel.
   useEffect(() => {
     const onSelect = (event: Event) => {
       const next = services.find((item) => item.id === (event as CustomEvent<string>).detail)
-      if (next) setService(next)
+      if (next) selectService(next)
     }
     window.addEventListener('bookeasy-select-service', onSelect)
     return () => window.removeEventListener('bookeasy-select-service', onSelect)
-  }, [services])
+  }, [services, selectService])
 
   useEffect(() => {
     if (!hasFunctionalConsent()) return
@@ -197,14 +213,14 @@ export default function BookingFlow({
     return () => controller.abort()
   }, [service, selectedDate, businessId, isAppointment, isVenue, isMultiPractitioner, practitionerId, practitionerRequired, venueDurationHours, retryAvailability, reschedule])
 
-  function selectService(s: Service) {
-    setService(s)
-  }
-
   async function submitBooking() {
     if (practitionerRequired || rescheduleExpired) return
     if (!service) {
       setError('Alege un serviciu.')
+      return
+    }
+    if (needsCoverageChoice) {
+      setError(privateTransfer ? 'Confirmă reprogramarea în regim privat sau alege alt serviciu.' : 'Alege tipul programării pentru noul interval.')
       return
     }
     if ((isAppointment || isVenue) && !daySlots.some(slot => slot.available && slot.time === selectedSlot)) {
@@ -236,6 +252,7 @@ export default function BookingFlow({
         body: JSON.stringify({
           businessId,
           serviceId: service.id,
+          ...(cnas || (reschedule && (privateTransfer || canChooseCnas)) ? { cnas } : {}),
           practitionerId: isMultiPractitioner ? practitionerId ?? undefined : undefined,
           resourceId: isVenue ? service.resourceId : undefined,
           durationMinutes: isVenue ? venueDurationHours * 60 : undefined,
@@ -257,7 +274,7 @@ export default function BookingFlow({
         setArrival({ bookingId: data.bookingId, token: data.arrival.token, startAt: data.arrival.startAt })
       }
       setWalletUrl(typeof data.walletUrl === 'string' ? data.walletUrl : null)
-      setDone(true)
+      setDone({ service, slot: selectedSlot, cnas, requiresReferral })
       if (!reschedule) void trackBookingConversion(category)
     } catch {
       setError('Conexiune eșuată. Încearcă din nou.')
@@ -272,18 +289,24 @@ export default function BookingFlow({
         <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full text-white shadow-lg" style={{ background: accentColor }}><Check size={28} /></div>
         <h2 className="text-2xl font-semibold">{reschedule ? 'Reprogramare înregistrată!' : category === 'FITNESS' ? 'Ședință înregistrată!' : category === 'CURSURI' ? 'Înscriere înregistrată!' : booking.singular === 'rezervare' ? 'Rezervare înregistrată!' : 'Programare înregistrată!'}</h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-gray-600">{reschedule ? 'Noua oră a fost rezervată, iar intervalul vechi a fost eliberat.' : 'Afacerea vede cererea ta în BookEasy și te poate contacta la numărul indicat.'}</p>
-        {service && selectedSlot && (
+        {done.slot && (
           <div className="mt-4 break-words text-sm">
-            <p className="font-semibold">{service.name}</p>
-            <time dateTime={selectedSlot}>{new Date(selectedSlot).toLocaleString('ro-RO', {
+            <p className="font-semibold">{done.service.name}</p>
+            <time dateTime={done.slot}>{new Date(done.slot).toLocaleString('ro-RO', {
               dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Bucharest',
             })}</time>
           </div>
         )}
+        {done.cnas && (
+          <p className="mx-auto mt-4 max-w-md rounded-xl bg-teal-50 p-3 text-sm text-teal-900">
+            Solicitarea CNAS a fost trimisă clinicii. Decontarea urmează să fie verificată.
+            {done.requiresReferral && ' Adu biletul de trimitere la consultație.'}
+          </p>
+        )}
         {walletUrl && <a href={walletUrl} target="_blank" rel="noopener noreferrer" className="btn-primary mx-auto mt-5 inline-flex min-h-11 items-center justify-center">Adaugă rezervarea în Google Wallet</a>}
         {arrival && <ArrivalOptIn arrival={arrival} />}
         <div className="public-flow-actions mt-6">{panel
-          ? <button type="button" className="btn-secondary" onClick={() => { setDone(false); setSelectedSlot(null); setArrival(null); setWalletUrl(null); setRetryAvailability((value) => value + 1) }}>Fă încă o {booking.singular}</button>
+          ? <button type="button" className="btn-secondary" onClick={() => { setDone(null); setRequestCnas(false); setSelectedSlot(null); setArrival(null); setWalletUrl(null); setRetryAvailability((value) => value + 1) }}>Fă încă o {booking.singular}</button>
           : <a href={`/${businessSlug}`} className="btn-secondary">Înapoi la pagina afacerii</a>}</div>
       </div>
     )
@@ -310,6 +333,8 @@ export default function BookingFlow({
         <div className={'grid min-w-0 grid-cols-1 gap-2' + (panel ? '' : ' sm:grid-cols-2')}>
           {services.map((s) => {
             const active = service?.id === s.id
+            const offersCnas = coverage?.serviceIds.includes(s.id)
+            const showPrice = offersCnas ? s.price !== null : Boolean(s.price)
             return (
               <button
                 key={s.id}
@@ -323,9 +348,11 @@ export default function BookingFlow({
                 <p className="break-words text-sm font-medium sm:text-base">{s.name}</p>
                 <p className="text-sm text-gray-500 mt-0.5">
                   {isAppointment && s.durationMin ? `${s.durationMin} min` : ''}
-                  {isAppointment && s.durationMin && s.price ? ' · ' : ''}
-                  {s.price ? `${s.price} lei` : ''}
+                  {isAppointment && s.durationMin && showPrice ? ' · ' : ''}
+                  {showPrice ? `${s.price} lei` : ''}
+                  {offersCnas && showPrice ? ' (tarif privat)' : ''}
                 </p>
+                {offersCnas && <p className="mt-1 text-xs font-medium text-teal-800">CNAS la cerere</p>}
                 {active && <span className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full text-white" style={{ background: accentColor }}><Check size={12} /></span>}
               </button>
             )
@@ -333,6 +360,39 @@ export default function BookingFlow({
           {services.length === 0 && <p className="text-sm text-gray-500">Momentan nu există {offer.plural} disponibile.</p>}
         </div>
       </div>
+
+      {privateTransfer && (
+        <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p>Acest serviciu poate fi reprogramat online doar în regim privat. Pentru decontare, contactează clinica înainte de a confirma.</p>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+            <input type="checkbox" className="size-4 shrink-0" style={{ accentColor }} disabled={submitting}
+              checked={requestCnas === false} onChange={event => { setRequestCnas(event.target.checked ? false : null); setError('') }} />
+            Confirm reprogramarea în regim privat
+          </label>
+        </div>
+      )}
+      {canChooseCnas && (
+        <fieldset className="min-w-0" disabled={submitting}>
+          <legend className="mb-2 font-semibold">{reschedule ? 'Alege din nou tipul programării' : 'Tipul programării'}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {[false, true].map((throughCnas) => (
+              <label key={String(throughCnas)}
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium"
+                style={requestCnas === throughCnas ? { borderColor: accentColor, background: accentSoftColor } : { borderColor: 'var(--border-soft)' }}
+              >
+                <input type="radio" name="booking-coverage" style={{ accentColor }} checked={requestCnas === throughCnas}
+                  onChange={() => { setRequestCnas(throughCnas); setError('') }} />
+                {throughCnas ? 'Prin CNAS' : 'Regim privat'}
+              </label>
+            ))}
+          </div>
+          <p aria-live="polite" className="mt-2 text-sm leading-relaxed text-gray-600">
+            {cnas ? <>Clinica verifică dacă serviciul poate fi decontat. Programarea nu garantează decontarea.
+              {requiresReferral && <strong className="block text-gray-800">Adu biletul de trimitere la consultație.</strong>}
+            </> : 'Alege „Prin CNAS” dacă dorești să soliciți decontarea.'}
+          </p>
+        </fieldset>
+      )}
 
       {/* Alege medicul/persoana — doar dacă businessul are mai multe persoane */}
       {isMultiPractitioner && practitioners.length > 0 && (
@@ -492,6 +552,7 @@ export default function BookingFlow({
 
       <div className="relative rounded-2xl border border-white/80 bg-white p-2.5 sm:border-0 sm:bg-transparent sm:p-0">
         {service && selectedSlot && <p className="mb-2 break-words text-center text-xs text-gray-500">{service.name} · {new Date(selectedSlot).toLocaleString('ro-RO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })}</p>}
+        {(canChooseCnas || privateTransfer) && !needsCoverageChoice && <p className="mb-2 text-center text-sm font-medium">{cnas ? 'Solicit decontare prin CNAS' : 'Programare în regim privat'}</p>}
         <p className="mb-3 text-center text-xs leading-relaxed text-gray-600">
           Serviciul este prestat de afacerea aleasă. Consultă <Link href="/legal/termeni#rezervari-clienti" target="_blank" rel="noopener noreferrer" className="underline">regulile rezervării</Link> și <Link href="/legal/confidentialitate" target="_blank" rel="noopener noreferrer" className="underline">politica de confidențialitate</Link>.
         </p>

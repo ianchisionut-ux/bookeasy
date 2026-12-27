@@ -18,6 +18,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "test:ipay": "node --experimental-strip-types scripts/test-ipay.ts && node scripts/test-ipay-checkout.cjs && node scripts/test-ipay-reconciliation.cjs",
+    "test:cnas": "node scripts/test-cnas.cjs && node scripts/test-cnas-merge.cjs && node scripts/test-booking-audit.cjs && node scripts/test-manual-booking-atomic.cjs && node scripts/test-booking-reschedule-delete.cjs",
     "test:core": "node scripts/test-runtime-audit.cjs"
   },
   "prisma": {

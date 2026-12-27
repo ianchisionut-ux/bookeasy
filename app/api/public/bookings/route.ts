@@ -24,6 +24,7 @@ import { findCustomerByPhone } from '@/lib/customer-lookup'
 import { createHash, randomBytes } from 'node:crypto'
 import { createBookingWalletRedirectUrl } from '@/lib/google-wallet'
 import { SIGNAL_COOKIE, signalCookieTag, signalTag } from '@/lib/signal-campaign'
+import { canRequestCnas } from '@/lib/cnas'
 
 const schema = z.object({
   businessId: z.string(),
@@ -36,11 +37,13 @@ const schema = z.object({
   customerPhone: z.string().trim().max(30).refine((value) => /^\d{7,15}$/.test(value.replace(/[^\d]/g, ''))).transform(canonicalCustomerPhone),
   customerEmail: z.string().trim().email().max(254).optional(),
   paymentMethod: z.enum(['CASH', 'ONLINE']).optional(),
+  cnas: z.boolean().optional(),
   reschedule: rescheduleSchema.optional(),
   googleAnalyticsConsent: z.boolean().optional(),
 })
 
 class RescheduleConflict extends Error {}
+class CnasUnavailable extends Error {}
 
 export async function POST(req: NextRequest) {
   try {
@@ -71,6 +74,10 @@ export async function POST(req: NextRequest) {
   const service = await prisma.service.findUnique({ where: { id: serviceId } })
   if (!service || service.businessId !== businessId || !service.active) {
     return NextResponse.json({ error: 'Serviciul nu mai este disponibil.' }, { status: 404 })
+  }
+  const cnas = parsed.data.cnas === true
+  if (cnas && (business.category !== 'CLINICA' || service.type !== 'APPOINTMENT')) {
+    return NextResponse.json({ error: 'Opțiunea solicitată nu este disponibilă pentru acest serviciu.' }, { status: 400 })
   }
 
   if (requiresPublicPractitioner(business) !== Boolean(practitionerId) || (practitionerId && service.type !== 'APPOINTMENT')) {
@@ -198,6 +205,7 @@ export async function POST(req: NextRequest) {
   // A conflict must leave the previous booking, the client's profile and any
   // archived customer record untouched. Notify Google only after commit.
   const booking = await prisma.$transaction(async (tx) => {
+    if (cnas && !(await canRequestCnas(tx, businessId, serviceId))) throw new CnasUnavailable()
     let signalCampaign: string | null = null
     const canAttribute = parsed.data.googleAnalyticsConsent === true && !/(^|[-_])(demo|test)([-_]|$)/i.test(business.slug)
     if (reschedule) {
@@ -210,6 +218,8 @@ export async function POST(req: NextRequest) {
           customerConfirmed: null,
           status: { in: ['PENDING', 'CONFIRMED'] },
           startAt: { gt: new Date() },
+          // A stale form must not silently turn a prior request into a private visit.
+          ...(business.category === 'CLINICA' && parsed.data.cnas === undefined ? { cnasRequest: { is: null } } : {}),
         },
         data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
@@ -230,7 +240,10 @@ export async function POST(req: NextRequest) {
       create: { businessId, name: customerName, phone: customerPhone, email: customerEmail },
       update: { archivedAt: null },
     })
-    return tx.booking.create({ data: { ...bookingData, signalCampaign, customerId: customer.id, clientProfileId: profile?.id ?? null } })
+    return tx.booking.create({ data: {
+      ...bookingData, signalCampaign, customerId: customer.id, clientProfileId: profile?.id ?? null,
+      ...(cnas ? { cnasRequest: { create: { businessId } } } : {}),
+    } })
   })
   schedulePublicBookingCalendarSync(booking.id, reschedule?.bookingId)
   const walletUrl = createBookingWalletRedirectUrl({ id: booking.id, business }, req.nextUrl.origin)
@@ -244,6 +257,7 @@ export async function POST(req: NextRequest) {
       : null,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
+    if (error instanceof CnasUnavailable) return NextResponse.json({ error: 'Clinica nu mai acceptă solicitări CNAS pentru acest serviciu. Reîncarcă pagina sau contactează clinica.' }, { status: 409 })
     if (error instanceof RescheduleConflict) return NextResponse.json({ error: 'Programarea inițială a fost deja modificată. Reîncarcă pagina.' }, { status: 409 })
     if (isBookingConflict(error)) return NextResponse.json({ error: 'Intervalul tocmai a fost ocupat. Alege altă oră.' }, { status: 409 })
     throw error

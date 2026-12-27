@@ -11,11 +11,15 @@ import { bookingTerminology, isPatientCategory } from '@/lib/business-categories
 import Link from 'next/link'
 import { Dumbbell, ArrowUpRight } from 'lucide-react'
 import ArchiveCustomerButton from './archive-customer-button'
+import { clinicAccess } from '@/lib/cnas-access'
 
-export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function CustomerDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ tab?: string }>
+}) {
+  const [{ id }, { tab }] = await Promise.all([params, searchParams])
   const session = await auth()
-  const businessId = (session as any)?.businessId
+  const businessId: string | undefined = (session as any)?.businessId
 
   if (!businessId) notFound()
 
@@ -31,10 +35,20 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
 
   if (!customer) notFound()
 
-  const [medicalRecord, documents, letters, bookingSeries] = await Promise.all([
-    prisma.patientMedicalRecord.findUnique({ where: { customerId: customer.id } }),
-    prisma.patientDocument.findMany({ where: { customerId: customer.id, businessId }, orderBy: { uploadedAt: 'desc' } }),
-    prisma.medicalLetter.findMany({ where: { customerId: customer.id, businessId }, orderBy: { createdAt: 'desc' } }),
+  const clinic = business?.category === 'CLINICA' ? await clinicAccess(session) : null
+  if (business?.category === 'CLINICA' && clinic?.businessId !== businessId) notFound()
+  const [medicalRecord, documents, letters, cnasCheck, letterDefaults, bookingSeries] = await Promise.all([
+    clinic ? prisma.patientMedicalRecord.findUnique({ where: { customerId: customer.id, customer: { businessId, archivedAt: null } } }) : null,
+    clinic ? prisma.patientDocument.findMany({ where: { customerId: customer.id, businessId }, orderBy: { uploadedAt: 'desc' } }) : [],
+    clinic ? prisma.medicalLetter.findMany({ where: { customerId: customer.id, businessId }, orderBy: { createdAt: 'desc' } }) : [],
+    clinic ? prisma.cnasCheck.findFirst({
+      where: { customerId: customer.id, businessId, customer: { businessId, archivedAt: null } },
+      select: { result: true, checkedAt: true },
+    }) : null,
+    clinic ? prisma.cnasConfig.findUnique({
+      where: { businessId },
+      select: { casName: true, contractNumber: true },
+    }) : null,
     prisma.bookingSeries.findMany({
       where: { businessId, customerId: customer.id, stoppedAt: null },
       include: { bookings: {
@@ -71,6 +85,10 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
       {business?.category === 'CLINICA' ? (
         <PatientDetailTabs
           customerId={customer.id}
+          initialCnasTab={tab === 'cnas'}
+          cnasCheck={cnasCheck && { result: cnasCheck.result, checkedAt: cnasCheck.checkedAt.toISOString() }}
+          recordVersion={medicalRecord?.updatedAt.toISOString() ?? null}
+          letterDefaults={letterDefaults}
           patientName={patientName}
           simpleInitial={simpleInitial}
           medicalRecordInitial={medicalRecord}

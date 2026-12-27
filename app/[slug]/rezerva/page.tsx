@@ -18,6 +18,7 @@ import type { Metadata } from 'next'
 import { businessMetadata } from '@/lib/seo'
 import { requiresPublicPractitioner, rescheduleSchema } from '@/lib/public-booking-rules'
 import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
+import { getCnasOptions } from '@/lib/cnas'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,6 +66,19 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
   const preview = !business.publicListed || !business.accountActive
   if (preview && !canPreviewBusiness(business.id, session)) notFound()
   if (business.category === 'HOTEL' || business.category === 'PENSIUNE') notFound()
+
+  // Only an active SMS link may require an explicit switch to a private visit.
+  // Never send the old booking, patient details or review status to the client.
+  const confirmPrivateTransfer = Boolean(!preview && business.category === 'CLINICA' && reschedule?.success &&
+    await prisma.booking.findFirst({
+      where: {
+        id: reschedule.data.bookingId, businessId: business.id,
+        confirmationRequestToken: reschedule.data.token, confirmationRequestSent: true, customerConfirmed: null,
+        status: { in: ['PENDING', 'CONFIRMED'] }, startAt: { gt: new Date() },
+        cnasRequest: { is: { businessId: business.id } },
+      },
+      select: { id: true },
+    }))
 
   // Services are created when a resource is saved. Rendering a public page must
   // never create or update records, including on crawlers and link previews.
@@ -136,11 +150,13 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
             businessId={business.id}
             businessSlug={business.slug}
             reschedule={reschedule?.data}
+            confirmPrivateTransfer={confirmPrivateTransfer}
             category={business.category}
             isMultiPractitioner={requiresPublicPractitioner(business)}
             accentColor={accent}
             accentSoftColor={accentSoft}
             services={publicBookingServices(business)}
+            cnasOptions={business.category === 'CLINICA' ? await getCnasOptions(business.id, business.category) : null}
             initialServiceId={firstQueryValue(query.serviciu)}
             initialSlot={firstQueryValue(query.ora)}
           />

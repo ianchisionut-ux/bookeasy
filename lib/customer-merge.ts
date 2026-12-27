@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { canonicalCustomerPhone, duplicateCustomerGroups } from '@/lib/customer-phone'
 
@@ -5,6 +6,21 @@ const relations = ['booking', 'bookingSeries', 'waitlistEntry', 'patientMedicalR
 const include = { medicalRecord: { select: { id: true } }, fitnessMember: { select: { id: true } } } as const
 const textFields = ['name', 'email', 'instagramUserId', 'facebookUserId'] as const
 const noteFields = ['notes', 'allergies', 'medicalNotes'] as const
+const cnasReview = 'Există verificări sau cereri CNAS. Verifică manual fișele pacienților.'
+
+async function hasCnasHistory(tx: Prisma.TransactionClient, businessId: string, ids: string[]) {
+  // Block concurrent FK inserts until the merge/undo finishes. Check existence
+  // separately so neither a result nor a request enters the recovery snapshot.
+  await tx.$executeRaw`SELECT id FROM "Customer" WHERE "businessId" = ${businessId} AND id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`
+  await tx.$executeRaw`SELECT id FROM "Booking" WHERE "businessId" = ${businessId} AND "customerId" = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`
+  return !!(await tx.customer.findFirst({
+    where: {
+      businessId, id: { in: ids },
+      OR: [{ cnasCheck: { isNot: null } }, { bookings: { some: { cnasRequest: { isNot: null } } } }],
+    },
+    select: { id: true },
+  }))
+}
 
 export function mergeCustomerValues(group: any[]) {
   for (const key of ['dateOfBirth', 'instagramUserId', 'facebookUserId']) {
@@ -29,6 +45,10 @@ export async function mergeBusinessCustomers(businessId: string) {
     const skipped: string[] = []
     for (const rows of groups) {
       const group = rows
+      if (await hasCnasHistory(tx, businessId, group.map(row => row.id))) {
+        skipped.push(cnasReview)
+        continue
+      }
       let values: ReturnType<typeof mergeCustomerValues>
       try { values = mergeCustomerValues(group) } catch (error) { skipped.push(error instanceof Error ? error.message : 'Verificare manuală necesară.'); continue }
       const [target, ...sources] = group
@@ -52,6 +72,7 @@ export async function restoreCustomerMerge(businessId: string, archiveId: string
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`customer-merge:${businessId}`}))`
     const archive = await tx.customerMergeArchive.findFirst({ where: { id: archiveId, businessId, restoredAt: null } })
     if (!archive) throw new Error('Unirea nu mai este disponibilă pentru anulare.')
+    if (await hasCnasHistory(tx, businessId, [archive.customerId])) throw new Error(cnasReview)
     const snapshot = archive.snapshot as any
     const current = await tx.customer.findUnique({ where: { id: archive.customerId } })
     if (!current || current.businessId !== businessId) throw new Error('Fișa principală nu mai este disponibilă.')

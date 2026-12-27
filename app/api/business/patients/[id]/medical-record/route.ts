@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { auth } from '@/lib/business-auth'
+import { clinicAccess } from '@/lib/cnas-access'
 import { z } from 'zod'
 
 const schema = z.object({
@@ -40,42 +40,57 @@ const schema = z.object({
   generalNotes: z.string().optional(),
 })
 
-async function ownsPatient(customerId: string, businessId: string) {
-  const c = await prisma.customer.findUnique({ where: { id: customerId } })
-  return c && c.businessId === businessId ? c : null
+function patientScope(id: string, businessId: string) {
+  return { id, businessId, archivedAt: null, business: { category: 'CLINICA', accountActive: true } } as const
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth()
-  const businessId = (session as any)?.businessId
-  if (!businessId) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const access = await clinicAccess()
+  if (!access) return NextResponse.json({ error: 'Acces indisponibil.' }, { status: 403 })
 
   const { id } = await params
-  const owned = await ownsPatient(id, businessId)
-  if (!owned) return NextResponse.json({ error: 'not found' }, { status: 404 })
-
-  const record = await prisma.patientMedicalRecord.findUnique({ where: { customerId: id } })
-  return NextResponse.json({ record })
+  const patient = await prisma.customer.findFirst({
+    where: patientScope(id, access.businessId),
+    select: { medicalRecord: true },
+  })
+  if (!patient) return NextResponse.json({ error: 'Pacient indisponibil.' }, { status: 404 })
+  return NextResponse.json({ record: patient.medicalRecord })
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth()
-  const businessId = (session as any)?.businessId
-  if (!businessId) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const access = await clinicAccess()
+  if (!access) return NextResponse.json({ error: 'Acces indisponibil.' }, { status: 403 })
+  const { businessId } = access
 
   const { id } = await params
-  const owned = await ownsPatient(id, businessId)
-  if (!owned) return NextResponse.json({ error: 'not found' }, { status: 404 })
-
-  const body = await req.json()
+  const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: `Verifică ${parsed.error.issues[0]?.path.join('.') || 'fișa medicală'}: ${parsed.error.issues[0]?.message || 'valoare invalidă'}.` }, { status: 400 })
 
-  const record = await prisma.patientMedicalRecord.upsert({
-    where: { customerId: id },
-    create: { customerId: id, ...parsed.data },
-    update: parsed.data,
-  })
-
-  return NextResponse.json({ record })
+  try {
+    const record = await prisma.$transaction(async tx => {
+      const patient = await tx.customer.findFirst({
+        where: patientScope(id, businessId),
+        select: { medicalRecord: { select: { cnp: true } } },
+      })
+      if (!patient) return null
+      const saved = await tx.patientMedicalRecord.upsert({
+        where: { customerId: id },
+        create: { customerId: id, ...parsed.data },
+        update: parsed.data,
+      })
+      // Share the isolation level of the manual check so concurrent edits cannot restore a stale result.
+      if (parsed.data.cnp !== undefined && parsed.data.cnp.trim() !== (patient.medicalRecord?.cnp?.trim() ?? '')) {
+        await tx.cnasCheck.deleteMany({ where: { customerId: id, businessId } })
+      }
+      return saved
+    }, { isolationLevel: 'Serializable' })
+    if (!record) return NextResponse.json({ error: 'Pacient indisponibil.' }, { status: 404 })
+    return NextResponse.json({ record })
+  } catch (error) {
+    if (['P2002', 'P2034'].includes((error as { code?: string })?.code ?? '')) {
+      return NextResponse.json({ error: 'Fișa a fost modificată între timp. Reîncarcă pagina înainte de a salva.' }, { status: 409 })
+    }
+    throw error
+  }
 }

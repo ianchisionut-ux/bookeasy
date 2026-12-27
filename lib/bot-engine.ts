@@ -1,4 +1,5 @@
 import { prisma } from './prisma'
+import type { Prisma } from '@prisma/client'
 import { runBotStep, ConversationState, BotReply, proceedToDaySelection } from './conversation-state-machine'
 import { sendMessage, sendWhatsAppList, sendMessengerCarousel, sendWhatsAppButtons, sendMessengerButtons } from './channel-senders'
 import { sendAlertEmail } from './email'
@@ -111,14 +112,31 @@ async function handleIncomingMessage({
     const { bookingId, token } = parseReconfirmationAction(trimmed, 'REMINDER_RESCHEDULE_')
     const booking = await prisma.booking.findUnique({ where: { id: bookingId } })
     if (booking && booking.businessId === businessId) {
+      const clinic = business.category === 'CLINICA'
+      const current: Prisma.BookingWhereInput = {
+        id: bookingId, businessId, customer: customerIdentityFilter(channel, externalUserId),
+        confirmationRequestToken: token, confirmationRequestSent: true, customerConfirmed: null,
+        status: { in: ['PENDING', 'CONFIRMED'] },
+      }
       // anulăm programarea veche și pornim direct de la alegerea unei zile noi, pentru
       // același serviciu (și aceeași persoană, dacă era cazul) — clientul nu mai trebuie
       // să aleagă din nou serviciul, doar ziua/ora noi
       const claimed = await prisma.booking.updateMany({
-        where: { id: bookingId, businessId, customer: customerIdentityFilter(channel, externalUserId), confirmationRequestToken: token, confirmationRequestSent: true, customerConfirmed: null, status: { in: ['PENDING', 'CONFIRMED'] } },
+        where: { ...current, ...(clinic ? { cnasRequest: { is: null } } : {}) },
         data: { status: 'CANCELLED', customerConfirmed: false, confirmationSeenByAdmin: false, googleCalendarSyncedAt: null },
       })
       if (claimed.count === 0) {
+        // The bot cannot collect a new coverage choice. Keep the booking intact
+        // and never disclose its coverage in messages or conversation history.
+        if (clinic && await prisma.booking.findFirst({
+          where: { ...current, startAt: { gt: new Date() }, cnasRequest: { is: { businessId } } },
+          select: { id: true },
+        })) {
+          const text = 'Pentru reprogramare, contactează direct clinica. Programarea actuală rămâne valabilă.'
+          await prisma.chatMessage.create({ data: { businessId, channel, externalUserId, direction: 'OUT', text } })
+          await sendMessage({ channel, channelId, to: externalUserId, text })
+          return
+        }
         await sendMessage({ channel, channelId, to: externalUserId, text: 'Răspunsul pentru această programare a fost deja înregistrat și nu mai poate fi schimbat din mesajul vechi.' })
         return
       }

@@ -24,13 +24,14 @@ const newContact = { customerName: 'New', customerPhone: 'fixture-2' }
 const selected = { ...newContact, customerId: original.id }
 const byPhone = { customerName: 'Other', customerPhone: original.phone }
 
-function fixture(failure) {
-  const state = { customers: [structuredClone(original)], series: [], bookings: [] }
+function fixture(failure, category = 'CLINICA') {
+  const state = { customers: [structuredClone(original)], series: [], bookings: [], requests: [] }
   const syncs = []
   const afterCommit = []
   const writes = []
   let activeTx
   const prisma = {
+    business: { findUnique: async ({ where }) => where.id === businessId ? { category } : null },
     service: { findFirst: async ({ where }) => ({
       id: where.id, durationMin: 30, type: where.id === 'venue-service-room1' ? 'VENUE_RENTAL' : 'APPOINTMENT',
     }) },
@@ -40,16 +41,37 @@ function fixture(failure) {
     } },
     customer: { findFirst: async ({ where }) => state.customers.find(row => row.businessId === where.businessId && row.id === where.id) },
     googleCalendarConnection: { count: async () => 1 },
-    booking: { findMany: async ({ where }) => state.bookings.filter(row => row.seriesId === where.seriesId) },
+    booking: { findMany: async ({ where, select }) => {
+      if (where.seriesId) return state.bookings.filter(row => row.seriesId === where.seriesId)
+      assert.equal(where.businessId, businessId)
+      if (category !== 'CLINICA') assert.equal(select.cnasRequest, false)
+      return state.bookings.map(row => ({
+        ...row, service: { name: 'Test' }, customer: { name: 'Test', createdAt: new Date() },
+        cnasRequest: select.cnasRequest ? state.requests.find(request => request.bookingId === row.id) : null,
+      }))
+    } },
     $transaction: async operation => {
       const draft = structuredClone(state)
-      const insert = data => {
+      const request = data => {
+        draft.requests.push({ status: 'REQUESTED', ...data })
+        if (failure === 'request') throw new Error('request insert failed')
+      }
+      const insert = ({ cnasRequest, ...data }) => {
         const row = { ...data, id: 'booking-' + draft.bookings.length }
         draft.bookings.push(row)
         if (failure === 'insert') throw new Error('BOOKEASY_SLOT_CONFLICT')
+        if (cnasRequest) request({ bookingId: row.id, ...cnasRequest.create })
         return row
       }
       activeTx = {
+        service: { findFirst: async ({ where }) => {
+          assert.equal(where.businessId, businessId)
+          assert.equal(where.business.category, 'CLINICA')
+          assert.equal(where.business.cnasConfig.is.enabled, true)
+          assert.equal(where.business.cnasConfig.is.serviceIds.has, where.id)
+          return category === where.business.category && where.id === occurrence.serviceId ? { id: where.id } : null
+        } },
+        cnasRequest: { createMany: async ({ data }) => { data.forEach(request) } },
         findPhone: phone => draft.customers.find(row => row.phone === phone),
         customer: {
           create: async ({ data }) => {
@@ -75,6 +97,7 @@ function fixture(failure) {
             ? [{ startAt: new Date(occurrence.startAt), endAt: new Date(occurrence.endAt) }] : [],
           create: async ({ data }) => insert(data),
           createMany: async ({ data }) => { data.forEach(insert); return { count: data.length } },
+          createManyAndReturn: async ({ data }) => data.map(insert),
         },
       }
       try {
@@ -93,6 +116,8 @@ function fixture(failure) {
       after: callback => { assert.equal(activeTx, undefined); afterCommit.push(callback) },
     },
     '@/lib/prisma': { prisma },
+    '@/lib/cnas': load('lib/cnas.ts', { '@/lib/prisma': { prisma } }),
+    '@/lib/cnas-access': { clinicAccess: async () => category === 'CLINICA' ? { businessId } : null },
     '@/lib/business-auth': { auth: async () => ({ businessId }) },
     '@/lib/booking-conflict': load('lib/booking-conflict.ts'),
     '@/lib/booking-recurrence': load('lib/booking-recurrence.ts'),
@@ -115,7 +140,10 @@ function fixture(failure) {
     } },
   })
   const submit = contact => route.POST({ json: async () => ({ ...occurrence, ...contact }) })
-  return { state, submit, syncs, afterCommit, writes }
+  const range = (cnas = '1') => route.GET({ nextUrl: { searchParams: new URLSearchParams({
+    from: '2099-01-01T00:00:00Z', to: '2099-02-01T00:00:00Z', cnas,
+  }) } })
+  return { state, submit, range, syncs, afterCommit, writes }
 }
 
 async function main() {
@@ -148,7 +176,40 @@ async function main() {
     assert.equal((await venue.submit(rental)).status, 200)
     assert.equal(venue.state.bookings.length, repeat.recurrence ? 3 : 1)
     assert.ok(venue.state.bookings.every(row => row.resourceId === 'room1'))
+    assert.deepEqual(venue.state.requests, [])
+
+    const form = { ...newContact, ...repeat, cnas: true }
+    const clinic = fixture()
+    assert.equal((await clinic.submit({ ...form, cnas: 'yes' })).status, 400)
+    assert.equal((await clinic.submit({ ...form, serviceId: 'private' })).status, 409)
+    assert.deepEqual(clinic.writes, [])
+    assert.equal((await clinic.submit(form)).status, 200)
+    assert.equal(clinic.state.bookings.length, repeat.recurrence ? 3 : 1)
+    assert.deepEqual(clinic.state.requests, clinic.state.bookings.map(({ id }) => ({
+      bookingId: id, businessId, status: 'REQUESTED',
+    })))
+    assert.ok((await clinic.range()).body.events.every(event => event.cnasStatus === 'REQUESTED'))
+    assert.ok((await clinic.range('0')).body.events.every(event => !('cnasStatus' in event)))
+    clinic.state.requests[0].businessId = 'other'
+    assert.ok(!('cnasStatus' in (await clinic.range()).body.events[0]))
+
+    for (const category of ['SALON', 'MEDICAL']) {
+      const other = fixture(undefined, category)
+      assert.equal((await other.submit(form)).status, 403)
+      assert.deepEqual(other.writes, [])
+      assert.equal((await other.submit({ ...form, cnas: false })).status, 200)
+      assert.deepEqual(other.state.requests, [])
+      assert.ok((await other.range()).body.events.every(event => !('cnasStatus' in event)))
+    }
+
+    const broken = fixture('request')
+    const initial = structuredClone(broken.state)
+    await assert.rejects(broken.submit(form), /request insert failed/)
+    assert.deepEqual(broken.state, initial)
+    assert.deepEqual(broken.afterCommit, [])
+    assert.deepEqual(broken.syncs, [])
   }
+  console.log('PASS CNAS eligibility, atomic requests, clinic-only calendar range and recurring bookings')
   console.log('PASS single and recurring insert conflicts roll back new, edited and restored customers')
   console.log('PASS single and recurring rental bookings infer the associated room and reject a different one')
 

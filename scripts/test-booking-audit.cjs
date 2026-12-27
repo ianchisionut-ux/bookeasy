@@ -69,6 +69,8 @@ async function testAtomicTransfer() {
   }
   let failCreate = true
   let created = 0
+  let cnasEnabled = false
+  let lastBooking
   let attempts = 0
   let expectedIgnored
   const saved = { name: 'Initial', archived: true }
@@ -78,8 +80,9 @@ async function testAtomicTransfer() {
     upsert: async ({update}) => { saved.name = update.firstName; return { id: 'profile' } },
   }, $queryRaw: async () => [{ id: 'customer' }], booking: {
     findUnique: async () => previous,
-    updateMany: async () => {
+    updateMany: async ({ where }) => {
       if (previous.status !== 'PENDING' || previous.customerConfirmed !== null) return { count: 0 }
+      if (where.cnasRequest?.is === null && previous.cnasRequest) return { count: 0 }
       previous.status = 'CANCELLED'
       previous.customerConfirmed = false
       return { count: 1 }
@@ -90,6 +93,7 @@ async function testAtomicTransfer() {
       assert.equal(data.clientProfileId, 'profile')
       assert.equal(data.customerId, 'customer')
       if (failCreate) throw new Error('BOOKEASY_SLOT_CONFLICT')
+      lastBooking = data
       created++
       return { id: `new-${created}`, startAt: data.startAt, endAt: data.endAt }
     },
@@ -110,6 +114,12 @@ async function testAtomicTransfer() {
     },
   }
   const route = load('app/api/public/bookings/route.ts', {
+    '@/lib/cnas': { canRequestCnas: async (client, businessId, serviceId) => {
+      assert.equal(client, tx)
+      assert.equal(businessId, 'business')
+      assert.equal(serviceId, 'service')
+      return cnasEnabled
+    } },
     '@/lib/signal-campaign': load('lib/signal-campaign.ts'),
     '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
     '@/lib/booking-conflict': { isBookingConflict: error => String(error?.message).includes('BOOKEASY_SLOT_CONFLICT') },
@@ -165,6 +175,99 @@ async function testAtomicTransfer() {
   assert.equal((await route.POST(req)).status, 409)
   assert.equal(created, 1, 'replay cannot create another booking')
   console.log('PASS failed transfer rolls back; successful transfer cancels old; token replay rejected')
+
+  assert.equal(lastBooking.cnasRequest, undefined, 'ordinary bookings have no coverage request')
+  expectedIgnored = undefined
+  const withCnas = (cnas) => route.POST({ ...req, json: async () => ({ ...input, reschedule: undefined, cnas }) })
+  for (const category of ['SALON', 'MEDICAL', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE']) {
+    business.category = category
+    assert.equal((await withCnas(true)).status, 400, category)
+  }
+  business.category = 'CLINICA'
+  assert.equal((await withCnas('true')).status, 400)
+  assert.equal((await withCnas(true)).status, 409, 'reject a stale or disabled option')
+  assert.equal(created, 1)
+  assert.equal((await withCnas(false)).status, 200)
+  assert.equal(lastBooking.cnasRequest, undefined)
+  cnasEnabled = true
+  const accepted = await withCnas(true)
+  assert.equal(accepted.status, 200)
+  assert.deepEqual(lastBooking.cnasRequest, { create: { businessId: 'business' } })
+  assert.equal(lastBooking.notes, undefined)
+  assert.doesNotMatch(JSON.stringify(accepted.body), /cnas/i)
+  console.log('PASS public CNAS requests are clinic-only, opt-in and saved in the booking transaction')
+
+  expectedIgnored = 'old'
+  Object.assign(previous, { status: 'PENDING', customerConfirmed: null, cnasRequest: { status: 'ACCEPTED' } })
+  const transfer = cnas => route.POST({ ...req, json: async () => ({ ...input, cnas }) })
+  const blocked = await transfer(undefined)
+  assert.equal(blocked.status, 409)
+  assert.doesNotMatch(JSON.stringify(blocked.body), /cnas|accepted/i)
+  assert.equal(previous.status, 'PENDING')
+  cnasEnabled = false
+  assert.equal((await transfer(true)).status, 409)
+  assert.equal(previous.status, 'PENDING')
+  assert.equal((await transfer(false)).status, 200)
+  assert.equal(previous.status, 'CANCELLED')
+  assert.equal(lastBooking.cnasRequest, undefined)
+  Object.assign(previous, { status: 'PENDING', customerConfirmed: null })
+  cnasEnabled = true
+  assert.equal((await transfer(true)).status, 200)
+  assert.deepEqual(lastBooking.cnasRequest, { create: { businessId: 'business' } })
+  console.log('PASS old CNAS bookings stay active until an explicit private transfer or a fresh coverage request')
+}
+
+async function testBotTransfers() {
+  const business = { id: 'clinic', category: 'CLINICA', accountActive: true }
+  const messages = []
+  let status = 'PENDING', hasRequest = true, syncs = 0
+  const matches = where => where.businessId === 'clinic' && where.id === 'old' &&
+    where.customer.facebookUserId === 'patient' && where.confirmationRequestToken === token &&
+    where.confirmationRequestSent && where.customerConfirmed === null && where.status.in.includes(status)
+  const prisma = {
+    business: { findUnique: async () => business }, channel: { findUnique: async () => ({ status: 'ACTIVE' }) },
+    chatMessage: { create: async ({ data }) => messages.push(data.text) },
+    conversation: { findFirst: async () => null, create: async () => {} },
+    booking: {
+      findUnique: async () => ({ businessId: 'clinic', serviceId: 's' }),
+      findFirst: async ({ where }) => matches(where) && where.startAt.gt && hasRequest && where.cnasRequest.is.businessId === 'clinic' ? { id: 'old' } : null,
+      updateMany: async ({ where, data }) => {
+        if (business.category !== 'CLINICA') assert.equal(where.cnasRequest, undefined)
+        if (!matches(where) || (where.cnasRequest?.is === null && hasRequest)) return { count: 0 }
+        status = data.status
+        return { count: 1 }
+      },
+    },
+  }
+  const { processIncomingMessage } = load('lib/bot-engine.ts', {
+    './prisma': { prisma }, './rate-limit': { rateLimit: async () => ({ allowed: true }) },
+    './business-plan-access': { businessHasPlan: async () => true },
+    './conversation-state-machine': { proceedToDaySelection: async () => ({ reply: { kind: 'text', text: 'pick a day' }, newState: {} }) },
+    './channel-senders': { sendMessage: async ({ text }) => messages.push(text) }, './email': {},
+    './google-calendar': { syncBookingToGoogle: async () => { syncs++ } },
+  })
+  const move = (user, key) => processIncomingMessage({
+    businessId: 'clinic', channel: 'FACEBOOK', externalUserId: user, channelId: 'channel',
+    text: 'REMINDER_RESCHEDULE_old.' + key,
+  })
+  await move('patient', 'stale')
+  await move('other', token)
+  assert.doesNotMatch(messages.join(' '), /clinica/)
+  await move('patient', token)
+  assert.match(messages.at(-1), /contactează direct clinica/)
+  assert.doesNotMatch(messages.join(' '), /cnas|decontare/i)
+  assert.equal(status, 'PENDING')
+  assert.equal(syncs, 0)
+  hasRequest = false
+  for (const category of ['CLINICA', 'SALON']) {
+    business.category = category
+    status = 'PENDING'
+    await move('patient', token)
+    assert.equal(status, 'CANCELLED')
+    assert.equal(messages.at(-1), 'pick a day')
+  }
+  assert.equal(syncs, 2)
+  console.log('PASS bot preserves covered bookings, rejects stale or foreign replies and leaves ordinary reschedules intact')
 }
 
 async function testRescheduleAvailability() {
@@ -270,11 +373,64 @@ async function testPractitionerEligibility() {
   console.log('PASS only unassigned services are open to every active practitioner')
 }
 
+function testCnasBookingForm() {
+  const { createElement } = require('react')
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const BookingFlow = load('app/[slug]/rezerva/booking-flow.tsx', {
+    'next/link': () => null,
+    '@/components/ui/input': { Input: () => null },
+    '@/components/ui/button': { Button: ({ children }) => children },
+    '@/components/arrival-opt-in': () => null,
+    '@/lib/fetch-with-timeout': {}, '@/lib/cookie-consent': {}, '@/lib/analytics-conversion': {},
+    '@/lib/business-categories': load('lib/business-categories.ts'),
+    '@/lib/public-booking-dates': load('lib/public-booking-dates.ts'),
+  }).default
+  const render = props => renderToStaticMarkup(createElement(BookingFlow, {
+    businessId: 'b', businessSlug: 'test', category: 'CLINICA', isMultiPractitioner: false,
+    accentColor: '#111111', accentSoftColor: '#fafafa',
+    services: [{ id: 's', name: 'Test', price: 150, durationMin: 30 }, { id: 'p', name: 'Privat', price: null, durationMin: 20 }],
+    cnasOptions: { serviceIds: ['s'], referralServiceIds: ['s'] }, ...props,
+  }))
+  for (const variant of ['page', 'panel']) {
+    const form = render({ variant })
+    assert.match(form, /150 lei \(tarif privat\)/)
+    assert.match(form, /checked=""[^>]*\/>Regim privat/)
+    assert.match(form, /Prin CNAS/)
+    assert.doesNotMatch(form, /biletul de trimitere/i)
+    assert.doesNotMatch(render({ variant, initialServiceId: 'p' }), /booking-coverage/)
+    assert.doesNotMatch(render({ variant, cnasOptions: null }), /CNAS|booking-coverage/)
+    assert.doesNotMatch(render({ variant, category: 'MEDICAL' }), /CNAS|booking-coverage/)
+  }
+  const move = render({ reschedule: { bookingId: 'old', token } })
+  assert.match(move, /Alege din nou tipul/)
+  assert.doesNotMatch(move, /checked=""/)
+  const transfer = { reschedule: { bookingId: 'old', token }, cnasOptions: null, confirmPrivateTransfer: true }
+  assert.match(render(transfer), /Confirm reprogramarea în regim privat/)
+  assert.doesNotMatch(render(transfer), /checked=""/)
+  assert.doesNotMatch(render({ ...transfer, category: 'SALON' }), /Confirm reprogramarea/)
+  assert.doesNotMatch(render({ ...transfer, confirmPrivateTransfer: false }), /Confirm reprogramarea/)
+  console.log('PASS both booking forms offer CNAS only on enabled clinic services, default to private and ask again for transfers')
+}
+
 async function testReschedulePage() {
   const { renderToStaticMarkup } = require('react-dom/server')
-  const business = { name: 'Test', category: 'SALON', slug: 'test', services: [{ id: 's', name: 'Test' }], resources: [], workingHours: [], publicListed: true, accountActive: true }
-  const prisma = { business: { findUnique: async () => business } }
+  const business = { id: 'clinic', name: 'Test', category: 'SALON', slug: 'test', services: [{ id: 's', name: 'Test' }], resources: [], workingHours: [], publicListed: true, accountActive: true }
+  const prisma = {
+    business: { findUnique: async () => business },
+    booking: { findFirst: async ({ where, select }) => {
+      assert.equal(business.category, 'CLINICA')
+      assert.equal(where.businessId, 'clinic')
+      assert.equal(where.cnasRequest.is.businessId, 'clinic')
+      assert.ok(where.startAt.gt instanceof Date)
+      assert.equal(where.confirmationRequestSent, true)
+      assert.equal(where.customerConfirmed, null)
+      assert.deepEqual(where.status.in, ['PENDING', 'CONFIRMED'])
+      assert.deepEqual(select, { id: true })
+      return where.id === 'old' && where.confirmationRequestToken === token ? { id: 'old' } : null
+    } },
+  }
   const page = load('app/[slug]/rezerva/page.tsx', {
+    '@/lib/cnas': { getCnasOptions: async () => null },
     '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './venue-services': {} }),
     '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
     '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
@@ -285,7 +441,7 @@ async function testReschedulePage() {
     '@/lib/auth': { auth: async () => null }, '@/lib/seo': {}, '@/lib/business-preview': {},
     '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
     '@/components/business-preview-notice': () => null, '@/components/customer-google-account': () => 'GOOGLE_AUTH',
-    './booking-flow': ({ reschedule }) => reschedule?.token === token && reschedule.bookingId === 'old' ? 'MOVE_FORM' : 'NEW_FORM',
+    './booking-flow': ({ reschedule, confirmPrivateTransfer }) => confirmPrivateTransfer ? 'CONFIRM_PRIVATE' : reschedule?.token === token && reschedule.bookingId === 'old' ? 'MOVE_FORM' : 'NEW_FORM',
   })
   const render = async searchParams => renderToStaticMarkup(await page.default({ params: { slug: 'test' }, searchParams }))
   assert.match(await render({}), /GOOGLE_AUTH/)
@@ -293,6 +449,9 @@ async function testReschedulePage() {
   assert.match(move, /MOVE_FORM/)
   assert.doesNotMatch(move, /GOOGLE_AUTH|NEW_FORM/)
   assert.doesNotMatch(await render({ rescheduleId: 'old' }), /GOOGLE_AUTH|NEW_FORM|MOVE_FORM/)
+  business.category = 'CLINICA'
+  assert.match(await render({ rescheduleId: 'old', rescheduleToken: token }), /CONFIRM_PRIVATE/)
+  assert.doesNotMatch(await render({ rescheduleId: 'old', rescheduleToken: token.replace(/1$/, '2') }), /CONFIRM_PRIVATE/)
   business.services = []
   assert.doesNotMatch(await render({}), /GOOGLE_AUTH/)
   console.log('PASS reschedule pages never offer an account redirect or silently start a new booking')
@@ -350,6 +509,7 @@ async function testPublicOffers() {
   const sitemap = load('app/sitemap.ts', shared).default
   const urls = async () => (await sitemap()).map(({ url }) => new URL(url).pathname)
   const profile = load('app/[slug]/page.tsx', {
+    '@/lib/cnas': { getCnasOptions: async () => ({ serviceIds: ['s'], referralServiceIds: [] }) },
     '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
     '@/lib/photo-limits': load('lib/photo-limits.ts'),
     '@/lib/google-place-links': load('lib/google-place-links.ts'),
@@ -383,16 +543,25 @@ async function testPublicOffers() {
   assert.match(open, /BOOKING_FORM/)
   assert.match(open, /\/test\/rezerva/)
   assert.match(open, /SHARE_LINK/)
+  assert.doesNotMatch(open, /CNAS/)
+  business.category = 'CLINICA'
+  business.showServicePrices = true
+  business.services[0].price = 150
+  const clinic = await render()
+  assert.match(clinic, /CNAS la cerere/)
+  assert.match(clinic, /tarif privat/)
   console.log('PASS inactive offers keep contact links and profiles, booking URLs return only for active services and matching rooms')
 }
 
 async function main() {
   if (process.argv.includes('--signal')) return testAtomicTransfer()
   await testPublicOffers()
+  testCnasBookingForm()
   await testRoomIsolation()
   await testDaylightSaving()
   await testRescheduleLink()
   await testAtomicTransfer()
+  await testBotTransfers()
   await testRescheduleAvailability()
   await testPractitionerEligibility()
   await testReschedulePage()

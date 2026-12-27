@@ -28,6 +28,7 @@ import { CATEGORY_SEO, cityCategoryPath } from '@/lib/category-seo'
 import { googleMapsPlaceUrl, googleReviewUrl } from '@/lib/google-place-links'
 import { canonicalCity } from '@/lib/romanian-cities'
 import { hasPublicOffer, publicOfferSelect, publicServices } from '@/lib/public-offers'
+import { getCnasOptions } from '@/lib/cnas'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,6 +70,9 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const bookingLabel = isAppointmentCategory(business.category) ? 'Programează-te acum' : 'Rezervă acum'
   const services = publicServices(business)
   const canBook = services.length > 0
+  const cnasOptions = canBook && !preview && business.category === 'CLINICA'
+    ? await getCnasOptions(business.id, business.category)
+    : null
   const hasCoordinates = business.mapLocationConfirmed && business.latitude !== null && business.longitude !== null
     && Number.isFinite(business.latitude) && Number.isFinite(business.longitude)
     && Math.abs(business.latitude) <= 90 && Math.abs(business.longitude) <= 180
@@ -140,8 +144,9 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
                         <h3 className="break-words font-medium">{service.name}</h3>
                         <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 size={13} />{service.durationMin ? `${service.durationMin} minute` : 'Durată flexibilă'}</p>
                       </div>
-                      {business.showServicePrices && service.price !== null && <span className="shrink-0 text-sm font-semibold">{service.price.toString()} lei</span>}
+                      {business.showServicePrices && service.price !== null && <span className="shrink-0 text-right text-sm font-semibold">{service.price.toString()} lei{cnasOptions?.serviceIds.includes(service.id) && <span className="block text-xs font-normal text-gray-500">tarif privat</span>}</span>}
                     </div>
+                    {cnasOptions?.serviceIds.includes(service.id) && <p className="mt-1 text-xs font-medium text-teal-800">CNAS la cerere</p>}
                     <p className="mt-3 flex items-center gap-1 text-xs font-medium opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" style={{ color: accent }}>Alege serviciul <ArrowRight size={13} /></p>
                   </SelectServiceButton>
                 ))}
@@ -198,6 +203,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
                 accentColor={accent}
                 accentSoftColor={accentSoft}
                 services={publicBookingServices(business)}
+                cnasOptions={cnasOptions}
                 initialServiceId={firstQueryValue(query.serviciu)}
                 initialSlot={firstQueryValue(query.ora)}
                 variant="panel"
