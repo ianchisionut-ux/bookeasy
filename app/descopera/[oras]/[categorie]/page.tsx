@@ -7,9 +7,11 @@ import { PublicHeader } from '@/components/ui/public-header'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { bookingTerminology, categoryDatabaseValues, PUBLIC_CATEGORIES, type PublicCategory } from '@/lib/business-categories'
 import { CATEGORY_SEO, categoryFromSlug, cityCategoryPath, curiositiesPath } from '@/lib/category-seo'
-import { CURIOSITIES } from '@/lib/curiosities'
+import { BOOKING_GUIDES } from '@/lib/booking-guides'
 import { prisma } from '@/lib/prisma'
-import { hasPublicOffer, publicOfferSelect, publicServices } from '@/lib/public-offers'
+import { marketplaceOfferSelect } from '@/lib/public-offers'
+import { publicBookingServices } from '@/lib/public-booking-services'
+import { LocalOffers } from '../../local-offers'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCityPath, publicCitySlug, publicMarketplaceWhere } from '@/lib/public-marketplace'
 import { jsonLd, onlineBookingAction, publicMetadata, SITE_URL } from '@/lib/seo'
 import { listedMarketplaceCities } from '../../listed-cities'
@@ -22,7 +24,7 @@ function decoded(value: string) {
   try { return decodeURIComponent(value) } catch { return '' }
 }
 
-const formatLei = (value: number) => `${new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 0 }).format(value)} lei`
+const formatLei = (value: number) => `${new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 2 }).format(value)} lei`
 
 const loadPage = cache(async (citySlug: string, categorySlug: string) => {
   const category = categoryFromSlug(categorySlug)
@@ -34,26 +36,20 @@ const loadPage = cache(async (citySlug: string, categorySlug: string) => {
   const rows = await prisma.business.findMany({
     where: { ...publicMarketplaceWhere, city: { in: [...city.databaseNames] }, category: { in: categoryDatabaseValues(category) } },
     select: {
-      name: true, slug: true, category: true, address: true, rating: true, reviewCount: true, showServicePrices: true,
-      ...publicOfferSelect,
-      services: {
-        ...publicOfferSelect.services,
-        select: { ...publicOfferSelect.services.select, name: true, price: true, durationMin: true },
-        orderBy: { name: 'asc' },
-      },
+      name: true, slug: true, category: true, address: true, rating: true, reviewCount: true,
+      ...marketplaceOfferSelect,
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   })
   const businesses = rows.map((business) => {
-    const services = publicServices(business)
-    const prices = business.showServicePrices
-      ? services.map((service) => (service.price === null ? null : Number(service.price))).filter((price): price is number => price !== null && price > 0)
-      : []
+    const services = publicBookingServices(business)
+    const prices = services.flatMap(item => item.price && item.price > 0 ? [item.price] : [])
     return {
       name: business.name, slug: business.slug, category: business.category, address: business.address,
       rating: business.rating === null ? null : Number(business.rating),
       reviewCount: business.reviewCount ?? 0,
-      canBook: hasPublicOffer(business),
+      offers: services,
+      canBook: services.length > 0,
       services: services.slice(0, 3).map(({ name }) => name.trim()).filter(Boolean),
       priceFrom: prices.length ? Math.min(...prices) : null,
     }
@@ -69,14 +65,16 @@ const loadPage = cache(async (citySlug: string, categorySlug: string) => {
   return { city, category, businesses, otherCategories }
 })
 
-function texts(cityName: string, category: PublicCategory, businesses: Array<{ priceFrom: number | null; services: string[]; rating: number | null; reviewCount: number }>) {
+function texts(cityName: string, category: PublicCategory, businesses: Array<{ priceFrom: number | null; canBook: boolean; rating: number | null; reviewCount: number }>) {
   const seo = CATEGORY_SEO[category]
   const count = businesses.length
   const prices = businesses.map((business) => business.priceFrom).filter((price): price is number => price !== null)
   const rated = businesses.filter((business) => business.rating && business.reviewCount > 0)
   const action = bookingTerminology(category).singular === 'rezervare' ? 'rezervi online' : 'te programezi online'
   const heading = `${seo.plural} în ${cityName}`
-  const answer = `În ${cityName} găsești ${count} ${count === 1 ? 'afacere' : 'afaceri'} din categoria ${seo.plural.toLocaleLowerCase('ro-RO')} cu programare online pe BookEasy. Vezi orele libere și ${action} direct din pagina afacerii, fără telefoane.`
+  const bookable = businesses.filter(item => item.canBook).length
+  const answer = `În ${cityName} găsești ${count} ${count === 1 ? 'afacere' : 'afaceri'} din categoria ${seo.plural.toLocaleLowerCase('ro-RO')}. ` +
+    (bookable ? `Alege un serviciu pentru a vedea orele libere. Poți să ${action} ${bookable === count ? 'direct pe BookEasy' : 'la ' + bookable + ' dintre ele'}.` : 'Deschide profilul pentru datele de contact.')
   const facts = [
     prices.length ? `Prețurile publicate pornesc de la ${formatLei(Math.min(...prices))}.` : null,
     rated.length ? `${rated.length} ${rated.length === 1 ? 'afacere are' : 'afaceri au'} recenzii publice.` : null,
@@ -101,7 +99,7 @@ export default async function CityCategoryPage({ params }: Props) {
   if (`/descopera/${oras}/${categorie}` !== path) permanentRedirect(path)
   const seo = CATEGORY_SEO[category]
   const { heading, answer, facts } = texts(city.name, category, businesses)
-  const curiosities = CURIOSITIES.find((item) => item.category === category)
+  const guide = BOOKING_GUIDES[category]
   const serviceNames = [...new Set(businesses.flatMap((business) => business.services))].slice(0, 10)
 
   const breadcrumbs = {
@@ -153,8 +151,7 @@ export default async function CityCategoryPage({ params }: Props) {
                   <h3 className="break-words text-lg font-semibold"><Link href={businessPath} className="hover:underline">{business.name}</Link></h3>
                   <p className="mt-2 flex items-start gap-2 text-sm text-gray-600"><MapPin size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{business.address || city.name}</p>
                   {business.rating && business.reviewCount > 0 && <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600"><Star size={15} fill="#facc15" color="#facc15" aria-hidden="true" />{business.rating.toLocaleString('ro-RO', { maximumFractionDigits: 1 })} · {business.reviewCount} recenzii</p>}
-                  {business.services.length > 0 && <p className="mt-2 break-words text-sm text-gray-600">{business.services.join(' · ')}</p>}
-                  {business.priceFrom !== null && <p className="mt-1 text-sm font-medium text-gray-800">De la {formatLei(business.priceFrom)}</p>}
+                  <LocalOffers slug={business.slug} offers={business.offers} />
                   <div className="mt-auto pt-4">
                     <Link href={business.canBook ? `${businessPath}/rezerva` : businessPath} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
                       {business.canBook ? onlineBookingAction(business.category) : 'Vezi profilul'} <ArrowRight size={16} aria-hidden="true" />
@@ -184,11 +181,11 @@ export default async function CityCategoryPage({ params }: Props) {
           </div>
         </section>
 
-        {curiosities && <section aria-labelledby="stiai-ca" className="mt-10 rounded-3xl bg-[var(--brand-teal-dark)] p-5 text-white sm:p-8">
-          <h2 id="stiai-ca" className="flex items-center gap-2 text-xl font-semibold sm:text-2xl"><Lightbulb size={22} aria-hidden="true" />Știai că? Curiozități despre {curiosities.topic}</h2>
-          <p className="mt-2 max-w-2xl text-sm text-white/80">Trei lucruri scurte și verificate, pe care le poți afla în 30 de secunde.</p>
-          <Link href={curiositiesPath(category)} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[var(--brand-teal-dark)]">Citește curiozitățile <ArrowRight size={16} aria-hidden="true" /></Link>
-        </section>}
+        <section aria-labelledby="stiai-ca" className="mt-10 rounded-3xl bg-[var(--brand-teal-dark)] p-5 text-white sm:p-8">
+          <h2 id="stiai-ca" className="flex items-center gap-2 text-xl font-semibold sm:text-2xl"><Lightbulb size={22} aria-hidden="true" />{guide.title}</h2>
+          <p className="mt-2 max-w-2xl text-sm text-white/80">{guide.intro}</p>
+          <Link href={curiositiesPath(category)} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[var(--brand-teal-dark)]">Deschide ghidul <ArrowRight size={16} aria-hidden="true" /></Link>
+        </section>
 
         {otherCategories.length > 0 && <nav aria-labelledby="alte-categorii" className="mt-10">
           <h2 id="alte-categorii" className="text-lg font-semibold">Alte categorii în {city.name}</h2>

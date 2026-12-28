@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { jsonLd } from '@/lib/seo'
 import { prisma } from '@/lib/prisma'
-import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
+import { marketplaceOfferSelect } from '@/lib/public-offers'
+import { publicBookingServices } from '@/lib/public-booking-services'
 import MarketplaceClient from './marketplace-client'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCities, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
@@ -27,7 +28,7 @@ export default async function DiscoverPage() {
     where: publicMarketplaceWhere,
     select: {
       slug: true, name: true, category: true, city: true, address: true, rating: true, reviewCount: true, heroImageUrl: true, heroImagePosition: true,
-      ...publicOfferSelect,
+      ...marketplaceOfferSelect,
     },
     orderBy: { name: 'asc' },
   })
@@ -35,9 +36,10 @@ export default async function DiscoverPage() {
 
   return (
     <>
-      <MarketplaceClient businesses={businesses.map(({ services, resources, ...business }) => ({
+      <MarketplaceClient businesses={businesses.map(({ services, resources, showServicePrices, ...business }) => ({
         ...business,
-        canBook: hasPublicOffer({ category: business.category, services, resources }),
+        offers: publicBookingServices({ category: business.category, services, resources, showServicePrices })
+          .map(({ id, name, durationMin, price }) => ({ id, name, durationMin, price })),
         rating: business.rating === null ? null : Number(business.rating),
       }))} />
       <section aria-labelledby="intrebari-frecvente" className="mx-auto max-w-6xl px-4 pb-10 pt-4 sm:px-6">
@@ -51,7 +53,7 @@ export default async function DiscoverPage() {
             </details>
           ))}
         </div>
-        <p className="mt-4 text-sm text-gray-600">Vrei ceva de citit în pauză? <Link href="/stiai-ca" className="font-semibold text-[var(--brand-teal-dark)] hover:underline">Știai că? Curiozități din 28 de domenii</Link></p>
+        <p className="mt-4 text-sm text-gray-600">Ce merită să întrebi înainte de rezervare? <Link href="/stiai-ca" className="font-semibold text-[var(--brand-teal-dark)] hover:underline">Vezi ghidurile de programare</Link></p>
       </section>
       <PublicFooter cityNavigation={(
         <nav id="orase" aria-label="Programări pe orașe" className="mx-auto mb-3 flex max-w-6xl flex-wrap items-center gap-x-4 border-b border-white/10">

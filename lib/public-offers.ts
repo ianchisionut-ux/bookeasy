@@ -7,6 +7,17 @@ export const publicOfferSelect = {
   resources: { select: { id: true } },
 } as const
 
+// Keep raw price columns on the server. Pass only publicBookingServices to clients.
+export const marketplaceOfferSelect = {
+  showServicePrices: true,
+  services: {
+    ...publicOfferSelect.services,
+    select: { id: true, name: true, price: true, durationMin: true },
+    orderBy: { name: 'asc' },
+  },
+  resources: { select: { id: true, name: true, basePrice: true }, orderBy: { name: 'asc' } },
+} as const
+
 type OfferSource<T extends { id: string }> = {
   category: string
   services: T[]

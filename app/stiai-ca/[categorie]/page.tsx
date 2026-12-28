@@ -10,7 +10,9 @@ import { CURIOSITIES } from '@/lib/curiosities'
 import { prisma } from '@/lib/prisma'
 import { publicCities, publicMarketplaceWhere } from '@/lib/public-marketplace'
 import { jsonLd, publicMetadata, SITE_URL } from '@/lib/seo'
-import { CuriosityCard, curiosityHeadline, curiosityText } from '../curiosity-card'
+import { CuriosityCard } from '../curiosity-card'
+import { BOOKING_GUIDES, GUIDE_UPDATED } from '@/lib/booking-guides'
+import { GuideQuestions } from '../guide-questions'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,8 +32,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category, entry } = data
   const image = entry.facts.find((fact) => fact.image)?.image
   return publicMetadata(
-    `3 lucruri pe care nu le știai despre ${entry.topic} | BookEasy`,
-    `${entry.facts.map(curiosityHeadline).join('. ')}. Curiozități scurte despre ${CATEGORY_SEO[category].plural.toLocaleLowerCase('ro-RO')}.`,
+    `${BOOKING_GUIDES[category].title} | BookEasy`,
+    BOOKING_GUIDES[category].intro,
     curiositiesPath(category),
     image ? { url: `${SITE_URL}${image.src}`, width: image.width, height: image.height, alt: image.alt } : undefined,
   )
@@ -42,6 +44,7 @@ export default async function CategoryCuriosities({ params }: Props) {
   const data = load(categorie)
   if (!data) notFound()
   const { category, entry } = data
+  const guide = BOOKING_GUIDES[category]
   const seo = CATEGORY_SEO[category]
   const path = curiositiesPath(category)
   const rows = await prisma.business.groupBy({
@@ -61,11 +64,11 @@ export default async function CategoryCuriosities({ params }: Props) {
   const article = {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: `3 lucruri pe care nu le știai despre ${entry.topic}`,
-    description: entry.facts.map(curiosityText).join(' '),
+    headline: guide.title,
+    description: guide.intro,
     inLanguage: 'ro-RO',
     datePublished: PUBLISHED,
-    dateModified: PUBLISHED,
+    dateModified: GUIDE_UPDATED,
     mainEntityOfPage: `${SITE_URL}${path}`,
     author: { '@type': 'Organization', name: 'BookEasy', url: SITE_URL },
     publisher: { '@id': `${SITE_URL}/#organization` },
@@ -75,7 +78,7 @@ export default async function CategoryCuriosities({ params }: Props) {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Știai că?', item: `${SITE_URL}/stiai-ca` },
+      { '@type': 'ListItem', position: 1, name: 'Ghiduri de programare', item: `${SITE_URL}/stiai-ca` },
       { '@type': 'ListItem', position: 2, name: seo.plural, item: `${SITE_URL}${path}` },
     ],
   }
@@ -87,21 +90,34 @@ export default async function CategoryCuriosities({ params }: Props) {
       <PublicHeader />
       <main className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pt-10">
         <nav aria-label="Locația paginii" className="flex flex-wrap items-center gap-2 text-sm">
-          <Link href="/stiai-ca" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-[var(--brand-teal-dark)] hover:underline"><Lightbulb size={16} aria-hidden="true" />Știai că?</Link>
+          <Link href="/stiai-ca" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-[var(--brand-teal-dark)] hover:underline"><Lightbulb size={16} aria-hidden="true" />Ghiduri de programare</Link>
           <span aria-hidden="true">/</span>
           <span aria-current="page">{seo.plural}</span>
         </nav>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">3 lucruri pe care (poate) nu le știai despre {entry.topic}</h1>
-        <p className="mt-3 max-w-3xl text-base leading-relaxed text-gray-700">Pe scurt: {entry.facts.map((fact) => curiosityHeadline(fact).replace(/\.$/, '')).join('; ')}. Mai jos găsești explicația fiecăreia.</p>
+        <h1 className="mt-2 max-w-4xl text-3xl font-bold tracking-tight sm:text-4xl">{guide.title}</h1>
+        <p className="mt-3 text-sm text-gray-600">Echipa BookEasy · Actualizat la <time dateTime={GUIDE_UPDATED}>{GUIDE_UPDATED.split('-').reverse().join('.')}</time></p>
+        <div className="mt-6 grid items-start gap-5 lg:grid-cols-2">
+          <div className="space-y-5 leading-7 text-gray-700">
+            <p>{guide.intro}</p>
+            <div className="rounded-2xl bg-[var(--brand-teal-soft)] p-5">
+              <h2 className="mb-2 text-lg font-semibold text-[var(--brand-teal-dark)]">Exemplu practic</h2>
+              <p>{guide.example}</p>
+            </div>
+          </div>
+          <div className="card p-5 sm:p-6">
+            <GuideQuestions key={category} questions={guide.questions} />
+          </div>
+        </div>
 
-        <div className="mt-8 grid gap-4 lg:grid-cols-3">
+        <h2 className="mt-10 text-xl font-semibold sm:text-2xl">Știai că? Curiozități despre {entry.topic}</h2>
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
           {entry.facts.map((fact, i) => <CuriosityCard key={i} fact={fact} index={i} />)}
         </div>
 
         <section aria-labelledby="unde-programezi" className="mt-10 rounded-3xl bg-[var(--brand-teal-dark)] p-5 text-white sm:p-8">
-          <h2 id="unde-programezi" className="text-xl font-semibold sm:text-2xl">{seo.plural} cu programare online</h2>
+          <h2 id="unde-programezi" className="text-xl font-semibold sm:text-2xl">{cities.length ? seo.plural + ' pe BookEasy' : 'Alte servicii pe BookEasy'}</h2>
           {cities.length ? <>
-            <p className="mt-2 max-w-2xl text-sm text-white/80">Vezi orele libere și programează-te online în orașul tău:</p>
+            <p className="mt-2 max-w-2xl text-sm text-white/80">Alege localitatea pentru a vedea afacerile și serviciile publicate.</p>
             <ul className="mt-4 flex flex-wrap gap-2">
               {cities.map((city) => <li key={city.slug}><Link href={cityCategoryPath(city.slug, category)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-[var(--brand-teal-dark)]"><MapPin size={15} aria-hidden="true" />{city.name}</Link></li>)}
             </ul>
@@ -111,8 +127,8 @@ export default async function CategoryCuriosities({ params }: Props) {
           </>}
         </section>
 
-        <nav aria-label="Următoarele curiozități" className="mt-8 flex flex-wrap gap-3">
-          <Link href={curiositiesPath(next.category)} className="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 text-sm">Următoarele: curiozități despre {next.topic} <ArrowRight size={16} aria-hidden="true" /></Link>
+        <nav aria-label="Alte ghiduri" className="mt-8 flex flex-wrap gap-3">
+          <Link href={curiositiesPath(next.category)} className="btn-secondary inline-flex min-h-11 items-center gap-2 px-4 text-sm">{BOOKING_GUIDES[next.category].title} <ArrowRight size={16} aria-hidden="true" /></Link>
           <Link href="/stiai-ca" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-[var(--brand-teal-dark)] hover:underline">Toate domeniile</Link>
         </nav>
       </main>

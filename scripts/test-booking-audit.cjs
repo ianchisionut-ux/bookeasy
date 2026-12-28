@@ -497,6 +497,7 @@ async function testPublicOffers() {
   const shared = {
     '@/lib/category-seo': load('lib/category-seo.ts', { './business-categories': categories }),
     '@/lib/curiosities': load('lib/curiosities.ts'),
+    '@/lib/booking-guides': load('lib/booking-guides.ts'),
     '@/lib/prisma': { prisma: { business: {
       findUnique: async () => business,
       findMany: async ({ select }) => {
@@ -553,9 +554,87 @@ async function testPublicOffers() {
   console.log('PASS inactive offers keep contact links and profiles, booking URLs return only for active services and matching rooms')
 }
 
+async function testDiscovery() {
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const { createElement } = require('react')
+  const category = load('lib/business-categories.ts')
+  const { BOOKING_GUIDES } = load('lib/booking-guides.ts')
+  const { CURIOSITIES } = load('lib/curiosities.ts')
+  const helpers = load('lib/marketplace-offers.ts')
+  const { searchTerms, matchOffers, showDiscoveryAd, offerHref } = helpers
+  const venue = load('lib/venue-services.ts', { './prisma': {} })
+  const { publicBookingServices } = load('lib/public-booking-services.ts', { './venue-services': venue })
+  const salon = { name: 'Salon', city: 'Zalău', slug: 'salon', category: 'SALON', resources: [],
+    showServicePrices: false, services: [
+      { id: 'a', name: 'Șuvițe', price: 789, durationMin: 120 },
+      { id: 'b', name: 'Tuns scurt', price: 456, durationMin: 30 },
+    ] }
+  const offers = publicBookingServices(salon)
+  assert.equal(offers[0].price, null)
+  assert.equal(publicBookingServices({ ...salon, showServicePrices: true })[0].price, 789)
+  const fields = [salon.name, salon.city]
+  assert.deepEqual(matchOffers(searchTerms('ZALAU suvite'), fields, offers), [offers[0]])
+  assert.equal(matchOffers(searchTerms('suvite scurt'), fields, offers), null)
+  assert.deepEqual(matchOffers(searchTerms('salon'), fields, []), [])
+  assert.equal(offerHref('salon', 'a + b'), '/salon/rezerva?serviciu=a%20%2B%20b')
+  const filters = { city: 'ALL', group: 'ALL', category: 'ALL', when: 'ANY', query: '', favoritesOnly: false }
+  assert.ok(showDiscoveryAd(filters, 'beauty', 3))
+  assert.ok(!showDiscoveryAd(filters, 'health', 5))
+  assert.ok(!showDiscoveryAd(filters, 'beauty', 2))
+  for (const change of [{ city: 'Zalau' }, { query: 'tuns' }, { favoritesOnly: true }, { when: 'TODAY' }, { group: 'beauty' }, { category: 'NAILS' }]) {
+    assert.ok(!showDiscoveryAd({ ...filters, ...change }, 'beauty', 5))
+  }
+  const { GuideQuestions } = load('app/stiai-ca/guide-questions.tsx')
+  assert.deepEqual(Object.keys(BOOKING_GUIDES).sort(), [...category.PUBLIC_CATEGORIES].sort())
+  for (const key of category.PUBLIC_CATEGORIES) {
+    assert.ok(CURIOSITIES.some(entry => entry.category === key))
+    const { questions } = BOOKING_GUIDES[key]
+    assert.equal(new Set(questions).size, 3)
+    const html = renderToStaticMarkup(createElement(GuideQuestions, { questions }))
+    assert.equal(html.match(/type="checkbox"/g).length, 3)
+  }
+  const cities = load('lib/romanian-cities.ts')
+  const common = {
+    '@/lib/marketplace-offers': helpers, '@/lib/business-categories': category, '@/lib/romanian-cities': cities,
+    '@/lib/hero-image-position': load('lib/hero-image-position.ts'), 'next/image': () => null,
+    'next/link': ({ children }) => children, '@/lib/client-geolocation': {}, '@/lib/client-location': {},
+    '@/lib/romanian-city-coordinates': { ROMANIAN_CITY_COORDINATES: [] }, './marketplace.css': {},
+    '@/components/marketplace-hero-videos': () => null, '@/components/client-install-banner': () => null,
+    '@/components/discover-ad': load('components/discover-ad.tsx', { '@/lib/adsense': load('lib/adsense.ts') }),
+  }
+  const client = load('app/descopera/marketplace-client.tsx', {
+    ...common, './offer-comparison': load('app/descopera/offer-comparison.tsx', common),
+  })
+  const marketplace = load('lib/public-marketplace.ts', { './business-categories': category, './romanian-cities': cities })
+  const render = async count => {
+    const page = load('app/descopera/page.tsx', {
+      ...common, './marketplace-client': client, '@/lib/public-booking-services': { publicBookingServices },
+      '@/lib/public-offers': load('lib/public-offers.ts', { './venue-services': venue }),
+      '@/lib/prisma': { prisma: { business: { findMany: async ({ select }) => {
+        assert.deepEqual(select.services.where, { active: true })
+        return Array.from({ length: count }, (_, i) => ({ ...salon, slug: 'salon' + i, rating: null }))
+      } } } },
+      '@/lib/public-marketplace': marketplace, '@/lib/seo': { jsonLd: JSON.stringify },
+      '@/components/ui/public-footer': { PublicFooter: () => null },
+    })
+    const content = await page.default()
+    const props = content.props.children[0].props.businesses
+    assert.doesNotMatch(JSON.stringify(props), /789|456|resources|showServicePrices/)
+    return renderToStaticMarkup(content)
+  }
+  assert.doesNotMatch(await render(0), /adsbygoogle|Compară servicii/)
+  const single = await render(1)
+  assert.match(single, /Șuvițe/)
+  assert.match(single, /Compară servicii/)
+  assert.doesNotMatch(single, /adsbygoogle|Clinică/)
+  assert.equal((await render(3)).match(/class="adsbygoogle"/g)?.length, 1)
+  console.log('PASS discovery: filtered service search, hidden prices, meaningful categories, guides, ad eligibility and server-rendered pages')
+}
+
 async function main() {
   if (process.argv.includes('--signal')) return testAtomicTransfer()
   await testPublicOffers()
+  await testDiscovery()
   testCnasBookingForm()
   await testRoomIsolation()
   await testDaylightSaving()

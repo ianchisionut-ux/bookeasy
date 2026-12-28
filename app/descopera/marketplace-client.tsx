@@ -5,7 +5,9 @@ import Link from 'next/link'
 import Image from 'next/image'
 import MarketplaceHeroVideos from '@/components/marketplace-hero-videos'
 import ClientInstallBanner from '@/components/client-install-banner'
-import DiscoverAd from '@/components/discover-ad'
+import DiscoverAd, { AdPreferences } from '@/components/discover-ad'
+import { matchOffers, offerDetails, offerHref, searchTerms, showDiscoveryAd, type Offer } from '@/lib/marketplace-offers'
+import { OfferComparison } from './offer-comparison'
 import './marketplace.css'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
@@ -17,7 +19,7 @@ import { heroImageStyle } from '@/lib/hero-image-position'
 
 type Category = 'ALL' | PublicCategory
 type Business = {
-  canBook: boolean
+  offers: Offer[]
   slug: string
   name: string
   category: string
@@ -54,7 +56,6 @@ function BusinessCoverImage({ business }: { business: Business }) {
     />
   )
 }
-const featuredCategories: PublicCategory[] = ['COAFURA_FRIZERIE', 'NAILS', 'COSMETICA', 'MASAJ', 'CLINICA', 'SALON', 'EVENT_VENUE']
 type CategoryGroup = 'ALL' | typeof PUBLIC_CATEGORY_GROUPS[number]['id']
 function groupForCategory(value: string): CategoryGroup {
   return PUBLIC_CATEGORY_GROUPS.find((group) => group.categories.some((item) => item === canonicalCategory(value)))?.id ?? 'ALL'
@@ -230,13 +231,21 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   // Everything except the group and subcategory, so the group chips can show
   // how many places each has right now and hide the empty ones.
   const baseVisible = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('ro-RO')
-    return businesses.filter((business) =>
-      (city === 'ALL' || (business.city && normalizeCity(business.city) === normalizeCity(city))) &&
-      (!favoritesOnly || favorites.includes(business.slug)) &&
-      (when === 'ANY' || availability === null || Boolean(availability[business.slug]?.days.some((day) => whenDays.includes(day)))) &&
-      (!normalized || [business.name, business.city, business.address, CATEGORY_LABEL[business.category as keyof typeof CATEGORY_LABEL]].some((value) => value?.toLocaleLowerCase('ro-RO').includes(normalized)))
-    )
+    const terms = searchTerms(query)
+    return businesses.flatMap((business) => {
+      if (city !== 'ALL' && (!business.city || normalizeCity(business.city) !== normalizeCity(city))) return []
+      if (favoritesOnly && !favorites.includes(business.slug)) return []
+      const offers = matchOffers(terms, [
+        business.name, business.city, business.address, categoryLabels[canonicalCategory(business.category)],
+      ], business.offers)
+      if (!offers) return []
+      if (when !== 'ANY' && availability !== null) {
+        const free = availability[business.slug]
+        if (!free?.days.some(day => whenDays.includes(day)) || !offers.some(item => item.id === free.serviceId)) return []
+        return [{ ...business, offers: offers.filter(item => item.id === free.serviceId) }]
+      }
+      return [{ ...business, offers }]
+    })
   }, [availability, businesses, city, favorites, favoritesOnly, query, when, whenDays])
   const groupCounts = useMemo(() => {
     const counts: Record<string, number> = {}
@@ -270,19 +279,23 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
     return sections.filter((section) => section.businesses.length > 0)
   }, [activeGroup, category, favoritesOnly, visible])
 
+  const listedCategories = new Set(baseVisible.map(item => canonicalCategory(item.category)))
+  const allCategories = PUBLIC_CATEGORY_GROUPS.flatMap(group => [...group.categories])
+    .filter(value => listedCategories.has(value))
   const displayedCategories = (activeGroup === 'ALL'
-    ? showAllCategories ? PUBLIC_CATEGORY_GROUPS.flatMap((group) => group.categories) : featuredCategories
-    : PUBLIC_CATEGORY_GROUPS.find((group) => group.id === activeGroup)?.categories ?? []
-  ).map((value) => categories.find((item) => item.value === value)!)
+    ? showAllCategories ? allCategories : allCategories.slice(0, 8)
+    : allCategories.filter(value => groupForCategory(value) === activeGroup)
+  ).map(value => categories.find(item => item.value === value)!)
   const selectedGroup = PUBLIC_CATEGORY_GROUPS.find((group) => group.id === activeGroup)
   const whenLabel = when === 'TODAY' ? ' liber azi' : when === 'TOMORROW' ? ' liber mâine' : when === 'WEEKEND' ? ' liber în weekend' : ''
   const resultsTitle = favoritesOnly ? 'Locurile tale favorite'
     : category !== 'ALL' ? `${CATEGORY_LABEL[category]}${city === 'ALL' ? '' : ' în ' + city}`
     : selectedGroup ? `${selectedGroup.label}${city === 'ALL' ? '' : ' în ' + city}`
-    : city === 'ALL' ? 'Descoperă pe BookEasy' : 'Recomandate în ' + city
+    : city === 'ALL' ? 'Descoperă pe BookEasy' : 'Afaceri în ' + city
 
   return (
     <main className="marketplace-page min-h-screen font-sans text-[var(--brand-ink)]">
+      <AdPreferences />
       <header className="marketplace-header">
         <div className="marketplace-container flex h-[76px] items-center justify-between gap-4">
           <Link href="/descopera" className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand-teal-dark)]" aria-label="BookEasy — pagina principală">
@@ -330,7 +343,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <h1 id="marketplace-hero-heading" className="marketplace-headline">
               Programari online. <span>Servicii aproape de tine.</span>
             </h1>
-            <p className="marketplace-hero-description">Rezervari online la saloane, clinici si alte afaceri locale. Alege orasul, serviciul si ora potrivita.</p>
+            <p className="marketplace-hero-description">Rezervari online la afaceri locale. Cauta un serviciu, compara duratele si verifica orele libere.</p>
             <div className="marketplace-hero-benefits" aria-label="Avantaje BookEasy">
               <span><CalendarDays size={19} aria-hidden="true" />Rezervare rapidă</span>
               <span><ShieldCheck size={19} aria-hidden="true" />Afaceri locale</span>
@@ -360,7 +373,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <div className="marketplace-search-icon"><Search size={22} aria-hidden="true" /></div>
             <div className="min-w-0 flex-1">
               <label htmlFor="marketplace-query" className="marketplace-field-label">CE VREI SĂ DESCOPERI?</label>
-              <input id="marketplace-query" ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Saloane, masaj, clinică, eveniment..." type="search" className="marketplace-input" />
+              <input id="marketplace-query" ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Serviciu, afacere sau adresă…" type="search" className="marketplace-input" />
             </div>
           </div>
 
@@ -382,12 +395,14 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <p className="marketplace-kicker">EXPLOREAZĂ PRIN CATEGORII</p>
             <h2 id="marketplace-categories-title" className="marketplace-section-title">Ce vrei să descoperi?</h2>
           </div>
-          <button type="button" onClick={() => { setShowAllCategories(!showAllCategories); setActiveGroup('ALL'); setCategory('ALL') }} className="marketplace-categories-toggle" aria-expanded={showAllCategories}>
-            {showAllCategories ? 'Vezi mai puține' : 'Vezi toate categoriile'} <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          {allCategories.length > 8 ? (
+            <button type="button" onClick={() => { setShowAllCategories(!showAllCategories); setActiveGroup('ALL'); setCategory('ALL') }} className="marketplace-categories-toggle" aria-expanded={showAllCategories}>
+              {showAllCategories ? 'Vezi mai puține' : 'Vezi toate categoriile'} <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          ) : <Link href="/stiai-ca" className="marketplace-categories-toggle">Ghiduri <ArrowRight size={16} aria-hidden="true" /></Link>}
         </div>
         <div className="marketplace-category-groups" aria-label="Grupe de categorii">
-          <button type="button" onClick={() => selectGroup('ALL')} aria-pressed={activeGroup === 'ALL'} className={'marketplace-category-group' + (activeGroup === 'ALL' ? ' is-active' : '')}>Recomandate</button>
+          <button type="button" onClick={() => selectGroup('ALL')} aria-pressed={activeGroup === 'ALL'} className={'marketplace-category-group' + (activeGroup === 'ALL' ? ' is-active' : '')}>Toate</button>
           {shownGroups.map((group) => <button key={group.id} type="button" onClick={() => selectGroup(group.id)} aria-pressed={activeGroup === group.id} className={'marketplace-category-group' + (activeGroup === group.id ? ' is-active' : '')}>{group.label}</button>)}
         </div>
         <div className={'marketplace-category-cards' + (showAllCategories ? ' is-expanded' : '')}>
@@ -406,7 +421,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <h2 id="marketplace-results-title" className="marketplace-section-title">
               {resultsTitle}
             </h2>
-            <p className="marketplace-results-summary">{visible.length} {visible.length === 1 ? 'loc' : 'locuri'}{whenLabel || ' disponibile'} {city === 'ALL' ? 'pe platformă' : 'în ' + city}</p>
+            <p className="marketplace-results-summary">{visible.length} {visible.length === 1 ? 'loc' : 'locuri'}{visible.length === 1 ? whenLabel : whenLabel.replace(' liber ', ' libere ')} {city === 'ALL' ? 'pe platformă' : 'în ' + city}</p>
           </div>
           <button type="button" onClick={() => { if (favoritesOnly) { setFavoritesOnly(false); showResults() } else { showFavorites() } }} aria-pressed={favoritesOnly} className={'marketplace-favorites-filter' + (favoritesOnly ? ' is-active' : '')}>
             <Heart size={17} fill={favoritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -427,11 +442,14 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             onChange={(event) => event.target.value ? chooseCategory(event.target.value as Category) : setCategory('ALL')}>
             <option value="">Subcategorie</option>
             {shownGroups.filter((group) => activeGroup === 'ALL' || group.id === activeGroup).map((group) => <optgroup key={group.id} label={group.label}>
-              {group.categories.map((value) => <option key={value} value={value}>{CATEGORY_LABEL[value]}</option>)}
+              {group.categories.filter(value => listedCategories.has(value) || value === category).map((value) => <option key={value} value={value}>{CATEGORY_LABEL[value]}</option>)}
             </optgroup>)}
           </select>
         </div>
 
+        {when === 'ANY' ? <OfferComparison listings={visible} /> : (
+          <p className="mb-4 text-sm text-gray-600">Filtrul de timp verifică un serviciu per afacere. Pentru toate serviciile și orele, <button type="button" className="font-semibold underline" onClick={() => setWhen('ANY')}>alege orice zi</button>.</p>
+        )}
         {visible.length === 0 ? (
           <div className="marketplace-empty">
             <span className="marketplace-empty-icon"><Search size={27} aria-hidden="true" /></span>
@@ -454,10 +472,13 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                 <div className={'marketplace-business-grid' + (section.label && section.businesses.length > 1 ? ' is-rail' : '')}>
                   {section.businesses.map((business, businessIndex) => {
                     const isFavorite = ready && favorites.includes(business.slug)
-                    const free = availability?.[business.slug]
-                    const firstDay = free?.days[0]
-                    // One labelled ad, as the third card of the first section.
-                    const adAfter = section.id === resultSections[0].id && businessIndex === Math.min(1, section.businesses.length - 1) && !favoritesOnly && !query.trim()
+                    const preview = availability?.[business.slug]
+                    const free = preview && business.offers.some(item => item.id === preview.serviceId) ? preview : undefined
+                    const firstDay = free && (when === 'ANY' || whenDays.includes(free.days[0])) ? free.days[0] : undefined
+                    const offer = business.offers.find(item => item.id === free?.serviceId) ?? business.offers[0]
+                    const adAfter = section.id === resultSections[0].id && businessIndex === 1 &&
+                      showDiscoveryAd({ city, group: activeGroup, category, when, query, favoritesOnly },
+                        section.id, section.businesses.filter(item => item.offers.length > 0).length)
                     return (
                       <Fragment key={business.slug}>
                       <article className="marketplace-business-card">
@@ -475,10 +496,13 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                             {business.rating !== null && Boolean(business.reviewCount) && <span className="marketplace-rating"><Star size={15} fill="currentColor" aria-hidden="true" />{business.rating.toFixed(1)}</span>}
                           </div>
                           <p className="marketplace-business-address"><MapPin size={16} className="shrink-0" aria-hidden="true" /><span>{business.city || business.address || 'România'}</span></p>
+                          {offer && <p className="mt-2 break-words text-sm text-gray-700">
+                            <strong>{offer.name}</strong>{offerDetails(offer) && <span className="block text-xs text-gray-600">{offerDetails(offer)}</span>}
+                          </p>}
                           <div className="marketplace-business-actions">
-                            {business.canBook && availability === null ? (
+                            {offer && availability === null ? (
                               <div className="marketplace-slots-loading" aria-hidden="true"><span /><span /><span /></div>
-                            ) : business.canBook && free && firstDay ? (
+                            ) : offer && free && firstDay ? (
                               <div className="marketplace-slots">
                                 <p className="marketplace-slots-day">{dayHeading(firstDay, today)}</p>
                                 <div className="marketplace-slots-row">
@@ -490,8 +514,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                                 </div>
                               </div>
                             ) : (
-                              <Link href={business.canBook ? bookingHref(business.slug, undefined) : '/' + business.slug} className="marketplace-book-button">
-                                {business.canBook ? 'Vezi orele libere' : 'Vezi profilul'} <ArrowRight size={17} aria-hidden="true" />
+                              <Link href={offer ? offerHref(business.slug, offer.id) : '/' + business.slug} className="marketplace-book-button">
+                                {offer ? 'Vezi orele libere' : 'Vezi profilul'} <ArrowRight size={17} aria-hidden="true" />
                               </Link>
                             )}
                           </div>

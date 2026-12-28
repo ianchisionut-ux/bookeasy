@@ -7,11 +7,11 @@ import { PUBLIC_CATEGORY_GROUPS } from '@/lib/business-categories'
 import { CATEGORY_SEO, curiositiesPath } from '@/lib/category-seo'
 import { CURIOSITIES } from '@/lib/curiosities'
 import { jsonLd, publicMetadata, SITE_URL } from '@/lib/seo'
-import { curiosityHeadline } from './curiosity-card'
+import { BOOKING_GUIDES } from '@/lib/booking-guides'
 
 export const metadata: Metadata = publicMetadata(
-  'Știai că? Curiozități din 28 de domenii | BookEasy',
-  'Curiozități scurte și verificate despre păr, unghii, sport, animale, mașini, sănătate și altele, câte trei pe domeniu, de la BookEasy.',
+  'Ghiduri pentru programări și rezervări online | BookEasy',
+  'Află ce serviciu să alegi, cum să estimezi durata și ce să întrebi înainte de rezervare. Exemple practice și mesaje personalizate pentru 28 de domenii.',
   '/stiai-ca',
 )
 
@@ -22,14 +22,14 @@ export default function CuriositiesIndex() {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Descoperă', item: `${SITE_URL}/descopera` },
-      { '@type': 'ListItem', position: 2, name: 'Știai că?', item: `${SITE_URL}/stiai-ca` },
+      { '@type': 'ListItem', position: 2, name: 'Ghiduri de programare', item: `${SITE_URL}/stiai-ca` },
     ],
   }
   const list = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: 'Știai că? Curiozități BookEasy pe domenii',
-    itemListElement: CURIOSITIES.map((item, index) => ({ '@type': 'ListItem', position: index + 1, url: `${SITE_URL}${curiositiesPath(item.category)}`, name: `Curiozități despre ${item.topic}` })),
+    name: 'Ghiduri de programare BookEasy',
+    itemListElement: CURIOSITIES.map((item, index) => ({ '@type': 'ListItem', position: index + 1, url: `${SITE_URL}${curiositiesPath(item.category)}`, name: BOOKING_GUIDES[item.category].title })),
   }
 
   return (
@@ -38,9 +38,9 @@ export default function CuriositiesIndex() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(list) }} />
       <PublicHeader />
       <main className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pt-10">
-        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)]"><Lightbulb size={18} aria-hidden="true" />Știai că?</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Curiozități din 28 de domenii</h1>
-        <p className="mt-3 max-w-3xl text-base leading-relaxed text-gray-700">Câte trei lucruri scurte despre fiecare tip de activitate cu programare de pe BookEasy: de la cât crește părul într-o lună până la de ce se tem câinii de artificii. Fiecare domeniu are pagina lui, cu legături către afacerile din orașul tău.</p>
+        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--brand-teal-dark)]"><Lightbulb size={18} aria-hidden="true" />Ghiduri de programare</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Ce să verifici înainte de rezervare</h1>
+        <p className="mt-3 max-w-3xl text-base leading-relaxed text-gray-700">Alege domeniul, citește exemplul practic și bifează întrebările care te interesează. Le poți copia într-un singur mesaj pentru afacere.</p>
 
         <div className="mt-8 space-y-10">
           {PUBLIC_CATEGORY_GROUPS.map((group) => {
@@ -54,9 +54,9 @@ export default function CuriositiesIndex() {
                     <li key={item.category}>
                       <Link href={curiositiesPath(item.category)} className="card group flex h-full flex-col p-5 hover:border-[var(--brand-teal-dark)]">
                         <span className="text-sm font-medium text-[var(--brand-teal-dark)]">{CATEGORY_SEO[item.category].plural}</span>
-                        <span className="mt-1 text-lg font-semibold">Curiozități despre {item.topic}</span>
-                        <span className="mt-2 text-sm text-gray-600">{curiosityHeadline(item.facts[0])}…</span>
-                        <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-sm font-semibold text-[var(--brand-teal-dark)]">Citește <ArrowRight size={15} aria-hidden="true" /></span>
+                        <span className="mt-1 text-lg font-semibold">{BOOKING_GUIDES[item.category].title}</span>
+                        <span className="mt-2 text-sm text-gray-600">{BOOKING_GUIDES[item.category].questions[0]}</span>
+                        <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-sm font-semibold text-[var(--brand-teal-dark)]">Deschide ghidul <ArrowRight size={15} aria-hidden="true" /></span>
                       </Link>
                     </li>
                   ))}

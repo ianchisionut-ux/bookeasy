@@ -7,7 +7,9 @@ import { PublicHeader } from '@/components/ui/public-header'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { CATEGORY_LABEL } from '@/lib/business-categories'
 import { prisma } from '@/lib/prisma'
-import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
+import { marketplaceOfferSelect } from '@/lib/public-offers'
+import { publicBookingServices } from '@/lib/public-booking-services'
+import { LocalOffers } from '../local-offers'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCityPath, publicCitySlug, publicMarketplaceWhere, romanianPublicCities, withoutDiacritics } from '@/lib/public-marketplace'
 import { citySeo, jsonLd, onlineBookingAction, publicMetadata, SITE_URL } from '@/lib/seo'
 import { listedMarketplaceCities } from '../listed-cities'
@@ -35,20 +37,14 @@ const loadCity = cache(async (slug: string) => {
     where: { ...publicMarketplaceWhere, city: { in: [...listed.databaseNames] } },
     select: {
       name: true, slug: true, category: true, address: true,
-      ...publicOfferSelect,
-      services: {
-        ...publicOfferSelect.services,
-        select: { ...publicOfferSelect.services.select, name: true },
-        orderBy: { name: 'asc' },
-      },
+      ...marketplaceOfferSelect,
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   }) : []
-  const businesses = rows.map(({ services, resources, ...business }) => ({
-    ...business,
-    canBook: hasPublicOffer({ category: business.category, services, resources }),
-    services: services.slice(0, 3).map(({ name }) => name),
-  }))
+  const businesses = rows.map(({ services, resources, showServicePrices, ...business }) => {
+    const offers = publicBookingServices({ category: business.category, services, resources, showServicePrices })
+    return { ...business, offers, canBook: offers.length > 0, services: offers.slice(0, 3).map(({ name }) => name) }
+  })
   const seo = businesses.length ? citySeo(city.name, businesses.map(({ category }) => category)) : {
     heading: `Servicii in ${city.name}`,
     description: `Momentan nu sunt afaceri cu programari online publicate in ${city.name}. Poti vedea serviciile disponibile in alte orase.`,
@@ -125,7 +121,7 @@ export default async function CityPage({ params }: CityPageProps) {
                       <p className="text-sm font-medium text-[var(--brand-teal-dark)]">{withoutDiacritics(CATEGORY_LABEL[business.category])}</p>
                       <h4 className="mt-1 break-words text-lg font-semibold"><Link href={businessPath} className="hover:underline">{business.name}</Link></h4>
                       <p className="mt-2 flex items-start gap-2 text-sm text-gray-600"><MapPin size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{business.address || city.name}</p>
-                      {business.services.length > 0 && <p className="mt-2 break-words text-sm text-gray-600">{business.services.join(' · ')}</p>}
+                      <LocalOffers slug={business.slug} offers={business.offers} />
                       <div className="mt-auto pt-4">
                         <Link href={business.canBook ? `${businessPath}/rezerva` : businessPath} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
                           {business.canBook ? onlineBookingAction(business.category) : 'Vezi profilul'} <ArrowRight size={16} aria-hidden="true" />
