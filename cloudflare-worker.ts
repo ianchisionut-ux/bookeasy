@@ -115,10 +115,9 @@ export default {
   },
   async scheduled(event: CronEvent, env: WorkerEnv, ctx: WorkerContext) {
     if (env.BOOKEASY_CLOUDFLARE_PREVIEW === 'true' || env.ENABLE_CRON_TRIGGERS !== 'true') return
-    const route = event.cron === '*/5 * * * *'
-      ? '/api/cron/billing-payments'
-      : event.cron === '*/15 * * * *'
-        ? '/api/cron/google-calendar-sync'
+    // BT iPay is reconciled on the payment return; no periodic database wakeup.
+    const route = event.cron === '*/15 * * * *'
+      ? '/api/cron/google-calendar-sync'
       : event.cron === '0 3-7 * * *'
         ? dailyCronRoutes[new Date(event.scheduledTime).getUTCHours()]
         : undefined
