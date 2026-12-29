@@ -37,9 +37,21 @@ async function main() {
   await worker.scheduled(billingCron, { ...env, ENABLE_CRON_TRIGGERS: 'false' }, ctx)
   await worker.scheduled(billingCron, { ...env, BOOKEASY_CLOUDFLARE_PREVIEW: 'true' }, ctx)
   await worker.scheduled({ cron: 'unknown' }, env, ctx)
-  assert.equal(calls.length, 0)
+  await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.UTC(2026, 10, 24, 5) }, env, ctx)
+  assert.equal(calls.length, 0, 'old iPay schedule must not dispatch any request')
+  assert.equal(pending.length, 0, 'old iPay schedule must not enqueue work')
+
+  const { GET: disabledIpayCron } = load('app/api/cron/billing-payments/route.ts', {
+    'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    '@/lib/cron-auth': { isAuthorizedCronRequest: req => req.headers.get('authorization') === 'Bearer test-only' },
+    '@/lib/billing-ipay-reconciliation': new Proxy({}, { get() { throw new Error('disabled cron must not access reconciliation') } }),
+  })
+  const cronUrl = 'https://bookeasy.ro/api/cron/billing-payments'
+  assert.equal((await disabledIpayCron(new Request(cronUrl))).status, 401)
+  const disabled = await disabledIpayCron(new Request(cronUrl, { headers: { authorization: 'Bearer test-only' } }))
+  assert.equal(disabled.status, 200)
+  assert.deepEqual(await disabled.json(), { checked: 0, confirmed: 0, declined: 0, disabled: true })
   const routes = [
-    ['*/5 * * * *', 0, 'billing-payments'],
     ['*/15 * * * *', 0, 'google-calendar-sync'],
     ['0 3-7 * * *', 3, 'launch-campaign'],
     ['0 3-7 * * *', 4, 'account-cleanup'],
@@ -57,7 +69,7 @@ async function main() {
     assert.equal(call.ctx, ctx)
   }
   const productionConfig = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'))
-  assert.deepEqual(productionConfig.triggers.crons, ['0 3-7 * * *', '*/5 * * * *', '*/15 * * * *'])
+  assert.deepEqual(productionConfig.triggers.crons, ['0 3-7 * * *', '*/15 * * * *'])
   const previewConfig = JSON.parse(fs.readFileSync('wrangler.preview.jsonc', 'utf8'))
   assert.equal(previewConfig.routes, undefined)
   assert.equal(previewConfig.triggers, undefined)
