@@ -70,12 +70,16 @@ export async function reconcileIpayBusiness(business: Awaited<ReturnType<typeof 
         // Rolling back is essential if the period changed after it was read.
         if (updatedPeriod.count !== 1) throw new Error('Perioada campaniei s-a modificat în timpul reconcilierii.')
       }
-      if (business.billingSuspendedAt) {
-        const overdue = enrollment && !enrollment.cancelledAt
-          ? await tx.launchBillingPeriod.count({ where: { enrollmentId: enrollment.id, amountMinor: { gt: 0 }, paidAt: null, startsAt: { lte: new Date(paidAt.getTime() - 15 * 86400000) } } })
-          : 0
-        if (!overdue) await tx.business.updateMany({ where: { id: business.id, billingIpayOrderId: business.billingIpayOrderId }, data: { accountActive: true, billingSuspendedAt: null } })
-      }
+      // The daily billing job may have suspended this business after the
+      // bank request started. Inspect the current row through a conditional
+      // write, not the pre-bank snapshot; never undo a manual disable.
+      const overdue = enrollment && !enrollment.cancelledAt
+        ? await tx.launchBillingPeriod.count({ where: { enrollmentId: enrollment.id, amountMinor: { gt: 0 }, paidAt: null, startsAt: { lte: new Date(paidAt.getTime() - 15 * 86400000) } } })
+        : 0
+      if (!overdue) await tx.business.updateMany({
+        where: { id: business.id, billingIpayOrderId: business.billingIpayOrderId, billingStatus: 'PLATIT', billingIpayPaymentState: 'DEPOSITED', billingSuspendedAt: { not: null } },
+        data: { accountActive: true, billingSuspendedAt: null },
+      })
       return true
     }, { timeout: 20000 })
     if (updated) return 'confirmed' as const
