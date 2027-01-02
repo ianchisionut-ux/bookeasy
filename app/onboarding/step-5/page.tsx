@@ -54,7 +54,7 @@ export default function OnboardingStep5() {
       </p>
 
       <div className="rounded-xl bg-[var(--accent-soft)] p-4 text-sm leading-relaxed text-[var(--brand-ink)]">
-        {!info ? 'Se încarcă abonamentul…' : info.freeUntilNotice ? 'Activarea și folosirea contului sunt gratuite, fără termen stabilit. Orice plan plătit viitor necesită notificare prealabilă și acceptarea ta.' : info.freeMonths > 0 ? `Oferta deja asociată: ${info.freeMonths} luni gratuite de la finalizarea configurării.` : info.billingStatus==='GRATUIT' ? 'Plan gratuit, fără abonament lunar.' : `Abonamentul asociat: ${info.billingAmount===null?'tarif stabilit separat':info.billingAmount+' lei/lună'}. Dacă ai un cod promoțional, îl poți introduce mai jos. Fără debitare automată.`}
+        {!info ? 'Se încarcă abonamentul…' : info.freeUntilNotice ? 'Activarea și folosirea contului sunt gratuite, fără termen stabilit. Orice plan plătit viitor necesită notificare prealabilă și acceptarea ta.' : info.freeMonths > 0 ? `Oferta deja asociată: ${info.freeMonths} ${info.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'} de la finalizarea configurării.` : info.billingStatus==='GRATUIT' ? 'Plan gratuit, fără abonament lunar.' : `Abonamentul asociat: ${info.billingAmount===null?'tarif stabilit separat':info.billingAmount+' lei/lună'}. Dacă ai un cod promoțional, îl poți introduce mai jos. Fără debitare automată.`}
       </div>
 
       {info && !info.freeUntilNotice && info.freeMonths === 0 && <div className="mt-5"><PromoCodeField value={promoCode} onChange={setPromoCode} open={info.launchOpen} accepted={promoAccepted} onAcceptedChange={setPromoAccepted} onValidated={setPromoOffer} /></div>}

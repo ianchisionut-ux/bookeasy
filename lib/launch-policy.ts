@@ -56,7 +56,7 @@ export function launchAdminSummary(enrollment: LaunchState, now = new Date()) {
   const view = launchView(enrollment, now)
   if (view.stage === 'MANUAL') return 'Facturare manuală'
   if (enrollment.freeUntilNotice) return 'Gratuit · fără termen stabilit'
-  if (view.stage === 'ONBOARDING') return enrollment.freeMonths + ' luni gratuite după configurare'
+  if (view.stage === 'ONBOARDING') return `${enrollment.freeMonths} ${enrollment.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'} după configurare`
   const date = (value: string) => new Date(value).toLocaleDateString('ro-RO', {timeZone:'Europe/Bucharest'})
   if (view.stage === 'FREE' && view.freeEndsAt) return 'Gratuit până la ' + date(view.freeEndsAt)
   return view.currentMinor / 100 + ' lei · perioada începută la ' + date(launchMonth(enrollment.activatedAt!, view.cycle).toISOString())

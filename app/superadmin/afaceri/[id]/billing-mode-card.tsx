@@ -57,7 +57,7 @@ export default function BillingModeCard({ businessId, initialMode, initialPlanNa
     {mode === 'CAMPAIGN' && <label className="mt-4 block text-sm">Campanie
       <select className="input-field mt-1 w-full" value={campaignId} onChange={event => setCampaignId(event.target.value)}>
         <option value="">Alege codul promoțional</option>
-        {campaigns.filter(c => c.open || c.id === initialCampaignId).map(c => <option key={c.id} value={c.id}>{c.name} · {c.code} · {c.freeUntilNotice?'Gratuit, fără termen':`${c.freeMonths} luni gratuite`}{c.open ? '' : ' (închisă)'}</option>)}
+        {campaigns.filter(c => c.open || c.id === initialCampaignId).map(c => <option key={c.id} value={c.id}>{c.name} · {c.code} · {c.freeUntilNotice?'Gratuit, fără termen':`${c.freeMonths} ${c.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'}`}{c.open ? '' : ' (închisă)'}</option>)}
       </select>
     </label>}
     <div className="mt-4 flex flex-wrap items-center gap-3">

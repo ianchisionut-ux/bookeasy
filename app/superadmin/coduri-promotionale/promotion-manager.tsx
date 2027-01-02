@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { ArrowRight, BarChart3 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { QRCodeSVG } from 'qrcode.react'
@@ -20,6 +22,26 @@ type Campaign = {
 }
 type FunnelRow = { promoCode: string; utmCampaign: string; step: 'view' | 'start' | 'blocked' | 'submit' | 'rejected' | 'connection_error' | 'created'; count: number }
 type CampaignTarget = { id: string; archived: boolean }
+
+const funnelSteps = [
+  ['view', 'Vizite'],
+  ['start', 'Formulare începute'],
+  ['submit', 'Formulare trimise'],
+  ['created', 'Conturi create'],
+] as const
+
+function CampaignReportLink({ code }: { code: string }) {
+  return (
+    <Link
+      href={`/superadmin/inscrieri?promo=${encodeURIComponent(code)}`}
+      prefetch={false}
+      aria-label={`Statistici pentru codul ${code}`}
+      className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline"
+    >
+      <BarChart3 size={15} aria-hidden />Statistici
+    </Link>
+  )
+}
 
 const blank = {
   name: '', code: '', freeMonths: 2, freeUntilNotice: true, regularMinor: 5500,
@@ -172,12 +194,10 @@ export default function PromotionManager() {
     }
   }
 
-  const funnelGroups = Object.values(funnel.reduce<Record<string, { promoCode: string; utmCampaign: string; view: number; start: number; blocked: number; submit: number; rejected: number; connection_error: number; created: number }>>((groups, row) => {
-    const key = `${row.promoCode}:${row.utmCampaign}`
-    const group = groups[key] ??= { promoCode: row.promoCode, utmCampaign: row.utmCampaign, view: 0, start: 0, blocked: 0, submit: 0, rejected: 0, connection_error: 0, created: 0 }
-    group[row.step] += row.count
-    return groups
-  }, {}))
+  const totals = funnel.reduce<Record<FunnelRow['step'], number>>((counts, row) => {
+    counts[row.step] += row.count
+    return counts
+  }, { view: 0, start: 0, blocked: 0, submit: 0, rejected: 0, connection_error: 0, created: 0 })
 
   return <div className="grid items-start gap-6 xl:grid-cols-[minmax(300px,420px)_1fr]">
     <form id="promotion-form" onSubmit={save} className="card space-y-4 p-5">
@@ -238,8 +258,11 @@ export default function PromotionManager() {
           <div>
             <h2 className="text-lg font-semibold">{c.name}</h2>
             <p className="mt-1 font-mono font-semibold text-teal-700">{c.code}</p>
-            <p className="mt-3 text-sm">{c.freeUntilNotice ? 'Gratuit · fără termen stabilit' : `${c.freeMonths} luni gratuite, apoi ${c.regularMinor / 100} lei/lună`}</p>
-            <p className="mt-2 text-sm text-gray-500">{c.enrollments} afaceri înscrise</p>
+            <p className="mt-3 text-sm">{c.freeUntilNotice ? 'Gratuit · fără termen stabilit' : `${c.freeMonths} ${c.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'}, apoi ${c.regularMinor / 100} lei/lună`}</p>
+            <div className="flex flex-wrap items-center gap-x-3">
+              <p className="ui-muted text-sm">{c.enrollments} {c.enrollments === 1 ? 'afacere înscrisă' : 'afaceri înscrise'}</p>
+              <CampaignReportLink code={c.code} />
+            </div>
             <dl className="my-3 space-y-1 text-xs text-gray-500">
               <div>Început înscrieri: {date(c.startsAt)}</div><div>Final înscrieri: {date(c.endsAt)}</div>
             </dl>
@@ -262,9 +285,10 @@ export default function PromotionManager() {
           {archivedCampaigns.map(c => <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div>
               <p className="font-medium">{c.name} <span className="font-mono text-sm text-teal-700">{c.code}</span></p>
-              <p className="text-xs text-gray-500">{c.enrollments} afaceri înscrise · arhivată la {date(c.deletedAt)}</p>
+              <p className="text-xs text-gray-500">{c.enrollments} {c.enrollments === 1 ? 'afacere înscrisă' : 'afaceri înscrise'} · arhivată la {date(c.deletedAt)}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
+              <CampaignReportLink code={c.code} />
               <button type="button" disabled={busy} className="btn-secondary min-h-11 text-sm" onClick={() => startEditing({ id: c.id, archived: true }, c)}>Restaurează {c.code}</button>
               <button type="button" disabled={busy} aria-label={`Șterge definitiv ${c.code}`} className="min-h-11 px-2 text-sm text-red-700 underline" onClick={() => void remove(c, true)}>Șterge definitiv</button>
             </div>
@@ -274,21 +298,28 @@ export default function PromotionManager() {
       <p className="text-xs text-gray-500">Oprirea sau expirarea unui cod blochează doar înscrierile noi. Afacerile înscrise își păstrează gratuitatea acordată.</p>
     </section>
 
-    <section className="card p-5 xl:col-span-2">
-      <h2 className="text-lg font-semibold">Traseul înscrierilor · ultimele 7 zile</h2>
-      <p className="mt-1 text-xs text-gray-500">Contoare agregate, nu persoane unice. Blocat înseamnă verificare eșuată a codului sau formular invalid/incomplet; respins înseamnă răspuns fără succes al serverului. Contul creat se numără înainte de autentificarea automată. Datele apar de la activarea măsurării.</p>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left text-sm">
-          <thead><tr className="border-b text-gray-500">
-            <th className="pb-2">Cod / campanie UTM</th><th className="pb-2">Vizite</th><th className="pb-2">Formular început</th><th className="pb-2">Blocat</th><th className="pb-2">Trimis</th><th className="pb-2">Respins</th><th className="pb-2">Eroare conexiune</th><th className="pb-2">Cont creat</th>
-          </tr></thead>
-          <tbody>{funnelGroups.map(group => <tr key={`${group.promoCode}:${group.utmCampaign}`} className="border-b last:border-0">
-            <td className="py-2 font-medium">{group.promoCode} <span className="block text-xs font-normal text-gray-500">{group.utmCampaign}</span></td>
-            <td>{group.view}</td><td>{group.start}</td><td>{group.blocked}</td><td>{group.submit}</td><td>{group.rejected}</td><td>{group.connection_error}</td><td className="font-semibold">{group.created}</td>
-          </tr>)}</tbody>
-        </table>
-        {loaded && !funnelGroups.length && <p className="py-4 text-sm text-gray-500">Nu există încă date de măsurare.</p>}
+    <section className="card p-4 sm:p-5 xl:col-span-2" aria-labelledby="signup-summary">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id="signup-summary" className="text-lg font-semibold">Înscrieri · ultimele 7 zile</h2>
+        <Link href="/superadmin/inscrieri" prefetch={false} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--accent)] hover:underline">
+          Vezi raportul complet <ArrowRight size={16} aria-hidden />
+        </Link>
       </div>
+      {!loaded ? <p className="ui-muted text-sm">{error ? 'Statistici indisponibile.' : 'Se încarcă statisticile…'}</p> : !funnel.length ? (
+        <p className="ui-muted text-sm">Nu există încă date de măsurare.</p>
+      ) : (
+        <>
+          <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {funnelSteps.map(([step, label]) => (
+              <div key={step} className={`rounded-xl p-3 ${step === 'created' ? 'bg-[var(--accent-soft)]' : 'bg-[var(--surface-muted)]'}`}>
+                <dt className="ui-muted text-xs">{label}</dt>
+                <dd className="mt-1 text-xl font-bold tabular-nums">{totals[step].toLocaleString('ro-RO')}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="ui-muted mt-3 text-xs">Totaluri pentru toate sursele. O persoană poate genera mai multe vizite.</p>
+        </>
+      )}
     </section>
   </div>
 }

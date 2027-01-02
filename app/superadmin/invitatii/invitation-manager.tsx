@@ -275,7 +275,7 @@ export default function InvitationManager() {
         <select className="input-field mt-1 w-full" value={campaignCode} onChange={event => setPromoCode(event.target.value)} disabled={locked || !!edit}>
           <option value="">Fără cod promoțional</option>
           {campaignCode && !promotions.some(promotion => promotion.code === campaignCode) && <option value={campaignCode}>{campaignCode}</option>}
-          {promotions.map(promotion => <option key={promotion.code} value={promotion.code}>{promotion.code} · {promotion.name} · {promotion.freeUntilNotice ? 'Gratuit, fără termen stabilit' : `${promotion.freeMonths} luni gratuite`}</option>)}
+          {promotions.map(promotion => <option key={promotion.code} value={promotion.code}>{promotion.code} · {promotion.name} · {promotion.freeUntilNotice ? 'Gratuit, fără termen stabilit' : `${promotion.freeMonths} ${promotion.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'}`}</option>)}
         </select>
       </label>}
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2 sm:grid-cols-2">

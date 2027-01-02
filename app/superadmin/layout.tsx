@@ -10,6 +10,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } }
 
 const NAV_ITEMS = [
   { href: '/superadmin/afaceri', label: 'Afaceri', icon: 'afaceri' },
+  { href: '/superadmin/inscrieri', label: 'Înscrieri și statistici', icon: 'statistici' },
   { href: '/superadmin/invitatii', label: 'Invitații afaceri', icon: 'email' },
   { href: '/superadmin/planuri', label: 'Planuri și prețuri', icon: 'servicii' },
   { href: '/superadmin/coduri-promotionale', label: 'Coduri promoționale', icon: 'servicii' },

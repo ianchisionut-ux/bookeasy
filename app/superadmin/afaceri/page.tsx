@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
-import { CheckCircle2, ChevronLeft, ChevronRight, Mail, Search } from 'lucide-react'
+import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Mail, Search } from 'lucide-react'
 import styles from './business-list.module.css'
 import Link from 'next/link'
 import BusinessRowActions from './business-row-actions'
@@ -47,7 +47,12 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
     <div className={`dashboard-page ${styles.directory}`}>
       <header className={styles.header}>
         <div>
-          <h1>Afaceri</h1>
+          <div className="flex flex-wrap items-center gap-x-4">
+            <h1>Afaceri</h1>
+            <Link href="/superadmin/inscrieri" prefetch={false} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline">
+              <BarChart3 size={16} aria-hidden />Înscrieri și statistici
+            </Link>
+          </div>
           <p className={styles.hint}>{count} {count === 1 ? 'afacere' : 'afaceri'} în selecție · Pagina {page} din {totalPages}</p>
         </div>
         <div className={styles.headerActions}>
