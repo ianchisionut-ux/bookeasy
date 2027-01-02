@@ -329,6 +329,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const displayedCategories = (showAllCategories ? allCategories : allCategories.slice(0, 8)).map(value => categories.find(item => item.value === value)!)
   const selectedGroup = PUBLIC_CATEGORY_GROUPS.find((group) => group.id === activeGroup)
   const whenLabel = when === 'TODAY' ? ' liber azi' : when === 'TOMORROW' ? ' liber mâine' : when === 'WEEKEND' ? ' liber în weekend' : ''
+  const resultsSummary = visible.length + (visible.length === 1 ? ' loc' + whenLabel : ' locuri' + whenLabel.replace(' liber ', ' libere ')) +
+    (city === 'ALL' ? ' pe platformă' : ' în ' + city)
   const resultsTitle = favoritesOnly ? 'Locurile tale favorite'
     : category !== 'ALL' ? `${CATEGORY_LABEL[category]}${city === 'ALL' ? '' : ' în ' + city}`
     : selectedGroup ? `${selectedGroup.label}${city === 'ALL' ? '' : ' în ' + city}`
@@ -450,7 +452,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <h2 id="marketplace-results-title" className="marketplace-section-title">
               {resultsTitle}
             </h2>
-            <p role="status" className="marketplace-results-summary">{visible.length} {visible.length === 1 ? 'loc' : 'locuri'}{visible.length === 1 ? whenLabel : whenLabel.replace(' liber ', ' libere ')} {city === 'ALL' ? 'pe platformă' : 'în ' + city}</p>
+            <p role="status" className="marketplace-results-summary">{resultsSummary}</p>
           </div>
           <button type="button" onClick={() => { if (favoritesOnly) { setFavoritesOnly(false); showResults() } else { showFavorites() } }} aria-pressed={favoritesOnly} className={'marketplace-favorites-filter' + (favoritesOnly ? ' is-active' : '')}>
             <Heart size={17} fill={favoritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
