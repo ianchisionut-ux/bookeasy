@@ -171,6 +171,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [ready, setReady] = useState(false)
   const [availability, setAvailability] = useState<Record<string, Availability> | null>(null)
+  const [bookable, setBookable] = useState<Set<string>>(() => new Set())
   const [availabilityFailed, setAvailabilityFailed] = useState(false)
   const [when, setWhen] = useState<When>('ANY')
   const [today, setToday] = useState(() => bucharestDayFormatter.format(new Date()))
@@ -230,7 +231,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
     const controller = new AbortController()
     fetch('/api/public/discover-availability', { signal: controller.signal })
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('availability')))
-      .then((data: { businesses?: Record<string, Availability>; generatedAt?: string }) => {
+      .then((data: { businesses?: Record<string, Availability>; bookable?: string[]; generatedAt?: string }) => {
+        setBookable(new Set(data.bookable ?? Object.keys(data.businesses ?? {})))
         setAvailability(data.businesses ?? {})
         setToday(bucharestDayFormatter.format(new Date()))
       })
@@ -569,7 +571,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           <X size={15} aria-hidden="true" /> Toate categoriile
         </button>}
 
-        {canCompare && <OfferComparison listings={visible} open={comparisonOpen} />}
+        {canCompare && <OfferComparison listings={visible} open={comparisonOpen} bookable={bookable} />}
         {when !== 'ANY' && (
           <p className="mb-4 text-sm text-gray-600">Filtrul de timp verifică un serviciu per afacere. Pentru toate serviciile și orele, <button type="button" className="font-semibold underline" onClick={() => setWhen('ANY')}>alege orice zi</button>.</p>
         )}
@@ -596,6 +598,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                   {section.businesses.map((business, businessIndex) => {
                     const stay = isAccommodationCategory(business.category)
                     const isFavorite = ready && favorites.includes(business.slug)
+                    const canBook = bookable.has(business.slug)
                     const preview = availability?.[business.slug]
                     const free = preview && business.offers.some(item => item.id === preview.serviceId) ? preview : undefined
                     const firstDay = free && (when === 'ANY' || whenDays.includes(free.days[0])) ? free.days[0] : undefined
@@ -640,8 +643,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                                 </div>
                               </div>
                             ) : (
-                              <Link href={offer ? offerHref(business.slug, offer.id) : '/' + business.slug} className="marketplace-book-button">
-                                {offer ? 'Vezi orele libere' : 'Vezi profilul'} <ArrowRight size={17} aria-hidden="true" />
+                              <Link href={canBook && offer ? offerHref(business.slug, offer.id) : '/' + business.slug} className="marketplace-book-button">
+                                {canBook && offer ? 'Vezi orele libere' : 'Vezi profilul'} <ArrowRight size={17} aria-hidden="true" />
                               </Link>
                             )}
                           </div>

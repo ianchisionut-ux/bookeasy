@@ -645,6 +645,16 @@ async function testDiscovery() {
     '@/components/marketplace-hero-videos': () => null, '@/components/client-install-banner': () => null,
     '@/components/discover-ad': load('components/discover-ad.tsx', { '@/lib/adsense': load('lib/adsense.ts') }),
   }
+  const { OfferComparison } = load('app/descopera/offer-comparison.tsx', {
+    ...common, 'next/link': ({ children, href }) => createElement('a',{href},children),
+  })
+  const compare = renderToStaticMarkup(createElement(OfferComparison, {
+    open:true, bookable: new Set(['active']),
+    listings: ['active','paused'].map(slug => ({slug,name:slug, city:'Zalău',offers:[{name:'Tuns',id:'s',price:null,durationMin:30}]})),
+  }))
+  assert.match(compare,/href="\/active\/rezerva\?serviciu=s"/)
+  assert.match(compare,/href="\/paused"/)
+  assert.doesNotMatch(compare,/\/paused\/rezerva/)
   const client = load('app/descopera/marketplace-client.tsx', {
     '@/components/interface-language': { LanguageSwitch: () => 'EN' },
     ...common, './offer-comparison': load('app/descopera/offer-comparison.tsx', common),

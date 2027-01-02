@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 // visitor for two minutes: first from this isolate's memory, then from the
 // Cloudflare edge cache, and only then from the database.
 const TTL_SECONDS = 120
-const CACHE_KEY = 'https://www.bookeasy.ro/__cache/discover-availability-v2'
+const CACHE_KEY = 'https://www.bookeasy.ro/__cache/discover-availability-v3'
 let memory: { at: number; body: string } | null = null
 
 type EdgeCache = { match(key: string): Promise<Response | undefined>; put(key: string, response: Response): Promise<void> }
@@ -25,7 +25,7 @@ function respond(body: string) {
   })
 }
 
-async function compute(): Promise<Record<string, DiscoverAvailability>> {
+async function compute(): Promise<{ businesses: Record<string, DiscoverAvailability>; bookable: string[] }> {
   const now = new Date()
   const window = discoverWindow(now)
   const listed = await prisma.business.findMany({
@@ -37,7 +37,7 @@ async function compute(): Promise<Record<string, DiscoverAvailability>> {
   })
   const agreements = await getDpaStates(listed.map(b => b.id))
   const businesses = listed.filter(b => agreements.get(b.id)?.allowed)
-  if (businesses.length === 0) return {}
+  if (businesses.length === 0) return { businesses: {}, bookable: [] }
   const businessId = { in: businesses.map((business) => business.id) }
   const range = { startAt: { lt: new Date(window.end) }, endAt: { gt: new Date(window.start) } }
   const [workingHours, services, resources, bookings, blocked] = await Promise.all([
@@ -50,7 +50,10 @@ async function compute(): Promise<Record<string, DiscoverAvailability>> {
     }),
     prisma.blockedSlot.findMany({ where: { businessId, ...range }, select: { businessId: true, startAt: true, endAt: true } }),
   ])
-  return computeDiscoverAvailability({ businesses, workingHours, services, resources, bookings, blocked }, now)
+  return {
+    businesses: computeDiscoverAvailability({ businesses, workingHours, services, resources, bookings, blocked }, now),
+    bookable: businesses.map(b => b.slug),
+  }
 }
 
 export async function GET() {
@@ -66,7 +69,7 @@ export async function GET() {
   }
 
   try {
-    const body = JSON.stringify({ generatedAt: new Date(now).toISOString(), businesses: await compute() })
+    const body = JSON.stringify({ generatedAt: new Date(now).toISOString(), ...await compute() })
     memory = { at: now, body }
     await cache?.put(CACHE_KEY, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${TTL_SECONDS}` } })).catch(() => undefined)
     return respond(body)

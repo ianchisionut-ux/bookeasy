@@ -174,7 +174,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <span>{agreement.outdated ? 'Furnizorul de găzduire s-a schimbat de la Vercel la Cloudflare. Consultă acordul actualizat în Setări. Poți transmite obiecții la contact@bookeasy.ro.' :
           agreement.pending ? 'Programările noi sunt oprite până la contrasemnarea acordului GDPR de către BookEasy.' :
           'Programările noi sunt oprite până la validarea acordului GDPR. Cele existente rămân accesibile.'}</span>
-        {((session as any).role === 'OWNER' || isSuperAdmin) && <a className="font-semibold underline" href="/dashboard/setari#contracte">Verifică acordul</a>}
+        {((session as any).role === 'OWNER' || isSuperAdmin) && <Link className="font-semibold underline" href="/dashboard/setari#contracte">Verifică acordul</Link>}
       </div>}
       {children}
     </ResponsiveShell>
