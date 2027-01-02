@@ -210,7 +210,9 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
           entries={(['SERVICES', 'DPA'] as const).map((type) => {
             const document = buildContractDocument(business, type)
             const latest = signatures.find((signature) => signature.type === type)
-            return { type, document, hash: documentHash(document), missing: contractMissingFields(business, type), signed: latest ? {
+            const hostingNotice = type === 'DPA' && agreement?.outdated && agreement.signedId
+              ? { contractId: agreement.signedId, readAt: agreement.noticeReadAt } : undefined
+            return { type, document, hostingNotice, hash: documentHash(document), missing: contractMissingFields(business, type), signed: latest ? {
               id: latest.id, hash: latest.documentHash,
               customerSignedAt: latest.customerSignedAt.toISOString(),
               providerSignedAt: latest.providerSignedAt?.toISOString() ?? null,

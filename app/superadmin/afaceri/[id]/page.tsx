@@ -111,8 +111,7 @@ export default async function SuperAdminBusinessDetail({ params }: { params: Pro
           googleCalendar: practitioner.googleCalendar,
         }))}
       />
-      <div id="documente-b2b" />
-      <ContractAdminSection businessId={id}
+      <ContractAdminSection businessId={id} agreement={agreement} name={business.name}
         currentHashes={{ SERVICES: documentHash(buildContractDocument(business, 'SERVICES')), DPA: documentHash(buildContractDocument(business, 'DPA')) }}
         signatures={signatures.map((signed) => ({ id: signed.id, type: signed.type, hash: signed.documentHash, customerSignerName: signed.customerSignerName, customerSignedAt: signed.customerSignedAt.toISOString(), providerSignedAt: signed.providerSignedAt?.toISOString() ?? null }))} />
     </div>

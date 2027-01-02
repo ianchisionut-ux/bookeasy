@@ -49,7 +49,7 @@ export default function PatientDetailTabs({
   ]
 
   return (
-    <div>
+    <div className="mb-8 print:mb-0">
       <div className="flex gap-2 mb-5 overflow-x-auto no-scrollbar pb-1 screen-only">
         {tabs.map((t) => (
           <button

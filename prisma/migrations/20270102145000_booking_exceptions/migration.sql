@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS "BookingOverrideEvent" (
+  "id" BIGSERIAL PRIMARY KEY,
+  "businessId" TEXT NOT NULL REFERENCES "Business"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "actorId" TEXT NOT NULL,
+  "party" TEXT NOT NULL,
+  "enabled" BOOLEAN NOT NULL,
+  "recordedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "BookingOverrideEvent_recent_idx" ON "BookingOverrideEvent" ("businessId", "id" DESC);
+CREATE TABLE IF NOT EXISTS "DpaHostingNotice" (
+  "contractId" TEXT PRIMARY KEY REFERENCES "ContractSignature"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "actorId" TEXT NOT NULL,
+  "notice" TEXT NOT NULL,
+  "readAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

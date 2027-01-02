@@ -210,6 +210,7 @@ model Business {
   signingChallenges  ContractSigningChallenge[]
   signupAcceptance   SignupAcceptance?
   dpaReviews         DpaReview[]
+  bookingOverrides   BookingOverrideEvent[]
   fitnessClients     FitnessMember[]
   launchEnrollment   LaunchEnrollment?
   guideSeen          GuideSeen?
@@ -249,6 +250,7 @@ model ContractSignature {
 
   proofs               ContractSignatureProof[]
   deliveries           ContractSignatureDelivery[]
+  hostingNotice        DpaHostingNotice?
 
   @@index([businessId, type, providerSignedAt(sort: Desc)], map: "ContractSignature_completed_idx")
   @@index([businessId, type, customerSignedAt])
@@ -306,6 +308,26 @@ model SignupAcceptance {
   offer        Json
   statement    String
   checksum     String
+}
+
+model BookingOverrideEvent {
+  id         BigInt   @id @default(autoincrement())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorId    String
+  party      String
+  enabled    Boolean
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([businessId, id(sort: Desc)], map: "BookingOverrideEvent_recent_idx")
+}
+
+model DpaHostingNotice {
+  contractId String            @id
+  contract   ContractSignature @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  actorId    String
+  notice     String
+  readAt     DateTime          @default(now()) @db.Timestamptz(3)
 }
 
 model DpaReview {

@@ -141,7 +141,7 @@ export async function runBotStep({
   // access to the operator and existing appointment even while intake is paused.
   const command = incomingText.trim()
   const stay = isAccommodationCategory(business.category)
-  if (command !== 'OPERATOR' && (stay || !(await (await import('./dpa-status')).dpaStatus(businessId))?.allowed)) {
+  if (command !== 'OPERATOR' && (stay || !(await (await import('./dpa-status')).dpaStatus(businessId))?.bookingAllowed)) {
     const existing = command === 'VIEW_ACTIVE_BOOKING'
       ? await findUpcomingBooking(businessId, channel, externalUserId) : null
     const details = existing ? `Ai programare pentru ${existing.service.name}, ${formatDate(existing.startAt.toISOString())}. ` : ''

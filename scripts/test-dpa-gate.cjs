@@ -46,6 +46,10 @@ const {getDpaStates,dpaStatus,mayTakeBooking,dpaParty} = deps['./dpa-status']
 const {saveContractProof} = deps['./contract-proof']
 const {buildContractDocument,documentHash} = deps['./business-contracts']
 const route = load('app/api/superadmin/businesses/[id]/dpa/route.ts')
+const toggleRoute = load('app/api/superadmin/businesses/[id]/booking-override/route.ts')
+deps['@/lib/business-auth'] = deps['@/lib/auth']
+const notice = deps['@/lib/dpa-hosting-notice'] = load('lib/dpa-hosting-notice.ts')
+const noticeRoute = load('app/api/business/contracts/hosting-notice/route.ts')
 
 const pj = {billingClientType:'PJ',billingLegalName:'Test SRL',billingCif:'12345'}
 const pf = {billingClientType:'PF',billingLegalName:'Nume Exemplu',billingCif:null}
@@ -171,14 +175,91 @@ async function external() {
   assert.equal((await post({signedOn:'2024-02-29'})).status,200)
   assert.equal(await mayTakeBooking('external'),true)
 }
+async function exceptions() {
+  await db.exec(`CREATE TABLE "User" (id TEXT PRIMARY KEY, role TEXT, "businessId" TEXT);
+    INSERT INTO "User" VALUES ('admin','SUPER_ADMIN',NULL),('owner','OWNER','legacy'),('staff','STAFF','legacy')`)
+  await business('switch')
+  await business('none',{billingClientType:'PJ',billingLegalName:null,billingCif:null})
+  const action = (id, changes={}, from=origin) => toggleRoute.POST({
+    headers:new Headers({origin:from}),nextUrl:{origin},
+    json:async()=>({enabled:true,confirmed:true,expectedRevision:null,expectedParty:'PJ:12345',...changes}),
+  },{params:Promise.resolve({id})})
+  for(session of [null, {userId:'owner',role:'OWNER'}, {...superAdmin,userId:'staff'}, {...superAdmin,isImpersonatingBusiness:true}]) {
+    assert.equal((await action('switch')).status,403)
+  }
+  session=superAdmin
+  assert.equal((await action('switch',{},'https://other.invalid')).status,403)
+  for(const bad of [{enabled:'false'},{confirmed:false},{expectedRevision:7},{actorId:'staff'}]) {
+    assert.equal((await action('switch',bad)).status,400)
+  }
+  assert.equal((await action('missing')).status,404)
+  assert.equal((await action('switch',{expectedParty:''})).status,409)
+  assert.equal((await action('legacy')).status,409)
+  assert.equal(await mayTakeBooking('switch'),false)
+  const yes=await action('switch')
+  assert.equal(yes.status,200)
+  const on=await dpaStatus('switch')
+  assert.equal(on.allowed,false)
+  assert.equal(on.internal || on.external,false)
+  assert.equal(on.overrideEnabled,true)
+  assert.equal(on.overrideRevision,yes.data.revision)
+  assert.ok(on.overrideChangedAt)
+  assert.equal(await mayTakeBooking('switch'),true)
+  assert.equal(await mayTakeBooking('pending'),false)
+  assert.equal((await action('switch',{enabled:false})).status,409)
+  const off=await action('switch',{enabled:false,expectedRevision:on.overrideRevision})
+  assert.equal(off.status,200)
+  assert.equal(await mayTakeBooking('switch'),false)
+  assert.equal((await action('switch')).status,409)
+  assert.equal((await action('switch',{expectedRevision:off.data.revision})).status,200)
+  await changeCif('switch','other')
+  assert.equal(await mayTakeBooking('switch'),false)
+  assert.equal((await action('none',{expectedParty:''})).status,200)
+  assert.equal(await mayTakeBooking('none'),true)
+  assert.equal((await action('pending')).status,200)
+  assert.equal(await mayTakeBooking('pending'),true)
+  assert.equal((await post({},origin,'pending')).status,200)
+  assert.equal((await dpaStatus('pending')).overrideEnabled,false)
+  assert.equal((await post({action:'REVOKED',signedOn:undefined},origin,'pending')).status,200)
+  assert.equal(await mayTakeBooking('pending'),false)
+  const audit=await db.query(`SELECT "actorId",enabled FROM "BookingOverrideEvent" WHERE "businessId"='switch' ORDER BY id`)
+  assert.deepEqual(audit.rows.map(e=>[e.actorId,e.enabled]),[['admin',true],['admin',false],['admin',true]])
+  const ack=(changes={},from=origin)=>noticeRoute.POST({
+    headers:new Headers({origin:from}), nextUrl:{origin},
+    json:async()=>({contractId:'sig-legacy',read:true,version:notice.HOSTING_NOTICE_VERSION,...changes}),
+  })
+  const owner={userId:'owner',role:'OWNER',businessId:'legacy'}
+  for(session of [null, superAdmin,{...owner,userId:'staff'},{...owner,businessId:'pending'},{...owner,isImpersonatingBusiness:true}]) {
+    assert.equal((await ack()).status,403)
+  }
+  session=owner
+  assert.equal((await ack({},'https://other.invalid')).status,403)
+  assert.equal((await ack({read:false})).status,400)
+  assert.equal((await ack({version:'old'})).status,400)
+  assert.equal((await ack({contractId:'sig-pending'})).status,409)
+  // The earlier integrity test broke this fixture. A tampered copy must never get a receipt.
+  assert.equal((await ack()).status,409)
+  const original=await prisma.contractSignature.findUnique({where:{id:'sig-legacy'}})
+  await prisma.contractSignature.update({where:{id:original.id},data:{documentHash:documentHash(original.document)}})
+  assert.equal((await dpaStatus('legacy')).noticeReadAt,null)
+  assert.equal((await ack()).status,200)
+  const readAt=(await dpaStatus('legacy')).noticeReadAt
+  assert.ok(readAt)
+  assert.equal((await ack()).status,200)
+  assert.equal((await dpaStatus('legacy')).noticeReadAt,readAt)
+  assert.equal((await dpaStatus('legacy')).outdated,true)
+  assert.equal(await mayTakeBooking('legacy'),true)
+  console.log('Per-business exceptions, role, audit, revision, review revocation and hosting receipt OK')
+}
 async function main() {
   await db.exec('CREATE TABLE "Business" (id TEXT PRIMARY KEY, "billingClientType" TEXT NOT NULL, "billingLegalName" TEXT, "billingCif" TEXT)')
   for(const name of ['20261009100000_business_contract_signatures','20270102134500_signature_proofs',
-    '20270102134600_signup_proof','20270102134700_external_dpa']) {
+    '20270102134600_signup_proof','20270102134700_external_dpa','20270102145000_booking_exceptions']) {
     await db.exec(read('prisma/migrations/'+name+'/migration.sql'))
   }
   await internal()
   await external()
+  await exceptions()
   console.log('DPA gate OK: legal identity, pending and legacy contracts, both proofs, integrity, authorization, review dates and revocation.')
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await prisma.$disconnect();await db.close()})

@@ -109,9 +109,15 @@ async function deleteBusiness(tx: Prisma.TransactionClient, target: DeletionTarg
     const deliveries = contracts.length ? await tx.$queryRaw<unknown[]>`
       SELECT d.* FROM "ContractSignatureDelivery" d JOIN "ContractSignature" s ON s.id=d."contractId"
       WHERE s."businessId"=${businessId}` : []
+    const hostingNotices = contracts.length ? await tx.$queryRaw<unknown[]>`
+      SELECT n.* FROM "DpaHostingNotice" n JOIN "ContractSignature" s ON s.id=n."contractId"
+      WHERE s."businessId"=${businessId}` : []
+    const bookingExceptions = await tx.$queryRaw<unknown[]>`
+      SELECT id::text, "actorId", "enabled", "recordedAt" FROM "BookingOverrideEvent"
+      WHERE "businessId"=${businessId} ORDER BY id`
     const billing = Object.fromEntries(Object.entries(business).filter(([key]) => key.startsWith('billing') || key === 'id'))
     const records = JSON.stringify({ encrypted: encrypt(JSON.stringify({
-      contracts, proofs, deliveries, dpaReviews: reviews, signupAcceptance: signupAcceptance ?? null,
+      contracts, proofs, deliveries, hostingNotices, bookingExceptions, dpaReviews: reviews, signupAcceptance: signupAcceptance ?? null,
       billing, billingHistory, periods, subscriptionId: subscription?.stripeSubscriptionId ?? null,
     })) })
     const businessHash = accountHash(target.targetKey)

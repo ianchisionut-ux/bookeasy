@@ -70,7 +70,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const initials = business.name.split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase()
   const bookingLabel = isStay ? 'Cere disponibilitatea' : isAppointmentCategory(business.category) ? 'Programează-te acum' : 'Rezervă acum'
   const services = publicServices(business)
-  const paused = !preview && !isStay && !(await dpaStatus(business.id))?.allowed
+  const paused = !preview && !isStay && !(await dpaStatus(business.id))?.bookingAllowed
   const canBook = services.length > 0 && !paused
   const cnasOptions = canBook && !preview && business.category === 'CLINICA'
     ? await getCnasOptions(business.id, business.category)

@@ -1,0 +1,2 @@
+export const HOSTING_NOTICE = 'BookEasy a mutat găzduirea de la Vercel la Cloudflare Workers. Fișierele sunt stocate în Cloudflare R2. Neon găzduiește baza de date. Poți cere detalii sau formula obiecții la contact@bookeasy.ro. Confirmarea consemnează doar citirea acestei informări. Nu modifică acordul semnat și nu înseamnă renunțarea la dreptul de a formula obiecții.'
+export const HOSTING_NOTICE_VERSION = 'cloudflare-2027-01-02'

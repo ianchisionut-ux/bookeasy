@@ -61,7 +61,7 @@ async function availability(req: NextRequest, rescheduling: boolean) {
     ignoreBookingId = input.data.bookingId
   }
 
-  if (!ignoreBookingId && !(await dpaStatus(businessId))?.allowed) {
+  if (!ignoreBookingId && !(await dpaStatus(businessId))?.bookingAllowed) {
     return NextResponse.json({ slots: [], allSlots: [] })
   }
   const allSlots = resourceId

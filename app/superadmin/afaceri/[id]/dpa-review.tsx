@@ -3,8 +3,11 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { DpaState } from '@/lib/dpa-status'
+import { useInterfaceLanguage } from '@/lib/interface-language'
+import { CloudflareNoticeRead } from '../agreement-notices'
 
 export function DpaReview({ state, name }: { state: DpaState; name:string }) {
+  const { english } = useInterfaceLanguage()
   const [busy, setBusy] = useState(false)
   const [message,setMessage] = useState('')
   const router = useRouter()
@@ -27,10 +30,23 @@ export function DpaReview({ state, name }: { state: DpaState; name:string }) {
   }
   return <section id="acord-date" className="card mb-4 p-4 sm:p-5">
     <h2 className="text-lg font-semibold">Acord de prelucrare a datelor</h2>
-    <p className="mt-1 text-sm">{state.allowed ? state.internal ? 'Acord contrasemnat în BookEasy.' : 'Acord extern verificat.' : 'Programările noi sunt oprite. Programările existente rămân accesibile.'}</p>
+    <p translate="no" className="mt-1 text-sm">{state.allowed
+      ? state.internal ? (english ? 'Agreement countersigned in BookEasy.' : 'Acord contrasemnat în BookEasy.') : (english ? 'External agreement verified.' : 'Acord extern verificat.')
+      : state.overrideEnabled
+        ? (english ? 'New bookings are allowed by exception. The agreement still needs validation in BookEasy.' : 'Programările noi sunt permise prin excepție. Acordul GDPR rămâne nevalidat în BookEasy.')
+        : (english ? 'New bookings are paused. Existing bookings remain accessible.' : 'Programările noi sunt oprite. Programările existente rămân accesibile.')}</p>
     {state.pending && <a className="mt-2 inline-block text-sm font-semibold underline" href="#documente-b2b">Verifică acordul primit pentru contrasemnare</a>}
     {state.needsReview && <p className="mt-2 text-sm text-amber-900">Verifică identitatea fiscală din acord și dovezile de semnare. Poate fi necesar un nou exemplar.</p>}
-    {state.outdated && <p className="mt-2 text-sm text-amber-900">Exemplarul vechi indică Vercel. Verifică dovada informării despre Cloudflare, dreptul de obiecție și necesitatea actualizării acordului.</p>}
+    {state.outdated && <p translate="no" className="mt-2 break-words text-sm text-amber-900">
+      {state.noticeReadAt ? <CloudflareNoticeRead at={state.noticeReadAt} /> : <>
+        {english ? 'The previous agreement lists Vercel. ' : 'Exemplarul anterior menționează Vercel. '}
+        {!state.pending && (english
+          ? 'The owner can sign the updated agreement for Cloudflare in Settings → Contracts. '
+          : 'Titularul poate semna acordul actualizat pentru Cloudflare în Setări → Contracte. ')}
+        {english ? 'Send objections to ' : 'Pentru obiecții, scrie la '}<a href="mailto:contact@bookeasy.ro" className="underline">contact@bookeasy.ro</a>.
+      </>}{' '}
+      <a className="font-semibold underline" href="#documente-b2b">{english ? 'View contract history' : 'Vezi istoricul contractelor'}</a>
+    </p>}
     {state.review && <p className="mt-2 break-words text-sm">Ultima verificare externă · {revoke ? 'activă' : 'inactivă'} · {state.review.reference}{state.review.signedOn && ' · ' + state.review.signedOn}</p>}
     {(!state.internal || revoke) && <details className="mt-3 text-sm">
       <summary className="cursor-pointer font-semibold text-[var(--accent-hover)]">{revoke ? 'Retrage validarea externă' : 'Am un acord semnat în afara BookEasy'}</summary>

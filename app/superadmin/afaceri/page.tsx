@@ -12,6 +12,7 @@ import { CATEGORY_LABEL } from '@/lib/business-categories'
 import BusinessOverview from './business-overview'
 import { LAUNCH_STAGE_LABEL, launchView, launchAdminSummary, isCurrentLaunchOffer } from '@/lib/launch-policy'
 import { BusinessListRefresh } from '@/components/admin/business-list-refresh'
+import { CloudflareNoticeRead, ExceptionLabel } from './agreement-notices'
 
 const STATUS_LABEL: Record<string, string> = { GRATUIT: 'Gratuit', NEPLATIT: 'Neplătit', PLATIT: 'Plătit', RESTANT: 'Restant' }
 const STATUS_TONE = { GRATUIT: 'neutral', NEPLATIT: 'warning', PLATIT: 'success', RESTANT: 'danger' } as const
@@ -117,8 +118,12 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
                   <tr role="row" key={b.id}>
                     <th scope="row" role="rowheader" className={styles.identity}>
                       <Link href={`/superadmin/afaceri/${b.id}`} className={styles.name}>{b.name}</Link>
-                      <Link href={`/superadmin/afaceri/${b.id}#acord-date`} className={`block text-xs font-medium hover:underline ${agreement?.allowed && !agreement.outdated ? 'text-emerald-800' : 'text-amber-900'}`}>
-                        {agreement?.outdated ? 'DPA · verifică migrarea' : agreement?.external ? 'DPA · verificat extern' : agreement?.internal ? 'DPA · contrasemnat' : agreement?.pending ? 'DPA · contrasemnează' : agreement?.needsReview ? 'DPA · verifică datele' : 'DPA · programări noi oprite'}
+                      <Link href={`/superadmin/afaceri/${b.id}#${agreement?.allowed && !agreement.pending ? 'acord-date' : 'documente-b2b'}`} className={`block text-xs font-medium hover:underline ${agreement?.allowed && !agreement.outdated ? 'text-emerald-800' : 'text-amber-900'}`}>
+                        {agreement?.outdated && agreement.noticeReadAt ? <CloudflareNoticeRead at={agreement.noticeReadAt} />
+                          : agreement?.outdated ? 'DPA · verifică migrarea'
+                          : !agreement?.allowed && agreement?.overrideEnabled ? <ExceptionLabel />
+                          : agreement?.external ? 'DPA · verificat extern' : agreement?.internal ? 'DPA · contrasemnat' : agreement?.pending ? 'DPA · contrasemnează' : agreement?.needsReview ? 'DPA · verifică datele' : 'DPA · programări noi oprite'}
+                        {agreement?.pending && (agreement.allowed || agreement.overrideEnabled) && <span className="block text-amber-900">DPA · contrasemnează</span>}
                       </Link>
                       {!b.accountActive && <span className={styles.suspended}>Suspendată</span>}
                       <span className={styles.hint}>{b.city || 'Oraș necompletat'} · /{b.slug}</span>

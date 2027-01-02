@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 // visitor for two minutes: first from this isolate's memory, then from the
 // Cloudflare edge cache, and only then from the database.
 const TTL_SECONDS = 120
-const CACHE_KEY = 'https://www.bookeasy.ro/__cache/discover-availability-v3'
+const CACHE_KEY = 'https://www.bookeasy.ro/__cache/discover-availability-v4'
 let memory: { at: number; body: string } | null = null
 
 type EdgeCache = { match(key: string): Promise<Response | undefined>; put(key: string, response: Response): Promise<void> }
@@ -36,7 +36,7 @@ async function compute(): Promise<{ businesses: Record<string, DiscoverAvailabil
     },
   })
   const agreements = await getDpaStates(listed.map(b => b.id))
-  const businesses = listed.filter(b => agreements.get(b.id)?.allowed)
+  const businesses = listed.filter(b => agreements.get(b.id)?.bookingAllowed)
   if (businesses.length === 0) return { businesses: {}, bookable: [] }
   const businessId = { in: businesses.map((business) => business.id) }
   const range = { startAt: { lt: new Date(window.end) }, endAt: { gt: new Date(window.start) } }

@@ -71,7 +71,7 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
   if (preview && !canPreviewBusiness(business.id, session)) notFound()
   const isStay = isAccommodationCategory(business.category)
 
-  if (!preview && !isStay && !reschedule && !(await dpaStatus(business.id))?.allowed) {
+  if (!preview && !isStay && !reschedule && !(await dpaStatus(business.id))?.bookingAllowed) {
     return <><PublicHeader /><main className="mx-auto max-w-xl px-4 py-10"><div className="card p-6">
       <BackLink href={'/' + slug} label={business.name} />
       <h1 className="mt-5 text-2xl font-bold">Programările noi sunt momentan indisponibile</h1>
