@@ -1,11 +1,50 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { ADSENSE_CLIENT, ADSENSE_DISCOVER_LAYOUT_KEY, ADSENSE_DISCOVER_SLOT } from '@/lib/adsense'
 
 const SCRIPT_ID = 'bookeasy-adsense'
+const ACCOUNT_ROUTE = /^\/(?:cont|dashboard|superadmin|fitness|login|signup|onboarding)(?:\/|$)/
+
+// Google inserts its withdrawal link as a sibling of the current Next page.
+// The page can be replaced during client navigation, leaving that link above
+// the next page. Keep the original, clickable node at the end of the layout.
+export function AdPrivacyFooter() {
+  const pathname = usePathname()
+  const footer = useRef<HTMLDivElement>(null)
+  const visitedDiscover = useRef(false)
+
+  useLayoutEffect(() => {
+    if (pathname === '/descopera') visitedDiscover.current = true
+    if (!visitedDiscover.current) return
+
+    // Removing a script tag cannot unload code that already ran. Use a fresh
+    // document when a soft navigation carries AdSense into an account area.
+    if (ACCOUNT_ROUTE.test(pathname) && document.getElementById(SCRIPT_ID)) {
+      visitedDiscover.current = false
+      window.location.reload()
+      return
+    }
+
+    const target = footer.current
+    if (!target) return
+    const placeLink = () => {
+      const link = document.querySelector('body > div.google-revocation-link-placeholder')
+      if (link) target.appendChild(link)
+    }
+    placeLink()
+    // Only watch direct body children. Never move or hide a CMP dialog.
+    const observer = new MutationObserver(placeLink)
+    observer.observe(document.body, { childList: true })
+    return () => observer.disconnect()
+  }, [pathname])
+
+  return <div ref={footer} className="bg-white text-[var(--brand-ink)]" />
+}
 
 function loadAdSense() {
+  if (window.location.pathname !== '/descopera') return null
   const existing = document.getElementById(SCRIPT_ID)
   if (existing) return existing
   const script = document.createElement('script')
@@ -29,11 +68,15 @@ export function AdPreferences() {
       }
       if (requested.current) return
       requested.current = true
-      loadAdSense()
+      if (!loadAdSense()) return
       const w = window as unknown as { googlefc?: { callbackQueue?: unknown[]; showRevocationMessage?: () => void } }
       w.googlefc = w.googlefc || {}
       w.googlefc.callbackQueue = w.googlefc.callbackQueue || []
-      w.googlefc.callbackQueue.push(() => w.googlefc?.showRevocationMessage?.())
+      w.googlefc.callbackQueue.push(() => {
+        if (window.location.pathname === '/descopera' && window.location.hash === '#reclame') {
+          w.googlefc?.showRevocationMessage?.()
+        }
+      })
     }
     reopen()
     window.addEventListener('hashchange', reopen)
@@ -56,6 +99,7 @@ export default function DiscoverAd() {
     const slot = slotRef.current
     if (!slot) return
     const script = loadAdSense()
+    if (!script) return
     const failed = () => setFilled(false)
     if (script.dataset.failed) return failed()
     script.addEventListener('error', failed)

@@ -17,8 +17,6 @@ export async function GET(req: NextRequest) {
       mapLocationConfirmed: true,
       latitude: { not: null },
       longitude: { not: null },
-      // Hotel/Pensiune există în sistem (pot fi create din superadmin), dar nu apar
-      // încă public — partea aia de produs nu e gata
       category: { in: category ? categoryDatabaseValues(category) : [...PUBLIC_CATEGORY_DATABASE_VALUES] },
       ...(city ? { city: { equals: city, mode: 'insensitive' } } : {}),
     },

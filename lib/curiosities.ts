@@ -149,7 +149,7 @@ export const CURIOSITIES: CategoryCuriosities[] = [
   },
   {
     "category": "COSMETICA",
-    "topic": "piele și gene",
+    "topic": "îngrijirea tenului",
     "facts": [
       {
         "t": "head",
@@ -175,18 +175,29 @@ export const CURIOSITIES: CategoryCuriosities[] = [
         }
       },
       {
-        "t": "num",
-        "big": "1–5",
-        "label": "gene pe zi",
-        "text": "Atâtea gene pierzi în mod normal. Fiecare geană are ciclul ei și e înlocuită de una nouă.",
-        "image": {
-          "src": "/stiai-ca/cosmetica-c.webp",
-          "alt": "Prim-plan cu un ochi și genele naturale",
-          "width": 1152,
-          "height": 864
-        }
+        "t": "head",
+        "head": "Timpul pentru discuția de început",
+        "text": "Întreabă cât durează prima vizită, inclusiv discuția despre îngrijirea tenului și alegerea etapelor din ședință."
       }
     ]
+  },
+  {
+    category: 'LASHES',
+    topic: 'gene și extensii',
+    facts: [
+      { t: 'head', head: 'Laminare sau extensii?', text: 'Laminarea schimbă curbura genelor naturale. Pentru mai multă lungime prin adăugarea de fire, întreabă despre extensii.', image: { src: '/stiai-ca/cosmetica-c.webp', alt: 'Prim-plan cu un ochi și genele naturale', width: 1152, height: 864 } },
+      { t: 'head', head: 'Fotografia de referință', text: 'Spune ce îți place în fotografia aleasă. Poate fi curbura, densitatea sau felul în care se schimbă lungimea spre colțul ochiului.' },
+      { t: 'head', head: 'Timp pentru îndepărtare', text: 'Dacă schimbi setul, verifică înainte de rezervare dacă tehniciana are nevoie de un interval suplimentar pentru îndepărtarea extensiilor existente.' },
+    ],
+  },
+  {
+    category: 'MAKE_UP',
+    topic: 'machiajul profesional',
+    facts: [
+      { t: 'head', head: 'Lumina din fotografii', text: 'La proba de machiaj, privește rezultatul și la lumină naturală. O fotografie făcută lângă fereastră te ajută să compari nuanțele.' },
+      { t: 'num', big: '3', label: 'ore', text: 'Dacă trei persoane se programează pe rând la același artist și fiecare machiaj durează o oră, rezervă cel puțin trei ore, plus pauzele dintre ședințe.' },
+      { t: 'head', head: 'Retușuri în timpul evenimentului', text: 'Dacă vrei să refaci machiajul buzelor după masă, întreabă artistul ce nuanță va folosi și ce să iei cu tine.' },
+    ],
   },
   {
     "category": "COAFURA_FRIZERIE",
@@ -754,5 +765,50 @@ export const CURIOSITIES: CategoryCuriosities[] = [
         "text": "E luna cu cele mai multe abonamente noi. Secretul celor care rămân: ore fixe în calendar."
       }
     ]
-  }
+  },
+  {
+    category: 'HOTEL',
+    topic: 'cazarea la hotel',
+    facts: [
+      { t: 'num', big: '2', label: 'nopți', text: 'Atâtea nopți petreci la hotel dacă ajungi vineri după-amiază și pleci duminică dimineață. La cerere, precizează ambele date.' },
+      { t: 'head', head: 'Un pat mare sau două separate?', text: 'Pentru o cameră de două persoane, întreabă recepția ce paturi poate confirma. Este un detaliu important când călătorești cu un coleg.' },
+      { t: 'head', head: 'Bagajele pot avea alt program', text: 'Dacă trenul pleacă seara, întreabă dacă poți lăsa bagajele la recepție după predarea camerei și la ce oră le poți ridica.' },
+    ],
+  },
+  {
+    category: 'PENSIUNE',
+    topic: 'cazarea la pensiune',
+    facts: [
+      { t: 'head', head: 'Micul dejun înainte de drum', text: 'Când pleci devreme în excursie, verifică ora primei mese. Poți întreba gazda dacă îți poate pregăti un pachet de luat la drum.' },
+      { t: 'head', head: 'Două camere pe același etaj', text: 'Dacă vrei să fii aproape de restul familiei, cere camere alăturate încă din primul mesaj și așteaptă confirmarea gazdei.' },
+      { t: 'head', head: 'Locul de joacă văzut de pe terasă', text: 'Întreabă gazda cum sunt așezate terasa și locul de joacă. O fotografie de ansamblu a curții te poate ajuta să alegi.' },
+    ],
+  },
+  {
+    category: 'CABANA',
+    topic: 'sejurul la cabană',
+    facts: [
+      { t: 'head', head: 'Ultima parte a traseului', text: 'Cere punctul de întâlnire sau poziția parcării și află cât ai de mers cu bagajele până la cabană.' },
+      { t: 'num', big: '4', label: 'paturi duble', text: 'Pot oferi opt locuri de dormit. Pentru opt prieteni care vor paturi individuale, contează și felul în care sunt împărțite locurile.' },
+      { t: 'head', head: 'Ciubărul la ora potrivită', text: 'Dacă vrei să folosești ciubărul în seara sosirii, întreabă cât durează pregătirea și până când trebuie să anunți gazda.' },
+    ],
+  },
+  {
+    category: 'VILA',
+    topic: 'vilele de vacanță',
+    facts: [
+      { t: 'head', head: 'Masa pentru tot grupul', text: 'Verifică numărul de locuri la masă și în interior. Astfel aveți o variantă pentru cină și dacă plouă pe terasă.' },
+      { t: 'head', head: 'Dormitorul de la parter', text: 'Când cineva preferă să evite scările, verifică dacă pe același nivel se află și o baie, iar intrarea este accesibilă.' },
+      { t: 'head', head: 'Accesul în spațiile comune', text: 'Cere gazdei programul piscinei și al terasei și întreabă dacă aceste spații sunt folosite și de alți oaspeți.' },
+    ],
+  },
+  {
+    category: 'APARTAMENT',
+    topic: 'apartamentele în regim hotelier',
+    facts: [
+      { t: 'num', big: '2', label: 'camere', text: 'Un living și un dormitor formează un apartament cu două camere. Întreabă unde este al doilea pat dacă vrei dormitoare separate.' },
+      { t: 'head', head: 'Accesul în clădire', text: 'La sosirea târzie, cere instrucțiuni atât pentru intrarea în clădire, cât și pentru apartament. Verifică și cum predai cheia la plecare.' },
+      { t: 'head', head: 'Costul pe noapte', text: 'Dacă o ofertă pentru două nopți costă 500 lei și curățenia se plătește separat cu 60 lei, costul mediu este de 280 lei pe noapte.' },
+    ],
+  },
 ]

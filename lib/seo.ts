@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
-import { bookingTerminology, CATEGORY_LABEL, type BusinessCategory } from './business-categories'
+import { bookingTerminology, CATEGORY_LABEL, isAccommodationCategory, type BusinessCategory } from './business-categories'
 import { withoutDiacritics } from './public-marketplace'
 
 export const SITE_URL = 'https://bookeasy.ro'
-export const SITE_DESCRIPTION = 'Programari online la saloane, frizerii si clinici. Pentru rezervari online, alege orasul, serviciul si ora disponibila pe BookEasy.'
+export const SITE_DESCRIPTION = 'Programari online si rezervari la saloane, clinici si baze sportive. Descopera cazari in Romania si cere disponibilitatea direct la proprietate.'
 const SOCIAL_IMAGE_URL = `${SITE_URL}/bookeasy-social.png`
 
 export function publicMetadata(title: string, description: string, path: string, socialImage?: { url: string; width: number; height: number; alt: string }): Metadata {
@@ -25,6 +25,8 @@ const localServiceNames: Partial<Record<BusinessCategory, string>> = {
   BARBER_SHOP: 'frizerii si barber shop-uri',
   NAILS: 'saloane de manichiura si pedichiura',
   COSMETICA: 'servicii de cosmetica si ingrijire a tenului',
+  LASHES: 'extensii si laminare de gene',
+  MAKE_UP: 'machiaj profesional',
   FITNESS: 'antrenamente de fitness',
   MEDICAL: 'cabinete medicale',
   CLINICA: 'clinici medicale',
@@ -33,6 +35,11 @@ const localServiceNames: Partial<Record<BusinessCategory, string>> = {
   SPORT_BAZE: 'terenuri si baze sportive',
   EVENT_VENUE: 'sali si spatii pentru evenimente',
   LOC_JOACA: 'locuri de joaca',
+  HOTEL: 'hoteluri',
+  PENSIUNE: 'pensiuni',
+  CABANA: 'cabane',
+  VILA: 'vile de vacanta',
+  APARTAMENT: 'apartamente in regim hotelier',
 }
 
 function localServiceName(category: BusinessCategory) {
@@ -41,6 +48,7 @@ function localServiceName(category: BusinessCategory) {
 }
 
 export function onlineBookingAction(category: BusinessCategory) {
+  if (isAccommodationCategory(category)) return 'Cere disponibilitatea'
   const { singular } = bookingTerminology(category)
   if (singular === 'rezervare') return 'Rezerva online'
   if (singular === 'înscriere') return 'Inscrie-te online'
@@ -50,6 +58,17 @@ export function onlineBookingAction(category: BusinessCategory) {
 
 export function citySeo(city: string, categories: BusinessCategory[]) {
   const distinctCategories = [...new Set(categories)]
+  const stays = distinctCategories.filter(isAccommodationCategory)
+  if (stays.length) {
+    const mixed = stays.length < distinctCategories.length
+    const names = new Intl.ListFormat('ro').format(stays.map(localServiceName))
+    return {
+      heading: mixed ? `Programari online si cazare in ${city}` : `Cazare in ${city}`,
+      description: mixed
+        ? `Descopera servicii locale si cazare in ${city}. Fa programari online pentru servicii sau cere disponibilitatea pentru cazare direct la proprietate.`
+        : `Descopera ${names} in ${city}. Alege perioada si numarul de persoane, apoi cere disponibilitatea direct la proprietate.`,
+    }
+  }
   const hasReservations = distinctCategories.some((category) => bookingTerminology(category).singular === 'rezervare')
   const hasAppointments = distinctCategories.some((category) => bookingTerminology(category).singular !== 'rezervare')
   const term = hasReservations && !hasAppointments ? 'Rezervari online' : 'Programari online'
@@ -77,9 +96,14 @@ export function businessMetadata(business: {
   const location = city ? ` in ${city}` : ''
   const bookingType = withoutDiacritics(bookingTerminology(business.category).heading)
   const bookingAction = onlineBookingAction(business.category)
-  const title = !hasOffer ? `${name}${location} | BookEasy`
+  const accommodation = isAccommodationCategory(business.category)
+  const title = accommodation
+    ? booking ? `Cere disponibilitatea la ${name} | BookEasy` : `${name} | Cazare${location} | BookEasy`
+    : !hasOffer ? `${name}${location} | BookEasy`
     : booking ? `${bookingAction} la ${name} | BookEasy` : `${name} | ${bookingType} online${location}`
-  const description = !hasOffer
+  const description = accommodation
+    ? `Cazare la ${name}${location}. Alege data sosirii, data plecarii si numarul de persoane. Confirma direct cu gazda disponibilitatea si pretul sejurului.`
+    : !hasOffer
     ? `${name}${location}. Vezi profilul afacerii pe BookEasy. Rezervarile online sunt momentan indisponibile.`
     : booking
     ? `${bookingAction} la ${name}${location}. Alege serviciul, data si ora disponibile pe BookEasy.`

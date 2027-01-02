@@ -725,7 +725,7 @@ export default function CalendarClient({
         <div className={`calendar-print-sheet card printable min-h-0 min-w-0 flex-1 overflow-x-auto p-2 lg:p-3 ${view === Views.DAY ? 'calendar-single-day' : ''}`}>
           {!phoneTimeline && <div className="calendar-period-bar screen-only">
             <div className="flex items-center gap-2"><button type="button" onClick={() => navigatePeriod(-1)} aria-label="Intervalul anterior"><ChevronLeft size={17}/></button><strong aria-live="polite">{periodLabel}</strong><button type="button" onClick={() => navigatePeriod(1)} aria-label="Intervalul următor"><ChevronRight size={17}/></button></div>
-            <div className="calendar-view-switch hidden md:flex" role="group" aria-label="Vizualizare calendar">{[[Views.MONTH, 'Lună'], [Views.WEEK, 'Săptămână'], [Views.DAY, 'Zi'], [Views.AGENDA, 'Agendă']].map(([value, label]) => <button type="button" key={value} onClick={() => setView(value)} className={view === value ? 'active' : ''}>{label}</button>)}</div>
+            <div className="calendar-view-switch hidden md:flex" role="group" aria-label="Vizualizare calendar">{[[Views.MONTH, 'Lună'], [Views.WEEK, 'Săptămână'], [Views.DAY, 'Zi'], [Views.AGENDA, 'Agendă']].map(([value, label]) => <button type="button" key={value} onClick={() => setView(value)} aria-pressed={view === value} className={view === value ? 'active' : ''}>{label}</button>)}</div>
           </div>}
         <DnDCalendar
           key={`${practitionerFilter}-${calendarRevision}${phoneTimeline ? '-' + dateValue + '-' + view : ''}`}
@@ -818,7 +818,7 @@ export default function CalendarClient({
       </>}
 
       {blockNotice && !blockStart && (
-        <p role="status" className="screen-only fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-50 mx-auto w-fit max-w-[90vw] rounded-xl bg-teal-800 px-4 py-3 text-center text-sm font-medium text-white shadow-lg pointer-events-none">
+        <p role="status" className="screen-only fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-50 mx-auto w-fit max-w-[90vw] rounded-xl bg-[var(--brand-ink)] px-4 py-3 text-center text-sm font-medium text-white shadow-lg pointer-events-none">
           {blockNotice}
         </p>
       )}

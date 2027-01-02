@@ -3,10 +3,9 @@
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
+import AccountShell from '../login/account-shell'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -34,38 +33,30 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="public-flow-page themed-static-bg min-h-screen flex items-center justify-center px-6">
-      <div className="w-full max-w-sm flex flex-col items-center gap-6">
-        <Link href="/">
-          <Image src="/logo.png" alt="bookeasy.ro" width={200} height={133} priority className="w-[160px] h-auto" />
-        </Link>
-
-        <Card className="w-full">
-          <h1 className="text-lg font-semibold mb-1">Am uitat parola</h1>
-          {sent ? (
-            <div className="mt-3 space-y-3 text-sm text-gray-600">
-              <p>Dacă există conturi asociate adresei, vei primi instrucțiuni de resetare prin email. Verifică și folderul Spam.</p>
-              <p>Dacă nu ajunge, încearcă din nou mai târziu sau <Link href="/contact" className="underline">contactează-ne</Link>.</p>
-              <button type="button" onClick={() => setSent(false)} className="text-[var(--accent-hover)] underline">Cere alt link</button>
+    <AccountShell>
+      <h1 className="ui-page-title">{sent ? 'Verifică-ți emailul' : 'Ai uitat parola?'}</h1>
+      {sent ? (
+        <div role="status" className="ui-muted mt-3 space-y-3 text-sm">
+          <p>Dacă există un cont asociat adresei, vei primi instrucțiuni de resetare prin email. Verifică și folderul Spam.</p>
+          <p>Dacă nu ajunge, încearcă din nou mai târziu sau <Link href="/contact" className="underline">contactează-ne</Link>.</p>
+          <button type="button" onClick={() => setSent(false)} className="btn-secondary w-full">Cere alt link</button>
+        </div>
+      ) : (
+        <>
+          <p className="ui-muted mb-5 mt-2 text-sm leading-relaxed">Introdu adresa de email asociată contului pentru a primi un link de resetare.</p>
+          <form method="post" onSubmit={handleSubmit} className="ui-stack">
+            <div className="ui-form-field">
+              <label className="ui-form-label" htmlFor="reset-email">Email</label>
+              <Input id="reset-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="nume@exemplu.ro" />
             </div>
-          ) : (
-            <>
-              <p className="text-sm text-gray-500 mb-4">Introdu emailul contului tău, îți trimitem un link de resetare.</p>
-              <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-3">
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="email@exemplu.ro" />
-                <Button type="submit" disabled={loading}>
-                  {loading ? 'Se trimite...' : 'Trimite link de resetare'}
-                </Button>
-                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-              </form>
-            </>
-          )}
-        </Card>
-
-        <Link href="/cont" className="text-sm text-gray-500">
-          ← Înapoi la login
-        </Link>
-      </div>
-    </main>
+            <Button type="submit" disabled={loading} className="w-full">
+              {loading ? 'Se trimite...' : 'Trimite link de resetare'}
+            </Button>
+            {error && <p role="alert" className="ui-feedback" data-tone="error">{error}</p>}
+          </form>
+        </>
+      )}
+      <Link href="/cont" className="mt-3 inline-flex min-h-11 items-center justify-center text-sm font-medium text-[var(--accent-hover)] hover:underline">Înapoi la autentificare</Link>
+    </AccountShell>
   )
 }

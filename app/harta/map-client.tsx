@@ -4,7 +4,7 @@ import { getClientLocation } from '@/lib/client-geolocation'
 import { loadOsmMap, addOsmTiles } from '@/lib/osm-map'
 
 import { useEffect, useRef, useState } from 'react'
-import { canonicalCategory, CATEGORY_LABEL, PUBLIC_CATEGORY_GROUPS, type BusinessCategory, type PublicCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, SIGNUP_CATEGORY_GROUPS, type BusinessCategory, type PublicCategory } from '@/lib/business-categories'
 
 type Business = {
   id: string
@@ -21,6 +21,9 @@ type Business = {
 
 
 const MARKER_THEMES = {
+  auto: { color: '#976116', icon: '<path d="M3 16v-4l2-1 2-6h10l2 6 2 1v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM5 11h14M6 15h1m10 0h1M6 18v2m12-2v2"/>' },
+  legacy: { color: '#52677A', icon: '<circle cx="12" cy="12" r="7"/>' },
+  accommodation: { color: '#0F2942', icon: '<path d="M3 19V5M21 19v-7a3 3 0 0 0-3-3h-6v6M3 15h18"/><circle cx="7.5" cy="10" r="2"/>' },
   beauty: { color: '#a44f87', icon: '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><path d="M8 8l12 12M8 16L20 4"/>' },
   education: { color: '#bf7845', icon: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 1 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>' },
   health: { color: '#0d929c', icon: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>' },
@@ -29,7 +32,7 @@ const MARKER_THEMES = {
 } as const
 
 function markerTheme(category: BusinessCategory) {
-  const group = PUBLIC_CATEGORY_GROUPS.find(item => item.categories.some(value => value === canonicalCategory(category)))?.id
+  const group = SIGNUP_CATEGORY_GROUPS.find(item => item.categories.some(value => value === canonicalCategory(category)))?.id
   return group ? MARKER_THEMES[group] : MARKER_THEMES.services
 }
 
@@ -64,7 +67,7 @@ export default function MapClient() {
     if (!mapInstance.current || !L) return
     mapInstance.current.setView([position.lat, position.lng], 12)
     userMarkerRef.current?.remove()
-    userMarkerRef.current = L.circleMarker([position.lat,position.lng], {radius:9,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1}).addTo(mapInstance.current).bindTooltip('Locația ta')
+    userMarkerRef.current = L.circleMarker([position.lat,position.lng], {radius:9,color:'#fff',weight:3,fillColor:'#006E75',fillOpacity:1}).addTo(mapInstance.current).bindTooltip('Locația ta')
   }
 
   async function requestLocation(userInitiated = false) {
@@ -148,12 +151,12 @@ export default function MapClient() {
     validBusinesses.forEach((b) => {
       const marker = L.marker([b.latitude,b.longitude], {title:b.name,icon:markerIcon(L,b.category)}).addTo(mapInstance.current)
       marker.bindPopup(`
-          <div style="font-family:var(--font-sans),sans-serif; padding:4px;">
-            <p style="font-weight:600; margin:0 0 2px;">${escapeHtml(b.name)}</p>
-            <p style="font-size:11px; color:${markerTheme(b.category).color}; font-weight:600; margin:0 0 4px;">${escapeHtml(CATEGORY_LABEL[b.category])}</p>
-            <p style="font-size:12px; color:#666; margin:0 0 4px;">${escapeHtml(b.address ?? b.city ?? '')}</p>
+          <div style="font-family:var(--font-sans); color:var(--brand-ink); overflow-wrap:anywhere; padding:4px;">
+            <p style="font-weight:700; font-size:15px; margin:0 0 5px;">${escapeHtml(b.name)}</p>
+            <p style="font-size:12px; color:var(--accent); font-weight:600; margin:0 0 4px;">${escapeHtml(CATEGORY_LABEL[b.category])}</p>
+            <p style="font-size:13px; color:var(--foreground-muted); margin:0 0 4px;">${escapeHtml(b.address ?? b.city ?? '')}</p>
             ${b.rating ? `<p style="font-size:12px; margin:0 0 6px;">★ ${b.rating} (${b.reviewCount ?? 0} recenzii)</p>` : ''}
-            <a href="/${encodeURIComponent(b.slug)}" style="font-size:13px; color:#0c2c53;">Vezi profil →</a>
+            <a href="/${encodeURIComponent(b.slug)}" style="display:inline-flex; align-items:center; min-height:44px; font-size:14px; font-weight:600; color:var(--brand-ink);">Vezi profil →</a>
           </div>
         `)
 
@@ -176,36 +179,36 @@ export default function MapClient() {
   }, [businesses, loaded])
 
   return (
-    <div ref={containerRef} className="flex flex-col p-4 lg:p-6">
-      <div className="px-4 py-3 border rounded-t-xl bg-white flex flex-wrap items-center gap-3">
-        <label htmlFor="map-category" className="text-sm font-medium">Categorie</label>
-        <select id="map-category" value={category} onChange={(event) => setCategory(event.target.value as 'ALL' | PublicCategory)} className="input-field max-w-xs min-w-44">
+    <div ref={containerRef} className="mx-auto flex w-full max-w-7xl flex-col px-4 py-5 sm:px-6">
+      <div className="flex flex-wrap items-center gap-2 rounded-t-xl border border-[var(--border-soft)] bg-white p-3 sm:gap-3 sm:rounded-t-[20px] sm:px-5 sm:py-4">
+        <label htmlFor="map-category" className="text-sm font-semibold">Categorie</label>
+        <select id="map-category" value={category} onChange={(event) => setCategory(event.target.value as 'ALL' | PublicCategory)} className="input-field w-full min-w-0 sm:max-w-xs">
           <option value="ALL">Toate categoriile</option>
-          {PUBLIC_CATEGORY_GROUPS.map((group) => <optgroup key={group.id} label={group.label}>
+          {SIGNUP_CATEGORY_GROUPS.map((group) => <optgroup key={group.id} label={group.label}>
             {group.categories.map((item) => <option key={item} value={item}>{CATEGORY_LABEL[item]}</option>)}
           </optgroup>)}
         </select>
-        <button type="button" onClick={() => void requestLocation(true)} disabled={locationStatus === 'locating'} className="text-sm px-3 py-2 rounded-xl border border-[var(--border-soft)] hover:bg-gray-50 disabled:opacity-50">
+        <button type="button" onClick={() => void requestLocation(true)} disabled={locationStatus === 'locating'} className="btn-secondary min-h-11 text-sm disabled:opacity-50">
           {locationStatus === 'locating' ? 'Se caută locația...' : 'Locația mea'}
         </button>
-        <span className="text-sm text-gray-500 ml-auto self-center">{businesses.length} afaceri</span>
+        <span className="ml-auto self-center rounded-lg bg-[var(--brand-teal-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] sm:text-sm">{businesses.length} afaceri</span>
       </div>
 
-      <div className="relative isolate z-0 h-[350px] sm:h-[450px] lg:h-[500px] rounded-b-xl overflow-hidden border border-t-0">
+      <div className="relative isolate z-0 h-[350px] sm:h-[450px] lg:h-[500px] overflow-hidden rounded-b-xl border border-t-0 border-[var(--border-soft)] shadow-[var(--shadow-card)] sm:rounded-b-[20px]">
         {!loaded && !loadError && (
-          <div className="absolute inset-0 flex items-center justify-center text-sm text-gray-500 bg-white z-[1000]">
+          <div className="absolute inset-0 flex items-center justify-center text-sm ui-muted bg-white z-[1000]">
             {shouldLoad ? 'Se încarcă harta...' : 'Harta se încarcă atunci când ajungi aici.'}
           </div>
         )}
         {loadError && (
-          <div className="absolute inset-0 flex flex-col items-center gap-4 text-sm text-gray-500 px-6 py-8 text-center overflow-y-auto bg-white z-10">
+          <div className="absolute inset-0 flex flex-col items-center gap-4 text-sm ui-muted px-6 py-8 text-center overflow-y-auto bg-white z-10">
             <p>Harta nu poate fi afișată momentan. Reîncarcă pagina sau deschide profilul unei afaceri.</p>
             {businesses.length > 0 && (
               <div className="w-full max-w-md flex flex-col gap-2 text-left">
                 {businesses.map((b) => (
-                  <div key={b.id} className="border rounded-lg px-4 py-3">
-                    <p className="font-medium text-gray-900">{b.name}</p>
-                    <p className="text-xs text-gray-500">
+                  <div key={b.id} className="rounded-xl border border-[var(--border-soft)] px-4 py-3">
+                    <p className="break-words font-semibold text-[var(--brand-ink)]">{b.name}</p>
+                    <p className="text-xs ui-muted">
                       {b.address ?? b.city} {b.rating ? `· ★ ${b.rating}` : ''}
                     </p>
                   </div>
@@ -217,8 +220,8 @@ export default function MapClient() {
         <div ref={mapRef} className="w-full h-full" />
 
         {loaded && (
-          <div className="absolute bottom-4 left-4 max-w-[calc(100%-2rem)] bg-white/95 rounded-xl shadow-md px-3 py-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] z-[1000] mb-4">
-            {PUBLIC_CATEGORY_GROUPS.map(group => <span key={group.id} className="flex items-center gap-1" style={{color:MARKER_THEMES[group.id].color}}><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{background:MARKER_THEMES[group.id].color}}/>{group.label}</span>)}
+          <div className="absolute bottom-4 left-4 max-w-[calc(100%-2rem)] bg-white/95 rounded-xl shadow-[var(--shadow-card)] px-3 py-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] z-[1000] mb-4">
+            {SIGNUP_CATEGORY_GROUPS.map(group => <span key={group.id} className="flex items-center gap-1 font-medium text-[var(--brand-ink)]"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{background:MARKER_THEMES[group.id].color}}/>{group.label}</span>)}
           </div>
         )}
       </div>

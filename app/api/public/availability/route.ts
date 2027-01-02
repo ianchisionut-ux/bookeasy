@@ -1,3 +1,4 @@
+import { isAccommodationCategory } from '@/lib/business-categories'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getDaySlotsWithStatus, getPractitionerDaySlotsWithStatus, getVenueDaySlotsWithStatus } from '@/lib/availability'
@@ -34,7 +35,7 @@ async function availability(req: NextRequest, rescheduling: boolean) {
   }
 
   const business = await prisma.business.findUnique({ where: { id: businessId } })
-  if (!business || !business.publicListed || !business.accountActive) {
+  if (!business || !business.publicListed || !business.accountActive || isAccommodationCategory(business.category)) {
     return NextResponse.json({ error: 'not found' }, { status: 404 })
   }
 

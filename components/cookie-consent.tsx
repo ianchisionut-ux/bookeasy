@@ -55,7 +55,7 @@ export default function CookieConsent() {
   function showGoogleAdChoices() {
     const googlefc = (window as unknown as { googlefc?: { callbackQueue?: unknown[]; showRevocationMessage?: () => void } }).googlefc
     setPanel(null)
-    if (googlefc?.showRevocationMessage) {
+    if (onDiscover && googlefc?.showRevocationMessage) {
       googlefc.callbackQueue = googlefc.callbackQueue || []
       googlefc.callbackQueue.push(googlefc.showRevocationMessage)
     } else {

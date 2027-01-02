@@ -27,9 +27,9 @@ export function SidebarClock({ inline }: { inline?: boolean } = {}) {
   }
 
   return (
-    <div className="px-3 py-2 mb-1">
-      <p className="text-2xl font-semibold tabular-nums tracking-tight leading-tight">{time}</p>
-      <p className="text-sm text-gray-500 capitalize leading-tight">{date}</p>
+    <div className="mt-1">
+      <p className="text-lg font-semibold tabular-nums tracking-tight leading-tight">{time}</p>
+      <p className="text-xs text-[var(--foreground-muted)] leading-tight first-letter:uppercase">{date}</p>
     </div>
   )
 }

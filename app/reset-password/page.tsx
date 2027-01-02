@@ -4,10 +4,9 @@ import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
+import AccountShell from '../login/account-shell'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 
 function ResetPasswordForm() {
   const params = useSearchParams()
@@ -56,49 +55,45 @@ function ResetPasswordForm() {
   }
 
   return (
-    <Card className="w-full">
-      <h1 className="text-lg font-semibold mb-1">Setează parola</h1>
+    <div className="w-full">
+      <h1 className="ui-page-title">Setează parola</h1>
 
       {!token ? (
-        <p className="text-sm text-red-600 mt-3">
-          Link invalid sau incomplet. Cere din nou un link de resetare din pagina de login.
-        </p>
+        <div className="mt-4 space-y-4">
+          <p role="alert" className="ui-feedback" data-tone="error">Linkul de resetare este invalid sau incomplet.</p>
+          <Link className="btn-primary flex w-full items-center justify-center" href="/forgot-password">Cere alt link</Link>
+        </div>
       ) : done ? (
-        <p className="text-sm text-green-700 mt-3">Parola a fost setată! Te redirecționăm spre login...</p>
+        <p role="status" className="ui-feedback mt-3" data-tone="success">Parola a fost setată! Te redirecționăm spre autentificare…</p>
       ) : (
         <>
-          <p className="text-sm text-gray-500 mb-4">Alege o parolă nouă pentru contul tău.</p>
-          <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <div>
-              <label className="text-sm text-gray-500 block mb-1.5">Parolă nouă</label>
-              <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
+          <p className="ui-muted mb-5 mt-2 text-sm">Alege o parolă nouă de cel puțin 8 caractere.</p>
+          <form method="post" onSubmit={handleSubmit} className="ui-stack">
+            <div className="ui-form-field">
+              <label className="ui-form-label" htmlFor="password-new">Parolă nouă</label>
+              <Input type="password" id="password-new" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
             </div>
-            <div>
-              <label className="text-sm text-gray-500 block mb-1.5">Confirmă parola</label>
-              <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
+            <div className="ui-form-field">
+              <label className="ui-form-label" htmlFor="password-repeat">Confirmă parola</label>
+              <Input type="password" id="password-repeat" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <Button type="submit" disabled={loading} className="mt-2">
+            {error && <p role="alert" className="ui-feedback" data-tone="error">{error}</p>}
+            <Button type="submit" disabled={loading} className="mt-2 w-full">
               {loading ? 'Se salvează...' : 'Setează parola'}
             </Button>
           </form>
         </>
       )}
-    </Card>
+    </div>
   )
 }
 
 export default function ResetPasswordPage() {
   return (
-    <main className="public-flow-page themed-static-bg min-h-screen flex items-center justify-center px-6">
-      <div className="w-full max-w-sm flex flex-col items-center gap-6">
-        <Link href="/">
-          <Image src="/logo.png" alt="bookeasy.ro" width={200} height={133} priority className="w-[160px] h-auto" />
-        </Link>
-        <Suspense fallback={<p className="text-sm text-gray-500">Se încarcă...</p>}>
-          <ResetPasswordForm />
-        </Suspense>
-      </div>
-    </main>
+    <AccountShell>
+      <Suspense fallback={<p className="ui-muted text-sm">Se încarcă...</p>}>
+        <ResetPasswordForm />
+      </Suspense>
+    </AccountShell>
   )
 }

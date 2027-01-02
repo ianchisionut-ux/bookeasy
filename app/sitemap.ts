@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { PUBLIC_CITY_DIRECTORY_PATH, publicCities, publicCity, publicCityPath, publicMarketplaceWhere } from '@/lib/public-marketplace'
 import { cityCategoryPath, curiositiesPath } from '@/lib/category-seo'
 import { CURIOSITIES } from '@/lib/curiosities'
-import { GUIDE_UPDATED } from '@/lib/booking-guides'
+import { GUIDE_UPDATED, guideDates } from '@/lib/booking-guides'
 import { SITE_URL as origin } from '@/lib/seo'
 import { hasPublicOffer, publicOfferSelect } from '@/lib/public-offers'
 
@@ -23,10 +23,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${origin}/descopera`, changeFrequency: 'daily', priority: 1 },
     { url: `${origin}${PUBLIC_CITY_DIRECTORY_PATH}`, changeFrequency: 'daily' },
     { url: `${origin}/harta`, changeFrequency: 'daily', priority: 0.7 },
-    { url: `${origin}/pentru-afaceri`, changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${origin}/`, changeFrequency: 'weekly', priority: 1 },
     { url: `${origin}/contact`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${origin}/stiai-ca`, lastModified: GUIDE_UPDATED, changeFrequency: 'monthly', priority: 0.6 },
-    ...CURIOSITIES.map(({ category }) => ({ url: `${origin}${curiositiesPath(category)}`, lastModified: GUIDE_UPDATED, changeFrequency: 'monthly' as const, priority: 0.6 })),
+    ...CURIOSITIES.map(({ category }) => ({ url: `${origin}${curiositiesPath(category)}`, lastModified: guideDates(category).updated, changeFrequency: 'monthly' as const, priority: 0.6 })),
   ]
   // One page per city and category that has at least one published business.
   const cityCategories = new Map<string, string>()

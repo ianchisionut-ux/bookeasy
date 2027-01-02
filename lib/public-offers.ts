@@ -1,4 +1,5 @@
 import { venueServiceId } from './venue-services'
+import { isAccommodationCategory } from './business-categories'
 
 // Keep the directory, city pages and sitemap consistent with the booking form.
 // Only service IDs are needed here. Never expose the relations on a client card.
@@ -25,11 +26,13 @@ type OfferSource<T extends { id: string }> = {
 }
 
 export function publicServices<T extends { id: string }>(business: OfferSource<T>): T[] {
+  if (isAccommodationCategory(business.category)) return []
   if (business.category !== 'EVENT_VENUE') return business.services
   const ids = new Set(business.resources.map(resource => venueServiceId(resource.id)))
   return business.services.filter(service => ids.has(service.id))
 }
 
 export function hasPublicOffer(business: OfferSource<{ id: string }>) {
-  return publicServices(business).length > 0
+  // Accommodation has a public inquiry page even without hourly services.
+  return isAccommodationCategory(business.category) || publicServices(business).length > 0
 }

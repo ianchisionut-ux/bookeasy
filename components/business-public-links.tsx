@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
-import { bookingTerminology, isPublicCategory } from '@/lib/business-categories'
+import { bookingTerminology, isPublicCategory, isAccommodationCategory } from '@/lib/business-categories'
 
 type CopyStatus = 'idle' | 'copying' | 'copied' | 'failed'
 
@@ -87,7 +87,7 @@ export function BusinessPublicLinks({ slug, category, compact = false, includeBo
       className={compact ? 'ui-grid w-full gap-2' : 'ui-stack'}
     >
       <CopyableLink path={`/${slug}`} label="Profil public" compact={compact} />
-      {includeBooking && <CopyableLink path={`/${slug}/rezerva`} label={`${booking.heading} online`} compact={compact} />}
+      {includeBooking && <CopyableLink path={`/${slug}/rezerva`} label={isAccommodationCategory(category) ? booking.heading : `${booking.heading} online`} compact={compact} />}
     </div>
   )
 }

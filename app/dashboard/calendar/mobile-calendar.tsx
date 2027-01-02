@@ -54,7 +54,7 @@ function nextDay(date: Date) {
 
 function bookingColor(event: Event, colors: Props['serviceColors']) {
   if (event.status === 'NO_SHOW' || event.status === 'CANCELLED') return '#7a8790'
-  return colors.get(event.serviceId)?.border ?? '#148783'
+  return colors.get(event.serviceId)?.border ?? 'var(--brand-teal)'
 }
 
 function agendaTime(time: Date, date: Date) {

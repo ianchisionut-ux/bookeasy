@@ -114,6 +114,7 @@ async function testAtomicTransfer() {
     },
   }
   const route = load('app/api/public/bookings/route.ts', {
+    '@/lib/business-categories': load('lib/business-categories.ts'),
     '@/lib/cnas': { canRequestCnas: async (client, businessId, serviceId) => {
       assert.equal(client, tx)
       assert.equal(businessId, 'business')
@@ -299,6 +300,7 @@ async function testRescheduleAvailability() {
   }
   const availability = load('lib/availability.ts', { './prisma': { prisma } })
   const route = load('app/api/public/availability/route.ts', {
+    '@/lib/business-categories': load('lib/business-categories.ts'),
     'next/server': { NextResponse: { json } },
     '@/lib/prisma': { prisma },
     '@/lib/availability': availability,
@@ -430,14 +432,15 @@ async function testReschedulePage() {
     } },
   }
   const page = load('app/[slug]/rezerva/page.tsx', {
+    './stay-inquiry': () => 'STAY_INQUIRY', '@/lib/public-booking-dates': load('lib/public-booking-dates.ts'),
     '@/lib/cnas': { getCnasOptions: async () => null },
-    '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './venue-services': {} }),
+    '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': {} }),
     '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
     '@/lib/business-public-slug': { redirectPublicAlias: async () => {} },
     '@/lib/prisma': { prisma }, 'next/navigation': {}, 'next/link': () => null, 'next/image': () => null,
     '@/components/ui/public-header': { PublicHeader: () => null }, '@/components/ui/back-link': { BackLink: () => null },
     '@/lib/venue-services': {}, '@/lib/business-categories': load('lib/business-categories.ts'),
-    '@/lib/public-offers': load('lib/public-offers.ts', { './venue-services': {} }),
+    '@/lib/public-offers': load('lib/public-offers.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': {} }),
     '@/lib/auth': { auth: async () => null }, '@/lib/seo': {}, '@/lib/business-preview': {},
     '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': { prisma } }),
     '@/components/business-preview-notice': () => null, '@/components/customer-google-account': () => 'GOOGLE_AUTH',
@@ -454,6 +457,13 @@ async function testReschedulePage() {
   assert.doesNotMatch(await render({ rescheduleId: 'old', rescheduleToken: token.replace(/1$/, '2') }), /CONFIRM_PRIVATE/)
   business.services = []
   assert.doesNotMatch(await render({}), /GOOGLE_AUTH/)
+  for (const type of load('lib/business-categories.ts').ACCOMMODATION_CATEGORIES) {
+    business.category = type
+    const inquiry = await render({})
+    assert.match(inquiry, /STAY_INQUIRY/)
+    assert.doesNotMatch(inquiry, /NEW_FORM|GOOGLE_AUTH|MOVE_FORM/)
+  }
+  console.log('PASS all lodging categories open an availability request instead of a time slot')
   console.log('PASS reschedule pages never offer an account redirect or silently start a new booking')
 }
 
@@ -490,7 +500,7 @@ async function testPublicOffers() {
   })
   const seo = load('lib/seo.ts', { './public-marketplace': marketplace, './business-categories': categories })
   const venue = load('lib/venue-services.ts', { './prisma': {} })
-  const offers = load('lib/public-offers.ts', { './venue-services': venue })
+  const offers = load('lib/public-offers.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': venue })
   const business = { name: 'Test', slug: 'test', city: null, category: 'SALON', publicListed: true, accountActive: true,
     services: [], resources: [], photos: [], reviews: [], contactPhone: '0000000000' }
   const orphan = { ...business, slug: 'room', category: 'EVENT_VENUE', resources: [{ id: 'A' }], services: [{ id: venue.venueServiceId('B') }] }
@@ -515,7 +525,7 @@ async function testPublicOffers() {
     '@/lib/photo-limits': load('lib/photo-limits.ts'),
     '@/lib/google-place-links': load('lib/google-place-links.ts'),
     '@/lib/romanian-cities': load('lib/romanian-cities.ts'),
-    '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './venue-services': venue }),
+    '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': venue }),
     '@/lib/public-booking-rules': load('lib/public-booking-rules.ts', { './prisma': shared['@/lib/prisma'] }),
     './rezerva/booking-flow': () => 'BOOKING_FORM',
     '@/components/select-service-button': ({ children }) => children,
@@ -551,6 +561,12 @@ async function testPublicOffers() {
   const clinic = await render()
   assert.match(clinic, /CNAS la cerere/)
   assert.match(clinic, /tarif privat/)
+  for (const type of categories.ACCOMMODATION_CATEGORIES) {
+    business.category = type
+    const lodging = await render()
+    assert.match(lodging, /Cere disponibilitatea/)
+    assert.doesNotMatch(lodging, /BOOKING_FORM|CNAS la cerere/)
+  }
   console.log('PASS inactive offers keep contact links and profiles, booking URLs return only for active services and matching rooms')
 }
 
@@ -558,12 +574,22 @@ async function testDiscovery() {
   const { renderToStaticMarkup } = require('react-dom/server')
   const { createElement } = require('react')
   const category = load('lib/business-categories.ts')
+  const catalog = category.SIGNUP_CATEGORY_GROUPS.flatMap(group => group.categories)
+  assert.deepEqual([...new Set(catalog)].sort(), [...category.BUSINESS_CATEGORIES].sort())
+  assert.equal(new Set(catalog).size, catalog.length)
+  const beauty = category.SIGNUP_CATEGORY_GROUPS.find(group => group.id === 'beauty')
+  for (const type of ['NAILS', 'LASHES', 'MAKE_UP', 'COSMETICA']) {
+    assert.ok(beauty.categories.includes(type))
+    assert.deepEqual(category.categoryDatabaseValues(type), [type])
+  }
+  assert.ok(!catalog.includes('CONSTRUCTII') && category.isPublicCategory('CONSTRUCTII'))
+  assert.ok(category.ACCOMMODATION_CATEGORIES.every(type => !category.isAppointmentCategory(type)))
   const { BOOKING_GUIDES } = load('lib/booking-guides.ts')
   const { CURIOSITIES } = load('lib/curiosities.ts')
   const helpers = load('lib/marketplace-offers.ts')
   const { searchTerms, matchOffers, showDiscoveryAd, offerHref } = helpers
   const venue = load('lib/venue-services.ts', { './prisma': {} })
-  const { publicBookingServices } = load('lib/public-booking-services.ts', { './venue-services': venue })
+  const { publicBookingServices } = load('lib/public-booking-services.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': venue })
   const salon = { name: 'Salon', city: 'Zalău', slug: 'salon', category: 'SALON', resources: [],
     showServicePrices: false, services: [
       { id: 'a', name: 'Șuvițe', price: 789, durationMin: 120 },
@@ -595,6 +621,7 @@ async function testDiscovery() {
   }
   const cities = load('lib/romanian-cities.ts')
   const common = {
+    '@/components/ui/brand-logo': () => null,
     '@/lib/marketplace-offers': helpers, '@/lib/business-categories': category, '@/lib/romanian-cities': cities,
     '@/lib/hero-image-position': load('lib/hero-image-position.ts'), 'next/image': () => null,
     'next/link': ({ children }) => children, '@/lib/client-geolocation': {}, '@/lib/client-location': {},
@@ -609,7 +636,7 @@ async function testDiscovery() {
   const render = async count => {
     const page = load('app/descopera/page.tsx', {
       ...common, './marketplace-client': client, '@/lib/public-booking-services': { publicBookingServices },
-      '@/lib/public-offers': load('lib/public-offers.ts', { './venue-services': venue }),
+      '@/lib/public-offers': load('lib/public-offers.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': venue }),
       '@/lib/prisma': { prisma: { business: { findMany: async ({ select }) => {
         assert.deepEqual(select.services.where, { active: true })
         return Array.from({ length: count }, (_, i) => ({ ...salon, slug: 'salon' + i, rating: null }))
@@ -627,7 +654,11 @@ async function testDiscovery() {
   assert.match(single, /Șuvițe/)
   assert.match(single, /Compară servicii/)
   assert.doesNotMatch(single, /adsbygoogle|Clinică/)
-  assert.equal((await render(3)).match(/class="adsbygoogle"/g)?.length, 1)
+  assert.doesNotMatch(await render(3), /adsbygoogle/)
+  process.env.NEXT_PUBLIC_DISCOVERY_ADS = 'true'
+  try {
+    assert.equal((await render(3)).match(/class="adsbygoogle"/g)?.length, 1)
+  } finally { delete process.env.NEXT_PUBLIC_DISCOVERY_ADS }
   console.log('PASS discovery: filtered service search, hidden prices, meaningful categories, guides, ad eligibility and server-rendered pages')
 }
 

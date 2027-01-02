@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { hasFunctionalConsent, readCookieConsent } from '@/lib/cookie-consent'
 import { trackBookingConversion } from '@/lib/analytics-conversion'
-import { CalendarDays, Check, Clock3, ShieldCheck, UserRound } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, ShieldCheck, UserRound } from 'lucide-react'
 import { bookingTerminology, isAppointmentCategory, offerLabel, practitionerLabel, type BusinessCategory } from '@/lib/business-categories'
 import type { ClientArrival } from '@/lib/client-arrival'
 import ArrivalOptIn from '@/components/arrival-opt-in'
@@ -286,11 +286,11 @@ export default function BookingFlow({
   if (done) {
     return (
       <div className="py-10 text-center">
-        <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full text-white shadow-lg" style={{ background: accentColor }}><Check size={28} /></div>
-        <h2 className="text-2xl font-semibold">{reschedule ? 'Reprogramare înregistrată!' : category === 'FITNESS' ? 'Ședință înregistrată!' : category === 'CURSURI' ? 'Înscriere înregistrată!' : booking.singular === 'rezervare' ? 'Rezervare înregistrată!' : 'Programare înregistrată!'}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-gray-600">{reschedule ? 'Noua oră a fost rezervată, iar intervalul vechi a fost eliberat.' : 'Afacerea vede cererea ta în BookEasy și te poate contacta la numărul indicat.'}</p>
+        <div className="mx-auto mb-5 grid size-16 place-items-center rounded-[20px] text-[var(--brand-ink)]" style={{ background: accentSoftColor }}><Check size={28} /></div>
+        <h2 className="text-2xl font-bold tracking-tight">{reschedule ? 'Reprogramare înregistrată!' : category === 'FITNESS' ? 'Ședință înregistrată!' : category === 'CURSURI' ? 'Înscriere înregistrată!' : booking.singular === 'rezervare' ? 'Rezervare înregistrată!' : 'Programare înregistrată!'}</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm ui-muted">{reschedule ? 'Noua oră a fost rezervată, iar intervalul vechi a fost eliberat.' : 'Afacerea vede cererea ta în BookEasy și te poate contacta la numărul indicat.'}</p>
         {done.slot && (
-          <div className="mt-4 break-words text-sm">
+          <div className="mx-auto mt-5 max-w-sm break-words rounded-xl border border-[var(--border-soft)] bg-[var(--surface-muted)] p-4 text-sm leading-6">
             <p className="font-semibold">{done.service.name}</p>
             <time dateTime={done.slot}>{new Date(done.slot).toLocaleString('ro-RO', {
               dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Bucharest',
@@ -313,19 +313,32 @@ export default function BookingFlow({
   }
 
   if (services.length === 0) {
-    return <div role="status" className="rounded-2xl bg-[var(--surface-muted)] p-5"><h2 className="font-semibold">{booking.heading} online nu sunt disponibile momentan.</h2><p className="mt-2 text-sm text-gray-500">Revino mai târziu sau contactează direct afacerea pentru detalii.</p><div className="public-flow-actions mt-4"><a href={`/${businessSlug}`} className="btn-secondary">Înapoi la pagina afacerii</a></div></div>
+    return <div role="status" className="rounded-2xl bg-[var(--surface-muted)] p-5"><h2 className="font-semibold">{booking.heading} online nu sunt disponibile momentan.</h2><p className="mt-2 text-sm ui-muted">Revino mai târziu sau contactează direct afacerea pentru detalii.</p><div className="public-flow-actions mt-4"><a href={`/${businessSlug}`} className="btn-secondary">Înapoi la pagina afacerii</a></div></div>
   }
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-5 overflow-hidden sm:gap-7">
+    <div className="flex min-w-0 max-w-full flex-col gap-6 sm:gap-8">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: accentColor }}>Rezervare rapidă</p>
-        <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">Alege detaliile {bookingGenitive}</h2>
-        <div className="mt-4 grid min-w-0 grid-cols-3 gap-1.5 sm:mt-5 sm:gap-2">
-          <div className="min-w-0 rounded-xl px-1.5 py-2 text-center text-[11px] font-medium sm:flex sm:items-center sm:gap-2 sm:px-3 sm:text-left sm:text-xs" style={{ background: service ? accentSoftColor : 'var(--surface-muted)', color: service ? accentColor : '#8b91a0' }}><CalendarDays size={14} className="mx-auto mb-1 sm:m-0" /><span className="block truncate">{offer.heading}</span></div>
-          <div className="min-w-0 rounded-xl px-1.5 py-2 text-center text-[11px] font-medium sm:flex sm:items-center sm:gap-2 sm:px-3 sm:text-left sm:text-xs" style={{ background: selectedSlot ? accentSoftColor : 'var(--surface-muted)', color: selectedSlot ? accentColor : '#8b91a0' }}><Clock3 size={14} className="mx-auto mb-1 sm:m-0" /><span className="block truncate">Data și ora</span></div>
-          <div className="min-w-0 rounded-xl px-1.5 py-2 text-center text-[11px] font-medium sm:flex sm:items-center sm:gap-2 sm:px-3 sm:text-left sm:text-xs" style={{ background: name.trim() && phone.trim().length >= 6 ? accentSoftColor : 'var(--surface-muted)', color: name.trim() && phone.trim().length >= 6 ? accentColor : '#8b91a0' }}><UserRound size={14} className="mx-auto mb-1 sm:m-0" /><span className="block truncate">Datele tale</span></div>
-        </div>
+        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Alege detaliile {bookingGenitive}</h2>
+        <ol className="mt-4 grid min-w-0 grid-cols-3 gap-1.5 sm:gap-2">
+          {[
+            { label: offer.heading, icon: CalendarDays, complete: !!service },
+            { label: 'Data și ora', icon: Clock3, complete: !!selectedSlot },
+            { label: 'Datele tale', icon: UserRound, complete: !!name.trim() && phone.trim().length >= 6 },
+          ].map(({ label, icon: Icon, complete }) => (
+            <li
+              key={label}
+              className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-1 py-2.5 text-center text-[11px] font-semibold sm:flex-row sm:gap-2 sm:text-xs"
+              style={{
+                background: complete ? accentSoftColor : 'var(--surface-muted)',
+                color: complete ? 'var(--brand-ink)' : 'var(--foreground-muted)',
+              }}
+            >
+              {complete ? <Check size={16} aria-label="Completat" /> : <Icon size={16} aria-hidden />}
+              <span className="max-w-full truncate">{label}</span>
+            </li>
+          ))}
+        </ol>
       </div>
       {/* Alege serviciul */}
       <div>
@@ -338,26 +351,27 @@ export default function BookingFlow({
             return (
               <button
                 key={s.id}
+                aria-pressed={active}
                 onClick={() => selectService(s)}
-                className={'relative min-w-0 max-w-full rounded-xl border p-3 pr-10 text-left transition hover:-translate-y-0.5 hover:shadow-md sm:rounded-2xl sm:p-4 sm:pr-10' + (panel ? '' : ' sm:min-h-[82px]')}
+                className={'relative min-w-0 max-w-full rounded-xl border p-3 pr-10 text-left transition-colors hover:bg-[var(--surface-muted)] sm:p-4 sm:pr-10' + (panel ? '' : ' sm:min-h-[82px]')}
                 style={{
                   borderColor: active ? accentColor : 'var(--border-soft)',
                   background: active ? accentSoftColor : 'white',
                 }}
               >
-                <p className="break-words text-sm font-medium sm:text-base">{s.name}</p>
-                <p className="text-sm text-gray-500 mt-0.5">
+                <p className="break-words text-sm font-semibold sm:text-base">{s.name}</p>
+                <p className="text-sm ui-muted mt-0.5">
                   {isAppointment && s.durationMin ? `${s.durationMin} min` : ''}
                   {isAppointment && s.durationMin && showPrice ? ' · ' : ''}
                   {showPrice ? `${s.price} lei` : ''}
                   {offersCnas && showPrice ? ' (tarif privat)' : ''}
                 </p>
                 {offersCnas && <p className="mt-1 text-xs font-medium text-teal-800">CNAS la cerere</p>}
-                {active && <span className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full text-white" style={{ background: accentColor }}><Check size={12} /></span>}
+                {active && <span className="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-[var(--brand-ink)] text-white"><Check size={12} /></span>}
               </button>
             )
           })}
-          {services.length === 0 && <p className="text-sm text-gray-500">Momentan nu există {offer.plural} disponibile.</p>}
+          {services.length === 0 && <p className="text-sm ui-muted">Momentan nu există {offer.plural} disponibile.</p>}
         </div>
       </div>
 
@@ -386,7 +400,7 @@ export default function BookingFlow({
               </label>
             ))}
           </div>
-          <p aria-live="polite" className="mt-2 text-sm leading-relaxed text-gray-600">
+          <p aria-live="polite" className="mt-2 text-sm leading-relaxed ui-muted">
             {cnas ? <>Clinica verifică dacă serviciul poate fi decontat. Programarea nu garantează decontarea.
               {requiresReferral && <strong className="block text-gray-800">Adu biletul de trimitere la consultație.</strong>}
             </> : 'Alege „Prin CNAS” dacă dorești să soliciți decontarea.'}
@@ -404,15 +418,16 @@ export default function BookingFlow({
               return (
                 <button
                   key={p.id}
+                  aria-pressed={active}
                   onClick={() => setPractitionerId(p.id)}
-                  className="min-h-11 rounded-2xl border px-3.5 py-2 text-left transition"
+                  className="min-h-11 min-w-0 max-w-full break-words rounded-xl border px-3.5 py-2 text-left transition"
                   style={{
                     borderColor: active ? accentColor : 'var(--border-soft)',
                     background: active ? accentSoftColor : 'white',
                   }}
                 >
                   <p className="text-sm font-medium">{p.name}</p>
-                  {p.specialization && <p className="text-xs text-gray-500">{p.specialization}</p>}
+                  {p.specialization && <p className="text-xs ui-muted">{p.specialization}</p>}
                 </button>
               )
             })}
@@ -422,14 +437,19 @@ export default function BookingFlow({
 
       {/* Alege data — carusel orizontal de zile */}
       <div>
-        <h2 className="font-semibold mb-3">Alege data</h2>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Alege data</h2>
+          <time dateTime={bookingDateKey(selectedDate)} className="ui-muted text-sm font-medium">
+            {selectedDate.toLocaleDateString('ro-RO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}
+          </time>
+        </div>
         <div className="relative flex items-center gap-1">
           <button
             onClick={() => scrollDays('left')}
             aria-label="Zile anterioare"
-            className="hidden sm:flex shrink-0 w-8 h-8 rounded-full border border-[var(--border-soft)] items-center justify-center bg-white hover:bg-gray-50"
+            className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-soft)] bg-white hover:bg-[var(--surface-muted)] sm:flex"
           >
-            ‹
+            <ChevronLeft size={17} />
           </button>
           <div ref={daysScrollRef} className="min-w-0 flex-1 flex gap-2 overflow-x-auto no-scrollbar pb-1 scroll-smooth">
             {days.map((d) => {
@@ -439,15 +459,17 @@ export default function BookingFlow({
               return (
                 <button
                   key={d.toISOString()}
+                  aria-label={d.toLocaleDateString('ro-RO', { dateStyle: 'full', timeZone: 'UTC' })}
+                  aria-pressed={active}
                   onClick={() => setSelectedDate(d)}
-                  className="shrink-0 w-16 py-2.5 rounded-2xl border text-center transition"
+                  className="w-14 shrink-0 rounded-xl border py-2.5 text-center transition-colors focus-visible:-outline-offset-2 sm:w-16"
                   style={{
                     borderColor: active ? accentColor : 'var(--border-soft)',
-                    background: active ? accentColor : 'white',
+                    background: active ? 'var(--brand-ink)' : 'white',
                     color: active ? 'white' : 'var(--foreground)',
                   }}
                 >
-                  <p className="text-xs uppercase" style={{ opacity: active ? 0.85 : 0.6 }}>
+                  <p className="text-xs font-medium uppercase" style={{ opacity: active ? 0.9 : 0.76 }}>
                     {dayName.replace('.', '')}
                   </p>
                   <p className="text-lg font-semibold leading-tight">{dayNum}</p>
@@ -458,9 +480,9 @@ export default function BookingFlow({
           <button
             onClick={() => scrollDays('right')}
             aria-label="Zile următoare"
-            className="hidden sm:flex shrink-0 w-8 h-8 rounded-full border border-[var(--border-soft)] items-center justify-center bg-white hover:bg-gray-50"
+            className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-soft)] bg-white hover:bg-[var(--surface-muted)] sm:flex"
           >
-            ›
+            <ChevronRight size={17} />
           </button>
         </div>
       </div>
@@ -497,11 +519,11 @@ export default function BookingFlow({
               }
             }}>Încearcă din nou</button></p>
           ) : loadingSlots || (isAppointment && isMultiPractitioner && practitionerServiceId !== service?.id) ? (
-            <p role="status" className="text-sm text-gray-500">Se încarcă orele...</p>
+            <p role="status" className="text-sm ui-muted">Se încarcă orele...</p>
           ) : practitionerRequired ? (
-            <p role="status" className="text-sm text-gray-500">Momentan nimeni din echipă nu este disponibil pentru acest serviciu. Alege alt serviciu sau contactează afacerea.</p>
+            <p role="status" className="text-sm ui-muted">Momentan nimeni din echipă nu este disponibil pentru acest serviciu. Alege alt serviciu sau contactează afacerea.</p>
           ) : !daySlots.some(slot => slot.available) ? (
-            <p className="text-sm text-gray-500">Nicio oră disponibilă în această zi. Alege altă dată.</p>
+            <p className="text-sm ui-muted">Nicio oră disponibilă în această zi. Alege altă dată.</p>
           ) : (
             <div className={'grid gap-2 ' + (panel ? 'grid-cols-3 sm:grid-cols-4 lg:grid-cols-3' : 'grid-cols-3 sm:grid-cols-4')}>
               {daySlots.map((slot) => {
@@ -511,7 +533,7 @@ export default function BookingFlow({
                   return (
                     <span
                       key={slot.time}
-                      className="py-2.5 rounded-xl text-center text-sm text-gray-300 border border-[var(--border-soft)] line-through select-none"
+                      className="py-2.5 rounded-lg text-center text-sm tabular-nums ui-muted bg-[var(--surface-muted)] border border-[var(--border-soft)] line-through select-none"
                     >
                       {time}
                     </span>
@@ -520,11 +542,12 @@ export default function BookingFlow({
                 return (
                   <button
                     key={slot.time}
+                    aria-pressed={active}
                     onClick={() => { setSelectedSlot(slot.time); setSlotTaken(false) }}
-                    className="min-h-11 rounded-xl border py-2.5 text-center text-sm font-medium transition"
+                    className="min-h-11 rounded-lg border py-2.5 text-center text-sm font-semibold tabular-nums transition-colors"
                     style={{
                       borderColor: active ? accentColor : 'var(--border-soft)',
-                      background: active ? accentColor : 'white',
+                      background: active ? 'var(--brand-ink)' : 'white',
                       color: active ? 'white' : 'var(--foreground)',
                     }}
                   >
@@ -541,26 +564,31 @@ export default function BookingFlow({
       <div>
         {reschedule && !rescheduleExpired && <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Programarea actuală rămâne valabilă până când confirmi o nouă oră aici.</p>}
         <h2 className="font-semibold mb-3">Detaliile tale</h2>
-        <div className={'grid gap-2' + (panel ? '' : ' sm:grid-cols-2')}>
-          <Input aria-label="Numele tău" autoComplete="name" placeholder="Numele tău" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input aria-label="Telefon" placeholder="Telefon" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <div className={'grid gap-3' + (panel ? '' : ' sm:grid-cols-2')}>
+          <label className="ui-form-field">
+            <span className="ui-form-label">Numele tău</span>
+            <Input aria-label="Numele tău" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="ui-form-field">
+            <span className="ui-form-label">Telefon</span>
+            <Input aria-label="Telefon" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </label>
         </div>
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-gray-400"><ShieldCheck size={13} /> Afacerea te poate contacta la numărul introdus.</p>
+        <p className="ui-muted mt-2.5 flex items-start gap-1.5 text-xs leading-relaxed"><ShieldCheck size={15} className="mt-0.5 shrink-0" /> Afacerea te poate contacta la numărul introdus.</p>
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
-      <div className="relative rounded-2xl border border-white/80 bg-white p-2.5 sm:border-0 sm:bg-transparent sm:p-0">
-        {service && selectedSlot && <p className="mb-2 break-words text-center text-xs text-gray-500">{service.name} · {new Date(selectedSlot).toLocaleString('ro-RO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })}</p>}
+      <div className="border-t border-[var(--border-soft)] pt-5">
+        {service && selectedSlot && <p className="mb-2 break-words text-center text-xs ui-muted">{service.name} · {new Date(selectedSlot).toLocaleString('ro-RO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })}</p>}
         {(canChooseCnas || privateTransfer) && !needsCoverageChoice && <p className="mb-2 text-center text-sm font-medium">{cnas ? 'Solicit decontare prin CNAS' : 'Programare în regim privat'}</p>}
-        <p className="mb-3 text-center text-xs leading-relaxed text-gray-600">
+        <p className="mb-3 text-center text-xs leading-relaxed ui-muted">
           Serviciul este prestat de afacerea aleasă. Consultă <Link href="/legal/termeni#rezervari-clienti" target="_blank" rel="noopener noreferrer" className="underline">regulile rezervării</Link> și <Link href="/legal/confidentialitate" target="_blank" rel="noopener noreferrer" className="underline">politica de confidențialitate</Link>.
         </p>
         <Button
           onClick={submitBooking}
           disabled={submitting || practitionerRequired || rescheduleExpired}
           className="block min-h-11 w-full min-w-0 whitespace-normal px-4 py-3 text-sm sm:py-3.5 sm:text-base"
-          style={{ background: 'var(--brand-teal-dark)', borderColor: 'var(--brand-teal-dark)' }}
         >
           {submitting ? 'Se trimite...' : `Confirmă ${bookingDefinite}`}
         </Button>

@@ -89,7 +89,7 @@ function loadOnboarding(prisma, campaign = {}, role = 'OWNER') {
     '@/lib/venue-services': load('lib/venue-services.ts', { './prisma': { prisma } }),
     '@/lib/onboarding-hours': load('lib/onboarding-hours.ts', {}),
     '@/lib/romanian-cities': { canonicalCity: value => value },
-    '@/lib/business-categories': { PUBLIC_CATEGORIES: ['SALON', 'EVENT_VENUE'], isAppointmentCategory: value => value === 'SALON' },
+    '@/lib/business-categories': { BUSINESS_CATEGORIES: ['SALON', 'EVENT_VENUE'], isAccommodationCategory: () => false, isAppointmentCategory: value => value === 'SALON' },
     '@/lib/launch-campaign': { LaunchSignupError, activateLaunch: async () => {}, activateStandardSubscription: async () => {}, launchSignupData: async () => ({}), lockLaunchBusiness: async () => {}, ...campaign },
     '@/lib/promotion-campaigns': { hasOpenPromotion: async () => false },
   })

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
-import { Card } from '@/components/ui/card'
-import { Pill } from '@/components/ui/input'
+import { CheckCircle2, ChevronLeft, ChevronRight, Mail, Search } from 'lucide-react'
+import styles from './business-list.module.css'
 import Link from 'next/link'
 import BusinessRowActions from './business-row-actions'
 import CreateBusinessButton from './create-business-button'
@@ -12,6 +12,7 @@ import { BusinessListRefresh } from '@/components/admin/business-list-refresh'
 
 const STATUS_LABEL: Record<string, string> = { GRATUIT: 'Gratuit', NEPLATIT: 'Neplătit', PLATIT: 'Plătit', RESTANT: 'Restant' }
 const STATUS_TONE = { GRATUIT: 'neutral', NEPLATIT: 'warning', PLATIT: 'success', RESTANT: 'danger' } as const
+const registrationDate = new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest' })
 const PAGE_SIZE = 25
 
 export default async function SuperAdminBusinesses({ searchParams }: { searchParams: Promise<{ neplatite?: string; q?: string; phase?: string; page?: string }> }) {
@@ -40,19 +41,129 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
     params.set('page', String(nextPage))
     return `/superadmin/afaceri?${params}`
   }
-  return <div className="dashboard-page">
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Afaceri</h1><div className="flex flex-wrap gap-2"><Link href="/superadmin/invitatii" className="btn-secondary">Invită prin email</Link><CreateBusinessButton /></div></div>
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-gray-500">{count} afaceri pentru selecția curentă · pagina {page} din {totalPages}</p><BusinessListRefresh /></div>
-    <BusinessOverview />
-    <form method="get" className="mb-5 flex flex-wrap items-end gap-3">
-      <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-gray-500">Caută afacere, adresă publică sau email<input name="q" defaultValue={search} maxLength={150} className="input-field w-full" placeholder="Nume / email…" /></label>
-      <label className="flex flex-col gap-1 text-xs text-gray-500">Etapă<select name="phase" defaultValue={phase} className="input-field"><option value="">Toate etapele</option><option value="onboarding">În configurare</option><option value="free">Perioadă gratuită</option><option value="standard">Standard</option></select></label>
-      <label className="flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" name="neplatite" value="1" defaultChecked={onlyUnpaid} />Doar neplătite</label><button className="btn-primary">Aplică</button><Link href="/superadmin/afaceri" className="btn-secondary">Resetează</Link>
-    </form>
-    <Card className="p-0 overflow-hidden printable"><div className="overflow-x-auto"><table className="w-full min-w-[950px] text-sm"><thead><tr className="border-b border-[var(--border-soft)] text-left text-xs text-gray-500"><th className="px-5 py-3">Afacere</th><th>Categorie / profil</th><th>Configurare</th><th>Campanie</th><th>Plată</th><th>Programări</th><th>Public</th><th><span className="sr-only">Acțiuni</span></th></tr></thead><tbody>
-      {businesses.map(b => { const offer = b.launchEnrollment ? launchView(b.launchEnrollment, now) : null; return <tr key={b.id} className="border-b border-[var(--border-soft)] last:border-0 align-top"><td className="px-5 py-4"><Link href={`/superadmin/afaceri/${b.id}`} className="font-semibold text-[var(--accent-hover)]">{b.name}</Link><p className="mt-1 text-xs text-gray-500">{b.city || 'Oraș necompletat'} · /{b.slug}</p><div className="mt-2 space-y-1 text-xs">{b.users.length ? b.users.map(u=><p key={u.email}><a className="break-all text-[var(--accent-hover)] hover:underline" href={`mailto:${u.email}`}>{u.email}</a></p>) : <p className="text-gray-400">Email necompletat</p>}{b.contactPhone?.trim() ? <p><a className="text-[var(--accent-hover)] hover:underline" href={`tel:${b.contactPhone.replace(/[^+0-9]/g,'')}`}>{b.contactPhone}</a></p> : <p className="text-gray-400">Telefon necompletat</p>}</div><p className="mt-1 text-[10px] text-gray-400">Înscrisă {b.createdAt.toLocaleDateString('ro-RO', { timeZone: 'Europe/Bucharest' })}{!b.accountActive ? ' · suspendată' : ''}</p></td><td className="py-4"><p className="text-xs">{CATEGORY_LABEL[b.category]}</p><p className="mt-1 text-[10px] text-gray-500">{b.category === 'FITNESS' ? '1 instructor' : b.teamSize > 1 ? 'Echipă' : 'Individual'}</p></td><td className="py-4"><Pill tone={b.onboardingDone ? 'success' : 'warning'}>{b.onboardingDone ? 'Finalizată' : `Pasul ${Math.min(b.onboardingStep, 4)}/4`}</Pill></td><td className="py-4 text-xs">{offer ? <><strong>{b.launchEnrollment && !b.launchEnrollment.freeUntilNotice && !isCurrentLaunchOffer(b.launchEnrollment) ? 'Ofertă anterioară · ' : ''}{LAUNCH_STAGE_LABEL[offer.stage]}</strong>{offer.stage !== 'MANUAL' && <p className="mt-1 text-gray-500">{launchAdminSummary(b.launchEnrollment!, now)}</p>}</> : <span className="text-gray-400">Fără campanie</span>}</td><td className="py-4"><Pill tone={STATUS_TONE[b.billingStatus]}>{STATUS_LABEL[b.billingStatus]}</Pill><p className="mt-1 text-[10px] text-gray-500">{b.planName || '—'}</p></td><td className="py-4">{b._count.bookings}</td><td className="py-4 text-xs">{b.publicListed ? 'Da' : 'Nu'}</td><td className="pr-4 py-4"><BusinessRowActions businessId={b.id} businessName={b.name} publicListed={b.publicListed} /></td></tr> })}
-      {!businesses.length && <tr><td colSpan={8} className="py-12 text-center text-sm text-gray-500">Nicio afacere pentru filtrele alese.</td></tr>}
-    </tbody></table></div></Card>
-    <nav aria-label="Paginare afaceri" className="mt-5 flex items-center justify-between gap-3"><span className="text-xs text-gray-500">{count ? (page - 1) * PAGE_SIZE + 1 : 0}–{Math.min(page * PAGE_SIZE, count)} din {count}</span><div className="flex gap-2">{page > 1 && <Link href={pageLink(page - 1)} className="btn-secondary text-xs">Înapoi</Link>}{page < totalPages && <Link href={pageLink(page + 1)} className="btn-secondary text-xs">Următoarele 25</Link>}</div></nav>
-  </div>
+  const firstItem = count ? (page - 1) * PAGE_SIZE + 1 : 0
+  const lastItem = Math.min(page * PAGE_SIZE, count)
+  return (
+    <div className={`dashboard-page ${styles.directory}`}>
+      <header className={styles.header}>
+        <div>
+          <h1>Afaceri</h1>
+          <p className={styles.hint}>{count} {count === 1 ? 'afacere' : 'afaceri'} în selecție · Pagina {page} din {totalPages}</p>
+        </div>
+        <div className={styles.headerActions}>
+          <Link href="/superadmin/invitatii" className="btn-secondary"><Mail size={16} aria-hidden="true" />Invită prin email</Link>
+          <CreateBusinessButton />
+        </div>
+      </header>
+      <BusinessOverview />
+      <div className={styles.listArea}>
+        <form method="get" role="search" aria-label="Filtrează afacerile" className={styles.filters}>
+          <label className={styles.search}>
+            <span className="sr-only">Caută afacere, adresă publică sau email</span>
+            <Search size={17} aria-hidden="true" />
+            <input type="search" name="q" defaultValue={search} maxLength={150} className="input-field" placeholder="Nume, adresă publică sau email" />
+          </label>
+          <label className={styles.phase}>
+            <span className="sr-only">Etapă</span>
+            <select name="phase" defaultValue={phase} className="input-field">
+              <option value="">Toate etapele</option>
+              <option value="onboarding">În configurare</option>
+              <option value="free">Perioadă gratuită</option>
+              <option value="promo">Ofertă anterioară</option>
+              <option value="standard">Standard</option>
+            </select>
+          </label>
+          <label className={styles.unpaid}>
+            <input type="checkbox" name="neplatite" value="1" defaultChecked={onlyUnpaid} />Doar neplătite
+          </label>
+          <div className={styles.filterActions}>
+            <button type="submit" className="btn-primary">Aplică</button>
+            <Link href="/superadmin/afaceri" className={styles.reset}>Resetează</Link>
+          </div>
+          <div className={styles.refresh}><BusinessListRefresh /></div>
+        </form>
+
+        <table className={`printable ${styles.table}`} aria-label="Lista afacerilor" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader" className={styles.identity}>Afacere</th>
+              <th scope="col" role="columnheader" className={styles.contact}>Contact</th>
+              <th scope="col" role="columnheader" className={styles.profile}>Profil</th>
+              <th scope="col" role="columnheader" className={styles.setup}>Configurare</th>
+              <th scope="col" role="columnheader">Campanie</th>
+              <th scope="col" role="columnheader" className={styles.payment}>Plată</th>
+              <th scope="col" role="columnheader" className={styles.bookings}>Programări</th>
+              <th scope="col" role="columnheader" className={styles.actions}>Vizibilitate</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {businesses.map((b) => {
+              const offer = b.launchEnrollment ? launchView(b.launchEnrollment, now) : null
+              const isPrevious = b.launchEnrollment && !b.launchEnrollment.freeUntilNotice && !isCurrentLaunchOffer(b.launchEnrollment)
+              return (
+                <tr role="row" key={b.id}>
+                  <th scope="row" role="rowheader" className={styles.identity}>
+                    <Link href={`/superadmin/afaceri/${b.id}`} className={styles.name}>{b.name}</Link>
+                    {!b.accountActive && <span className={styles.suspended}>Suspendată</span>}
+                    <span className={styles.hint}>{b.city || 'Oraș necompletat'} · /{b.slug}</span>
+                  </th>
+                  <td role="cell" className={styles.contact}>
+                    {b.users.length ? b.users.map(({ email }) => (
+                      <a key={email} href={`mailto:${email}`}>{email}</a>
+                    )) : <span className={styles.hint}>Email necompletat</span>}
+                    {b.contactPhone?.trim() ? (
+                      <a href={`tel:${b.contactPhone.replace(/[^+0-9]/g, '')}`}>{b.contactPhone}</a>
+                    ) : <span className={styles.hint}>Telefon necompletat</span>}
+                  </td>
+                  <td role="cell" className={styles.profile}>
+                    <span className={styles.mobileLabel} aria-hidden="true">Profil</span>
+                    {CATEGORY_LABEL[b.category]}
+                    <span className={styles.hint}>{b.category === 'FITNESS' ? '1 instructor' : b.teamSize > 1 ? 'Echipă' : 'Individual'}</span>
+                  </td>
+                  <td role="cell" className={styles.setup}>
+                    <span className={styles.mobileLabel} aria-hidden="true">Configurare</span>
+                    {b.onboardingDone
+                      ? <span className={styles.complete}><CheckCircle2 size={14} aria-hidden="true" />Finalizată</span>
+                      : <span className={styles.inProgress}>Pasul {Math.min(b.onboardingStep, 4)}/4</span>}
+                    <span className={styles.hint}>Înscrisă {registrationDate.format(b.createdAt)}</span>
+                  </td>
+                  <td role="cell" className={styles.campaign}>
+                    <span className={styles.mobileLabel} aria-hidden="true">Campanie</span>
+                    {offer && b.launchEnrollment ? (
+                      <>
+                        {isPrevious && offer.stage !== 'PROMO' ? 'Ofertă anterioară · ' : ''}{LAUNCH_STAGE_LABEL[offer.stage]}
+                        {offer.stage !== 'MANUAL' && <span className={styles.hint}>{launchAdminSummary(b.launchEnrollment, now)}</span>}
+                      </>
+                    ) : <span className={styles.hint}>Fără campanie</span>}
+                  </td>
+                  <td role="cell" className={styles.payment}>
+                    <span className={styles.mobileLabel} aria-hidden="true">Plată</span>
+                    <span className={styles.status} data-tone={STATUS_TONE[b.billingStatus]}>{STATUS_LABEL[b.billingStatus]}</span>
+                    <span className={styles.hint}>{b.planName || '—'}</span>
+                  </td>
+                  <td role="cell" className={styles.bookings}>
+                    <span className={styles.mobileLabel} aria-hidden="true">Programări</span>
+                    {b._count.bookings}
+                  </td>
+                  <td role="cell" className={styles.actions}>
+                    <BusinessRowActions businessId={b.id} businessName={b.name} publicListed={b.publicListed} />
+                  </td>
+                </tr>
+              )
+            })}
+            {!businesses.length && (
+              <tr role="row" className={styles.empty}>
+                <td role="cell" colSpan={8}>Nicio afacere pentru filtrele alese.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <nav aria-label="Paginare afaceri" className={styles.pagination}>
+          <span>{firstItem}–{lastItem} din {count}</span>
+          {page > 1 && <Link href={pageLink(page - 1)}><ChevronLeft size={16} aria-hidden="true" />Înapoi</Link>}
+          {page < totalPages && <Link href={pageLink(page + 1)}>Înainte<ChevronRight size={16} aria-hidden="true" /></Link>}
+        </nav>
+      </div>
+    </div>
+  )
 }

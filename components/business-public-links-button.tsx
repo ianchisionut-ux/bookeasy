@@ -22,8 +22,7 @@ export function BusinessPublicLinksButton({ slug, category, publicListed, accoun
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const pathname = usePathname()
-  const hasPublicPages = category !== 'HOTEL' && category !== 'PENSIUNE'
-  const visible = hasPublicPages && accountActive && publicListed
+  const visible = accountActive && publicListed
 
   useEffect(() => { if (open) dialog.current?.showModal() }, [open])
   useEffect(() => { dialog.current?.close() }, [pathname])
@@ -49,14 +48,13 @@ export function BusinessPublicLinksButton({ slug, category, publicListed, accoun
             </button>
           </div>
           <p className="ui-feedback ui-cluster" data-tone={visible ? 'success' : 'warning'}>
-            {!hasPublicPages ? 'Linkurile publice sunt indisponibile pentru această categorie.'
-              : !accountActive ? 'Previzualizare · cont suspendat.'
+            {!accountActive ? 'Previzualizare · cont suspendat.'
               : publicListed ? 'Pagina este vizibilă pentru clienți.' : 'Previzualizare · pagina este ascunsă pentru clienți.'}
             {accountActive && <Link href={businessSetupHref(onboardingDone, onboardingStep)} className="font-medium underline">
               {onboardingDone ? 'Setări de vizibilitate' : 'Continuă configurarea'}
             </Link>}
           </p>
-          {hasPublicPages && <BusinessPublicLinks slug={slug} category={category} compact includeBooking />}
+          <BusinessPublicLinks slug={slug} category={category} compact includeBooking />
         </div>
       </dialog>, document.body)}
   </>

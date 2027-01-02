@@ -1,19 +1,30 @@
 export const APPOINTMENT_CATEGORIES = [
-  'SALON', 'COAFURA_FRIZERIE', 'NAILS', 'COSMETICA',
+  'SALON', 'COAFURA_FRIZERIE', 'NAILS', 'LASHES', 'MAKE_UP', 'COSMETICA',
   'EPILARE', 'MASAJ', 'FITNESS', 'NUTRITIE_WELLNESS',
   'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MEDICAL_ESTETIC', 'SPORT_BAZE',
   'CURSURI', 'LOC_JOACA', 'ACCES_CLUB', 'CLINICA',
   'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE', 'VETERINAR', 'GROOMING',
   'AVOCATURA', 'MEDITATII', 'LIMBI_STRAINE', 'SERVICE_AUTO', 'DETAILING_AUTO', 'CONSTRUCTII',
 ] as const
-export const PUBLIC_CATEGORIES = [...APPOINTMENT_CATEGORIES, 'EVENT_VENUE'] as const
-export const BUSINESS_CATEGORIES = [...PUBLIC_CATEGORIES] as const
+export const ACCOMMODATION_CATEGORIES = ['HOTEL', 'PENSIUNE', 'CABANA', 'VILA', 'APARTAMENT'] as const
+export function isAccommodationCategory(category: string | null | undefined): boolean {
+  return ACCOMMODATION_CATEGORIES.some(value => value === category)
+}
+
+// Preserve links, guides, bookings and settings for historical categories.
+// Only the short commercial catalogue below can be selected by a new business.
+export const PUBLIC_CATEGORIES = [...APPOINTMENT_CATEGORIES, 'EVENT_VENUE', ...ACCOMMODATION_CATEGORIES] as const
+export const BUSINESS_CATEGORIES = [
+  'SALON', 'COAFURA_FRIZERIE', 'NAILS', 'LASHES', 'MAKE_UP', 'COSMETICA', 'MASAJ',
+  'CLINICA', 'PSIHOLOGIE', 'KINETOTERAPIE',
+  'FITNESS', 'SPORT_BAZE', 'LOC_JOACA', 'EVENT_VENUE',
+  'VETERINAR', 'GROOMING', 'SERVICE_AUTO', 'DETAILING_AUTO',
+  ...ACCOMMODATION_CATEGORIES,
+] as const satisfies readonly PublicCategory[]
 
 const LEGACY_CATEGORY_CANONICAL = {
   STUDIO_BEAUTY: 'SALON',
   BARBER_SHOP: 'COAFURA_FRIZERIE',
-  LASHES: 'COSMETICA',
-  MAKE_UP: 'COSMETICA',
   SPA_WELLNESS: 'MASAJ',
   MEDICAL: 'CLINICA',
 } as const satisfies Record<string, typeof PUBLIC_CATEGORIES[number]>
@@ -21,7 +32,7 @@ const LEGACY_PUBLIC_CATEGORIES = Object.keys(LEGACY_CATEGORY_CANONICAL) as Array
 export const PUBLIC_CATEGORY_DATABASE_VALUES = [...PUBLIC_CATEGORIES, ...LEGACY_PUBLIC_CATEGORIES] as const
 
 // Read historical records for categories not currently offered.
-export type BusinessCategory = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number] | 'HOTEL' | 'PENSIUNE' | 'MUZICA'
+export type BusinessCategory = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number] | 'MUZICA'
 export type PublicCategory = typeof PUBLIC_CATEGORIES[number]
 export type PublicCategoryDatabaseValue = typeof PUBLIC_CATEGORY_DATABASE_VALUES[number]
 
@@ -38,21 +49,29 @@ export function isPublicCategory(category: string): category is PublicCategoryDa
 }
 
 export const PUBLIC_CATEGORY_GROUPS = [
-  { id: 'beauty', label: 'Beauty & wellness', categories: ['SALON', 'COAFURA_FRIZERIE', 'NAILS', 'COSMETICA', 'EPILARE', 'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MASAJ', 'NUTRITIE_WELLNESS'] },
+  { id: 'beauty', label: 'Beauty', categories: ['SALON', 'COAFURA_FRIZERIE', 'NAILS', 'LASHES', 'MAKE_UP', 'COSMETICA', 'EPILARE', 'ESTETICA_REMODELARE', 'TATUAJE_PIERCING', 'MASAJ', 'NUTRITIE_WELLNESS'] },
   { id: 'health', label: 'Sănătate & recuperare', categories: ['CLINICA', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE', 'LOGOPEDIE'] },
-  { id: 'sport', label: 'Sport & timp liber', categories: ['FITNESS', 'SPORT_BAZE', 'ACCES_CLUB', 'LOC_JOACA', 'EVENT_VENUE'] },
+  { id: 'sport', label: 'Sport și evenimente', categories: ['FITNESS', 'SPORT_BAZE', 'ACCES_CLUB', 'LOC_JOACA', 'EVENT_VENUE'] },
+  { id: 'accommodation', label: 'Cazare', categories: ACCOMMODATION_CATEGORIES },
   { id: 'education', label: 'Educație & lecții', categories: ['CURSURI', 'MEDITATII', 'LIMBI_STRAINE'] },
-  { id: 'services', label: 'Servicii specializate', categories: ['VETERINAR', 'GROOMING', 'AVOCATURA', 'CONSTRUCTII', 'SERVICE_AUTO', 'DETAILING_AUTO'] },
+  { id: 'auto', label: 'Auto', categories: ['SERVICE_AUTO', 'DETAILING_AUTO'] },
+  { id: 'services', label: 'Animale de companie', categories: ['VETERINAR', 'GROOMING'] },
+  { id: 'legacy', label: 'Alte servicii', categories: ['AVOCATURA', 'CONSTRUCTII'] },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; categories: readonly PublicCategory[] }>
+
+export const SIGNUP_CATEGORY_GROUPS = PUBLIC_CATEGORY_GROUPS.map(group => ({
+  ...group,
+  categories: BUSINESS_CATEGORIES.filter(value => group.categories.some(category => category === value)),
+})).filter(group => group.categories.length > 0)
 
 export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
   SALON: 'Salon',
   COAFURA_FRIZERIE: 'Coafură & frizerie',
   BARBER_SHOP: 'Coafură & frizerie',
-  COSMETICA: 'Cosmetică, gene & machiaj',
+  COSMETICA: 'Cosmetică',
   NAILS: 'Unghii',
-  LASHES: 'Cosmetică, gene & machiaj',
-  MAKE_UP: 'Cosmetică, gene & machiaj',
+  LASHES: 'Gene',
+  MAKE_UP: 'Machiaj',
   EPILARE: 'Epilare',
   MASAJ: 'Masaj & spa',
   SPA_WELLNESS: 'Masaj & spa',
@@ -71,11 +90,14 @@ export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
   EVENT_VENUE: 'Spații evenimente',
   HOTEL: 'Hotel',
   PENSIUNE: 'Pensiune',
+  CABANA: 'Cabană',
+  VILA: 'Vilă',
+  APARTAMENT: 'Apartament în regim hotelier',
   PSIHOLOGIE: 'Psihologie & psihoterapie',
   KINETOTERAPIE: 'Kinetoterapie & recuperare',
   LOGOPEDIE: 'Logopedie',
   VETERINAR: 'Cabinete veterinare',
-  GROOMING: 'Pet care',
+  GROOMING: 'Toaletaj canin și felin',
   AVOCATURA: 'Avocatură',
   MEDITATII: 'Meditații',
   LIMBI_STRAINE: 'Limbi străine',
@@ -86,13 +108,14 @@ export const CATEGORY_LABEL: Record<BusinessCategory, string> = {
 }
 
 export function isAppointmentCategory(category: string | null | undefined): boolean {
-  return category != null && isPublicCategory(category) && canonicalCategory(category) !== 'EVENT_VENUE'
+  return category != null && isPublicCategory(category) && !isAccommodationCategory(category) && canonicalCategory(category) !== 'EVENT_VENUE'
 }
 
 export function bookingTerminology(category: string | null | undefined): { singular: string; plural: string; heading: string } {
+  if (isAccommodationCategory(category)) return { singular: 'cerere de cazare', plural: 'cereri de cazare', heading: 'Cereri de cazare' }
   if (category === 'FITNESS') return { singular: 'ședință', plural: 'ședințe', heading: 'Ședințe' }
   if (category === 'CURSURI') return { singular: 'înscriere', plural: 'înscrieri', heading: 'Înscrieri' }
-  if (category === 'SPORT_BAZE' || category === 'LOC_JOACA' || category === 'ACCES_CLUB' || category === 'EVENT_VENUE' || category === 'HOTEL' || category === 'PENSIUNE') {
+  if (category === 'SPORT_BAZE' || category === 'LOC_JOACA' || category === 'ACCES_CLUB' || category === 'EVENT_VENUE') {
     return { singular: 'rezervare', plural: 'rezervări', heading: 'Rezervări' }
   }
   return { singular: 'programare', plural: 'programări', heading: 'Programări' }
@@ -134,7 +157,7 @@ export function allPractitionersLabel(category: string | null | undefined): stri
 
 export function offerLabel(category: string | null | undefined): { singular: string; plural: string; heading: string } {
   if (category === 'EVENT_VENUE') return { singular: 'sală', plural: 'săli', heading: 'Săli' }
-  if (category === 'HOTEL' || category === 'PENSIUNE') return { singular: 'cameră', plural: 'camere', heading: 'Camere' }
+  if (isAccommodationCategory(category)) return { singular: 'cameră', plural: 'camere', heading: 'Camere' }
   if (category === 'FITNESS') return { singular: 'ședință', plural: 'ședințe', heading: 'Ședințe' }
   if (category === 'SPORT_BAZE') return { singular: 'activitate', plural: 'activități', heading: 'Activități' }
   if (category === 'CURSURI') return { singular: 'curs', plural: 'cursuri', heading: 'Cursuri' }

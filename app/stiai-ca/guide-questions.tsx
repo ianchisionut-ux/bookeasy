@@ -18,8 +18,8 @@ export function GuideQuestions({ questions }: { questions: string[] }) {
   return (
     <fieldset className="min-w-0">
       <legend className="text-xl font-semibold">Ce vrei să întrebi?</legend>
-      <p className="mt-2 text-sm text-gray-600">Bifează întrebările și copiază mesajul. Tu alegi unde îl trimiți.</p>
-      <div className="my-3 divide-y divide-gray-100">
+      <p className="mt-2 text-sm ui-muted">Bifează întrebările și copiază mesajul. Tu alegi unde îl trimiți.</p>
+      <div className="my-3 divide-y divide-[var(--border-soft)]">
         {questions.map(question => (
           <label key={question} className="flex min-h-12 cursor-pointer items-start gap-3 py-3 text-sm leading-6">
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-[var(--brand-teal-dark)]"

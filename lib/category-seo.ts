@@ -7,7 +7,9 @@ export const CATEGORY_SEO: Record<PublicCategory, { slug: string; plural: string
   SALON: { slug: 'saloane', plural: 'Saloane de înfrumusețare', short: 'saloane' },
   COAFURA_FRIZERIE: { slug: 'coafura-frizerie', plural: 'Coafură și frizerie', short: 'coafori și frizerii' },
   NAILS: { slug: 'unghii', plural: 'Saloane de unghii', short: 'saloane de unghii' },
-  COSMETICA: { slug: 'cosmetica-gene', plural: 'Cosmetică, gene și machiaj', short: 'cabinete de cosmetică' },
+  COSMETICA: { slug: 'cosmetica-gene', plural: 'Cabinete de cosmetică', short: 'cabinete de cosmetică' },
+  LASHES: { slug: 'gene', plural: 'Extensii și laminare de gene', short: 'servicii pentru gene' },
+  MAKE_UP: { slug: 'machiaj', plural: 'Machiaj profesional', short: 'servicii de machiaj' },
   EPILARE: { slug: 'epilare', plural: 'Epilare', short: 'saloane de epilare' },
   MASAJ: { slug: 'masaj-spa', plural: 'Masaj și spa', short: 'locuri pentru masaj și spa' },
   FITNESS: { slug: 'fitness', plural: 'Fitness și personal training', short: 'antrenori și săli de fitness' },
@@ -32,6 +34,11 @@ export const CATEGORY_SEO: Record<PublicCategory, { slug: string; plural: string
   DETAILING_AUTO: { slug: 'detailing-auto', plural: 'Detailing auto', short: 'ateliere de detailing' },
   CONSTRUCTII: { slug: 'constructii', plural: 'Construcții și renovări', short: 'echipe de construcții' },
   EVENT_VENUE: { slug: 'spatii-evenimente', plural: 'Săli și spații pentru evenimente', short: 'săli de evenimente' },
+  HOTEL: { slug: 'hoteluri', plural: 'Hoteluri', short: 'hoteluri' },
+  PENSIUNE: { slug: 'pensiuni', plural: 'Pensiuni', short: 'pensiuni' },
+  CABANA: { slug: 'cabane', plural: 'Cabane', short: 'cabane' },
+  VILA: { slug: 'vile', plural: 'Vile de vacanță', short: 'vile de vacanță' },
+  APARTAMENT: { slug: 'apartamente', plural: 'Apartamente în regim hotelier', short: 'apartamente în regim hotelier' },
 }
 
 const BY_SLUG = new Map(PUBLIC_CATEGORIES.map((category) => [CATEGORY_SEO[category].slug, category]))

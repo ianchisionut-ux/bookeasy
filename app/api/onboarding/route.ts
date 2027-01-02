@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { onboardingHours } from '@/lib/onboarding-hours'
 import { canonicalCity } from '@/lib/romanian-cities'
-import { PUBLIC_CATEGORIES, isAppointmentCategory } from '@/lib/business-categories'
+import { BUSINESS_CATEGORIES, isAppointmentCategory, isAccommodationCategory } from '@/lib/business-categories'
 import { LaunchSignupError, activateLaunch, activateStandardSubscription, launchSignupData, lockLaunchBusiness } from '@/lib/launch-campaign'
 import {hasOpenPromotion} from '@/lib/promotion-campaigns'
 
@@ -18,7 +18,7 @@ class OnboardingRepair extends LaunchSignupError {
 const stepSchemas = {
   1: z.object({
     name: z.string().min(2),
-    category: z.enum(PUBLIC_CATEGORIES).optional(),
+    category: z.enum(BUSINESS_CATEGORIES).optional(),
     contactPhone: z.string(),
     city: z.string().min(1),
     address: z.string().optional(),
@@ -125,6 +125,9 @@ export async function POST(req: NextRequest) {
 
       if (step === 3) {
         const { services, showServicePrices, reactivateRoomIds = [] } = parsed.data as z.infer<typeof stepSchemas[3]>
+        if (isAccommodationCategory(business.category) && (services.length || reactivateRoomIds.length)) {
+          throw new LaunchSignupError('Pentru cazare, gazda confirmă disponibilitatea direct cu oaspetele.')
+        }
         if (isAppointmentCategory(business.category) && services.some(item => !item.durationMin || item.durationMin < 5 || item.durationMin > 1440)) {
           throw new LaunchSignupError('Completează durata fiecărui serviciu (între 5 și 1440 de minute) pentru calculul orelor disponibile.')
         }

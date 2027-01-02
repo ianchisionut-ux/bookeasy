@@ -17,7 +17,7 @@ import { BusinessPhotoGallery } from '@/components/business-photo-gallery'
 import { PublicHeader } from '@/components/ui/public-header'
 import { BackLink } from '@/components/ui/back-link'
 import { ArrowRight, CalendarCheck2, CheckCircle2, Clock3, MapPin, Phone, ShieldCheck, Star } from 'lucide-react'
-import { canonicalCategory, CATEGORY_LABEL, isAppointmentCategory, type PublicCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, isAccommodationCategory, isAppointmentCategory, type PublicCategory } from '@/lib/business-categories'
 import { auth } from '@/lib/auth'
 import { canPreviewBusiness } from '@/lib/business-preview'
 import BusinessPreviewNotice from '@/components/business-preview-notice'
@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     where: { slug },
     select: { name: true, slug: true, category: true, city: true, heroImageUrl: true, publicListed: true, accountActive: true, ...publicOfferSelect },
   })
-  if (!business || business.category === 'HOTEL' || business.category === 'PENSIUNE') return { robots: { index: false, follow: false } }
+  if (!business?.publicListed || !business.accountActive) return { robots: { index: false, follow: false } }
   return businessMetadata(business, false, hasPublicOffer(business))
 }
 
@@ -59,7 +59,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   if (!business) notFound()
   const preview = !business.publicListed || !business.accountActive
   if (preview && !canPreviewBusiness(business.id, await auth())) notFound()
-  if (business.category === 'HOTEL' || business.category === 'PENSIUNE') notFound()
+  const isStay = isAccommodationCategory(business.category)
   const city = !preview && publicMarketplaceWhere.category.in.some((category) => category === business.category)
     ? publicCity(business.city)
     : undefined
@@ -67,7 +67,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const accent = business.brandColor || 'var(--accent)'
   const accentSoft = business.brandColor ? `${business.brandColor}1a` : 'var(--accent-soft)'
   const initials = business.name.split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase()
-  const bookingLabel = isAppointmentCategory(business.category) ? 'Programează-te acum' : 'Rezervă acum'
+  const bookingLabel = isStay ? 'Cere disponibilitatea' : isAppointmentCategory(business.category) ? 'Programează-te acum' : 'Rezervă acum'
   const services = publicServices(business)
   const canBook = services.length > 0
   const cnasOptions = canBook && !preview && business.category === 'CLINICA'
@@ -80,7 +80,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const reviewOnGoogle = googleReviewUrl(business.googlePlaceId)
   const businessJsonLd = !preview ? {
     '@context': 'https://schema.org',
-    '@type': 'LocalBusiness',
+    '@type': isStay ? 'LodgingBusiness' : 'LocalBusiness',
     '@id': `${SITE_URL}/${encodeURIComponent(business.slug)}#business`,
     name: business.name.trim(),
     url: `${SITE_URL}/${encodeURIComponent(business.slug)}`,
@@ -93,80 +93,81 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   } : null
 
   return (
-    <div className="themed-static-bg min-h-screen">
+    <div className="min-h-dvh bg-[var(--surface-muted)]">
       {businessJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(businessJsonLd) }} />}
       <PublicHeader />
       {preview && <div className="px-3 sm:px-6"><BusinessPreviewNotice onboardingDone={business.onboardingDone} onboardingStep={business.onboardingStep} accountActive={business.accountActive} /></div>}
 
-      <div className="px-3 pt-4 sm:px-6 sm:pt-8">
-        <section className="relative mx-auto min-h-[260px] max-w-6xl overflow-hidden rounded-[22px] shadow-xl sm:min-h-[340px] sm:rounded-[26px]">
+      <div className="mx-auto max-w-[1200px] px-3 pt-3 sm:px-6 sm:pt-7">
+        <section className="relative isolate overflow-hidden rounded-xl bg-[var(--brand-ink)] shadow-[var(--shadow-card)] sm:rounded-[20px]">
           {business.heroImageUrl && (
-            <Image src={business.heroImageUrl} unoptimized={business.heroImageUrl.startsWith('/api/storage/public/')} alt={business.name} fill className="object-cover" style={heroImageStyle(business.heroImagePosition)} priority quality={95} />
+            <Image src={business.heroImageUrl} unoptimized={business.heroImageUrl.startsWith('/api/storage/public/')} alt={business.name} fill sizes="(min-width: 1200px) 1152px, 100vw" className="object-cover" style={heroImageStyle(business.heroImagePosition)} priority quality={95} />
           )}
-          <div className="absolute inset-0" style={{ background: business.heroImageUrl ? 'linear-gradient(90deg, rgba(38,59,63,.66) 0%, rgba(38,59,63,.5) 30%, rgba(38,59,63,.12) 58%, transparent 80%)' : `linear-gradient(125deg, var(--brand-ink) 0%, ${accent} 150%)` }} />
-          <div className="relative flex min-h-[260px] max-w-3xl flex-col justify-end p-5 text-white sm:min-h-[340px] sm:p-9 lg:p-11">
-            <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-white/20 bg-white/15 text-lg font-semibold shadow-inner backdrop-blur sm:h-16 sm:w-16 sm:text-xl">{initials}</div>
-            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-white/65">{CATEGORY_LABEL[business.category]}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-4xl">{business.name}</h1>
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-white/75">
-              {(business.address || business.city) && <span className="flex items-center gap-1.5"><MapPin size={15} />{business.address ?? business.city}</span>}
+          {business.heroImageUrl
+            ? <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,#0F2942FA_0%,#0F2942C9_58%,#0F294233_100%)] sm:bg-[linear-gradient(90deg,#0F2942F5_0%,#0F2942C9_40%,#0F29420A_90%)]" />
+            : <div aria-hidden className="absolute -right-20 -top-20 size-80 rotate-45 rounded-[40%] border-[52px] opacity-30 shadow-[0_0_0_24px_#0f2942,0_0_0_58px_#ffffff20] sm:-top-36 sm:size-[530px] sm:border-[78px]" style={{ borderColor: business.brandColor || 'var(--brand-teal)' }} />}
+          <div className={`relative flex max-w-2xl flex-col justify-end p-4 text-white sm:p-8 lg:p-10 ${business.heroImageUrl ? 'min-h-[280px] sm:min-h-[360px]' : 'min-h-[210px] sm:min-h-[250px]'}`}>
+            <div className="flex items-center gap-3">
+              {!business.heroImageUrl && <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 bg-white/10 text-lg font-bold">{initials}</span>}
+              <p className="rounded-full border border-white/20 bg-[#0F2942]/55 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">{CATEGORY_LABEL[business.category]}</p>
+            </div>
+            <h1 className="mt-3 text-balance text-3xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{business.name}</h1>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-white/95">
+              {(business.address || business.city) && <span className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin size={16} className="shrink-0" />{business.address ?? business.city}</span>}
               {business.rating && <span className="flex items-center gap-1.5"><Star size={15} fill="#facc15" color="#facc15" />{business.rating.toString()} · {business.reviewCount ?? 0} recenzii</span>}
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              {canBook && <a href="#rezervare" className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 bg-white px-5 py-3 text-[var(--brand-ink)] shadow-lg hover:bg-white">
+            <div className="mt-5 flex flex-wrap items-center gap-2 [&>span]:min-w-0 [&>span]:flex-wrap [&>span>button]:rounded-lg [&>span>button]:px-3 [&>span>button]:text-xs [&>span>button]:sm:text-sm">
+              {(canBook || isStay) && <a href={isStay ? `/${slug}/rezerva` : '#rezervare'} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-bold text-[var(--brand-ink)] transition-colors hover:bg-[var(--accent-soft)] sm:w-auto">
                 <CalendarCheck2 size={17} /> {bookingLabel} <ArrowRight size={16} />
               </a>}
-              {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/20"><Phone size={15} /> Sună acum</a>}
+              {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-medium text-white backdrop-blur transition hover:bg-white/20 sm:text-sm"><Phone size={15} /> Sună acum</a>}
               {!preview && canBook && <ShareBookingLink businessName={business.name} url={`${SITE_URL}/${encodeURIComponent(business.slug)}/rezerva`} />}
             </div>
           </div>
         </section>
       </div>
 
-      <main className="mx-auto grid min-w-0 max-w-6xl gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+      <main className="mx-auto grid min-w-0 max-w-[1200px] grid-cols-1 gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
         <div className="min-w-0 space-y-5">
-          <section className={'card min-w-0 overflow-hidden p-4 sm:p-7' + (canBook && !preview ? ' hidden lg:block' : '')}>
-            <div className="mb-5 flex items-end justify-between gap-3">
-              <div>
-                {canBook && <p className="text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: accent }}>Ce poți rezerva</p>}
-                <h2 className="mt-1 text-xl font-semibold sm:text-2xl">{canBook ? 'Servicii disponibile' : 'Servicii'}</h2>
-              </div>
-              {canBook && <span className="shrink-0 rounded-full px-3 py-1 text-xs font-medium" style={{ background: accentSoft, color: accent }}>{services.length} {services.length === 1 ? 'serviciu' : 'servicii'}</span>}
+          {!isStay && <section className={'card min-w-0 overflow-hidden p-4 sm:p-7' + (canBook && !preview ? ' hidden lg:block' : '')}>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{canBook ? 'Servicii disponibile' : 'Servicii'}</h2>
+              {canBook && <span className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: accentSoft }}>{services.length} {services.length === 1 ? 'serviciu' : 'servicii'}</span>}
             </div>
             {!canBook ? (
               <p className="text-sm text-gray-500">Momentan nu sunt servicii publicate.</p>
             ) : (
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                 {services.map((service) => (
-                  <SelectServiceButton key={service.id} serviceId={service.id} className="group min-w-0 rounded-2xl border border-[var(--border-soft)] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md">
-                    <div className="flex min-w-0 items-start justify-between gap-3">
+                  <SelectServiceButton key={service.id} serviceId={service.id} className="group flex min-w-0 flex-col rounded-xl border border-[var(--border-soft)] bg-white p-4 text-left transition hover:border-[var(--brand-teal)] hover:bg-[var(--surface-muted)]">
+                    <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="break-words font-medium">{service.name}</h3>
+                        <h3 className="font-semibold [overflow-wrap:anywhere]">{service.name}</h3>
                         <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 size={13} />{service.durationMin ? `${service.durationMin} minute` : 'Durată flexibilă'}</p>
                       </div>
                       {business.showServicePrices && service.price !== null && <span className="shrink-0 text-right text-sm font-semibold">{service.price.toString()} lei{cnasOptions?.serviceIds.includes(service.id) && <span className="block text-xs font-normal text-gray-500">tarif privat</span>}</span>}
                     </div>
                     {cnasOptions?.serviceIds.includes(service.id) && <p className="mt-1 text-xs font-medium text-teal-800">CNAS la cerere</p>}
-                    <p className="mt-3 flex items-center gap-1 text-xs font-medium opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" style={{ color: accent }}>Alege serviciul <ArrowRight size={13} /></p>
+                    <p className="mt-auto flex items-center gap-1 pt-4 text-xs font-semibold text-[var(--accent-hover)] group-hover:underline">Alege serviciul <ArrowRight size={13} /></p>
                   </SelectServiceButton>
                 ))}
               </div>
             )}
-          </section>
+          </section>}
 
           {business.photos.length > 0 && (
             <section className="card min-w-0 overflow-hidden p-4 sm:p-7">
-              <h2 className="mb-4 text-xl font-semibold">Galerie</h2>
+              <h2 className="mb-4 text-xl font-bold tracking-tight">Galerie</h2>
               <BusinessPhotoGallery photos={business.photos.map(({ id, url }) => ({ id, url }))} businessName={business.name} />
             </section>
           )}
 
           <section className="card min-w-0 overflow-hidden p-4 sm:p-7">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-xl font-semibold">Recenzii {business.reviewCount ? `(${business.reviewCount})` : ''}</h2>
-              {!preview && <div className="flex shrink-0 flex-wrap justify-end gap-x-4 gap-y-1">
-                <Link href={`/${slug}/recenzie`} className="text-sm font-medium" style={{ color: accent }}>Lasă o recenzie</Link>
-                {reviewOnGoogle && <a href={reviewOnGoogle} target="_blank" rel="noopener noreferrer" className="text-sm font-medium" style={{ color: accent }}>Recenzie pe Google</a>}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h2 className="text-xl font-bold tracking-tight">Recenzii {business.reviewCount ? `(${business.reviewCount})` : ''}</h2>
+              {!preview && <div className="flex min-w-0 flex-wrap items-center gap-x-4 text-[var(--accent-hover)]">
+                <Link href={`/${slug}/recenzie`} className="inline-flex min-h-11 items-center text-sm font-semibold hover:underline">Lasă o recenzie</Link>
+                {reviewOnGoogle && <a href={reviewOnGoogle} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold hover:underline">Recenzie pe Google</a>}
               </div>}
             </div>
             {business.reviews.length === 0 ? (
@@ -194,7 +195,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
 
         <div className="order-first min-w-0 space-y-4 lg:order-last">
           {canBook && !preview && (
-            <section id="rezervare" aria-label={bookingLabel} className="card min-w-0 scroll-mt-4 overflow-hidden p-4 sm:p-6">
+            <section id="rezervare" aria-label={bookingLabel} className="card min-w-0 scroll-mt-24 overflow-hidden p-4 sm:p-6">
               <BookingFlow
                 businessId={business.id}
                 businessSlug={business.slug}
@@ -218,7 +219,12 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               <p className="mt-1 text-sm leading-relaxed text-gray-500">Alege serviciul și ora potrivită, apoi confirmă cu numărul tău de telefon.</p>
               <Link href={`/${business.slug}/rezerva`} className="btn-primary mt-5 flex w-full items-center justify-center gap-2">{bookingLabel} <ArrowRight size={15} /></Link>
               </>}
-              {!canBook && <p className="text-sm text-gray-600">Rezervările online sunt momentan indisponibile.{business.contactPhone ? ' Sună pentru detalii.' : ''}</p>}
+              {isStay && <>
+                <h2 className="text-lg font-bold tracking-tight">Planifică sejurul</h2>
+                <p className="ui-muted mt-1 text-sm leading-relaxed">Alege perioada și numărul de oaspeți. Unitatea de cazare îți confirmă direct disponibilitatea și prețul.</p>
+                <Link href={`/${slug}/rezerva`} className="btn-primary mt-4 flex w-full items-center justify-center gap-2">{bookingLabel} <ArrowRight size={16} aria-hidden /></Link>
+              </>}
+              {!isStay && !canBook && <p className="text-sm text-gray-600">Rezervările online sunt momentan indisponibile.{business.contactPhone ? ' Sună pentru detalii.' : ''}</p>}
               {canBook && !preview && <p className="flex items-center gap-2 text-sm text-gray-600"><ShieldCheck size={16} style={{ color: accent }} /> Datele tale rămân protejate</p>}
               {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="btn-secondary mt-3 flex w-full items-center justify-center gap-2"><Phone size={15} /> {business.contactPhone}</a>}
             </div>

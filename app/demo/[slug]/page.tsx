@@ -25,7 +25,7 @@ export default async function DemoPage({ params }: { params: Promise<{ slug: str
     <DemoDashboard
       businessName={business.name}
       category={business.category}
-      accentColor={business.brandColor ?? '#76b82a'}
+      accentColor={business.brandColor ?? 'var(--accent)'}
       teamSize={business.teamSize}
     />
   )

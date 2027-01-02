@@ -1,3 +1,5 @@
+import { isAccommodationCategory } from './business-categories'
+
 // Next free times for the Descoperă cards and the "Când" filter.
 //
 // The page shows a preview, not a booking: the booking form re-checks the exact
@@ -115,6 +117,8 @@ export function computeDiscoverAvailability(rows: DiscoverRows, now: Date): Reco
   const result: Record<string, DiscoverAvailability> = {}
 
   for (const business of rows.businesses) {
+    // Legacy hourly rows say nothing about overnight availability.
+    if (isAccommodationCategory(business.category)) continue
     const venue = business.category === 'EVENT_VENUE'
     // Teams pick a person first, so one shared list of times would be wrong.
     if (!venue && requiresPublicPractitioner(business)) continue

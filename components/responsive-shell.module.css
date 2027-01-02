@@ -1,0 +1,93 @@
+.shell {
+  --workspace-soft: color-mix(in srgb, var(--workspace-accent) 10%, white);
+}
+
+.accountButton {
+  background-color: var(--workspace-soft);
+  color: var(--brand-ink);
+}
+
+.shell .sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border-soft);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-block: 6px;
+  padding: 10px 0 10px 10px;
+  border-block: 1px solid var(--border-soft);
+  color: var(--brand-ink);
+}
+
+.identity[data-collapsed="true"] { padding-inline: 0; }
+.identity:empty { display: none; }
+.identity > button {
+  flex-direction: column;
+  gap: 0;
+  font-size: 11px;
+  padding-inline: 6px;
+  background: var(--workspace-soft);
+  color: var(--brand-ink);
+  border-radius: var(--radius-control);
+}
+
+.sectionLink {
+  position: relative;
+  font-weight: 500;
+  color: var(--foreground-muted);
+  border-radius: var(--radius-control);
+}
+
+.sidebar[data-collapsed="true"] .sectionLink { justify-content: center; }
+.sectionLink:hover { background: var(--surface-muted); color: var(--brand-ink); }
+.sectionLink[aria-current="page"] {
+  background: var(--brand-ink);
+  color: white;
+  font-weight: 600;
+}
+
+/* Preserve the business's accent without relying on it for text contrast. */
+.sectionLink[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: 12px auto 12px 0;
+  width: 3px;
+  background: var(--workspace-accent);
+  border-radius: 0 2px 2px 0;
+}
+
+.shell :global(.mobile-bottom-nav),
+.customerNav {
+  box-shadow: 0 -4px 16px rgb(15 41 66 / 5%);
+}
+
+.shell :global(.mobile-bottom-nav-item),
+.customerNav a {
+  position: relative;
+  color: var(--foreground-muted);
+  border-radius: var(--radius-control);
+}
+
+.shell :global(.mobile-bottom-nav-item.is-active),
+.customerNav a[aria-current="page"] {
+  color: var(--brand-ink);
+  background: var(--workspace-soft, var(--accent-soft));
+  font-weight: 700;
+}
+
+.shell :global(.mobile-bottom-nav-item.is-active)::before,
+.customerNav a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 3px;
+  border-radius: 0 0 2px 2px;
+  background: var(--workspace-accent, var(--brand-teal));
+}

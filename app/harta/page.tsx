@@ -15,26 +15,26 @@ export default async function HartaPage() {
   })
 
   return (
-    <main className="min-h-screen flex flex-col">
+    <main className="flex min-h-dvh flex-col bg-[var(--surface-muted)]">
       <PublicHeader />
-      <div className="px-6 py-4 border-b border-[var(--border-soft)] bg-white">
-        <h1 className="text-xl font-semibold">Harta afacerilor cu rezervari online</h1>
-        <p className="text-sm text-gray-500">Gaseste servicii in apropiere si verifica orele disponibile.</p>
+      <div className="mx-auto w-full max-w-7xl px-4 pt-5 sm:px-6 sm:pt-8">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Harta afacerilor cu rezervari online</h1>
+        <p className="ui-muted mt-2 text-sm leading-relaxed">Gaseste servicii in apropiere si verifica orele disponibile.</p>
       </div>
       <MapClient />
-      <section className="mx-auto w-full max-w-7xl px-6 pb-12 pt-4" aria-labelledby="map-business-list">
-        <h2 id="map-business-list" className="text-lg font-semibold">Afaceri disponibile pe hartă</h2>
+      <section className="mx-auto w-full max-w-7xl px-4 pb-12 pt-4 sm:px-6" aria-labelledby="map-business-list">
+        <h2 id="map-business-list" className="text-xl font-bold tracking-tight">Afaceri disponibile pe hartă</h2>
         {businesses.length > 0 ? (
           <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {businesses.map((business) => (
               <li key={business.slug}>
-                <Link href={`/${encodeURIComponent(business.slug)}`} className="flex min-h-11 items-center rounded-xl border border-[var(--border-soft)] bg-white px-4 py-2 text-sm text-[var(--brand-teal-dark)] hover:underline">
+                <Link href={`/${encodeURIComponent(business.slug)}`} className="flex min-h-12 items-center rounded-xl border border-[var(--border-soft)] bg-white px-4 py-2.5 text-sm font-semibold [overflow-wrap:anywhere] transition-colors hover:border-[var(--brand-teal)] hover:bg-[var(--brand-teal-soft)]">
                   {business.name}{business.city ? ` · ${business.city}` : ''}
                 </Link>
               </li>
             ))}
           </ul>
-        ) : <p className="mt-2 text-sm text-gray-500">Nu sunt încă afaceri cu locație confirmată pe hartă.</p>}
+        ) : <p className="mt-2 text-sm ui-muted">Nu sunt încă afaceri cu locație confirmată pe hartă.</p>}
       </section>
     </main>
   )

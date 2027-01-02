@@ -1,3 +1,4 @@
+import { isAccommodationCategory } from '@/lib/business-categories'
 import { isBookingConflict } from '@/lib/booking-conflict'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
   if (paymentMethod === 'ONLINE') return NextResponse.json({ error: 'Plata online este dezactivată. Fă rezervarea fără plată online.' }, { status: 410 })
 
   const business = await prisma.business.findUnique({ where: { id: businessId }, include: { launchEnrollment: { select: { cancelledAt: true } } } })
-  if (!business || !business.publicListed || !business.accountActive) {
+  if (!business || !business.publicListed || !business.accountActive || isAccommodationCategory(business.category)) {
     return NextResponse.json({ error: 'Afacerea nu este disponibilă pentru rezervări.' }, { status: 404 })
   }
 

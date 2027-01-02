@@ -16,9 +16,9 @@ type WorkingHour = OnboardingHour & { closed: boolean }
 // Keep imported times outside the 10-minute grid (including 23:59) visible.
 function TimeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   if (!value.endsWith('0')) {
-    return <input type="time" aria-label="Ora în format 24 de ore" className="input-field" value={value} onChange={event => onChange(event.target.value)} />
+    return <input type="time" aria-label="Ora în format 24 de ore" className="input-field min-w-0 w-full tabular-nums" value={value} onChange={event => onChange(event.target.value)} />
   }
-  return <Time10Select value={value} onChange={onChange} />
+  return <Time10Select className="input-field min-w-0 w-full tabular-nums" value={value} onChange={onChange} />
 }
 
 const DEFAULT_HOURS: WorkingHour[] = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
@@ -70,22 +70,22 @@ export default function Step2Form({ saved }: { saved: OnboardingHour[] }) {
   return (
     <Card>
       <OnboardingProgress step={2} />
-      <p className="text-xs text-gray-500 mb-1">Pasul 2 din 4</p>
-      <h1 className="text-xl font-semibold mb-1">Care e programul tău?</h1>
-      <p className="text-sm text-gray-500 mb-6">Botul va propune clienților doar sloturi din acest program.</p>
+      <p className="mb-1.5 text-xs font-semibold tracking-wide text-[var(--accent)]">Pasul 2 din 4</p>
+      <h1 className="mb-2 text-2xl font-bold tracking-tight">Care e programul tău?</h1>
+      <p className="ui-muted mb-6 text-sm leading-relaxed">Clienții vor vedea doar orele disponibile din acest program.</p>
 
-      <div className="flex flex-col gap-2">
+      <div className="divide-y divide-[var(--border-soft)]">
         {hours.map((h, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm py-1">
-            <span className="w-20 sm:w-24 text-gray-600 shrink-0">{WEEKDAY_LABELS[h.weekday]}</span>
-            <label className="flex items-center gap-1.5 text-gray-500 shrink-0">
-              <input type="checkbox" checked={!h.closed} onChange={(e) => updateHour(index, { closed: !e.target.checked })} />
+          <div key={index} className="grid grid-cols-[1fr_auto] items-center gap-x-3 py-2 text-sm sm:grid-cols-[6rem_auto_1fr]">
+            <span className="font-medium">{WEEKDAY_LABELS[h.weekday]}</span>
+            <label className="ui-muted flex min-h-11 cursor-pointer items-center gap-2">
+              <input type="checkbox" className="size-4" aria-label={`${WEEKDAY_LABELS[h.weekday]} deschis`} checked={!h.closed} onChange={(e) => updateHour(index, { closed: !e.target.checked })} />
               deschis
             </label>
             {!h.closed && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="col-span-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:col-span-1">
                 <TimeField value={h.startTime} onChange={(value) => updateHour(index, { startTime: value })} />
-                <span className="text-gray-400">–</span>
+                <span className="ui-muted">–</span>
                 <TimeField value={h.endTime} onChange={(value) => updateHour(index, { endTime: value })} />
               </div>
             )}
@@ -93,7 +93,7 @@ export default function Step2Form({ saved }: { saved: OnboardingHour[] }) {
         ))}
       </div>
 
-      <div className="flex justify-between mt-6">
+      <div className="flex flex-wrap justify-between gap-2 mt-6">
         <Button variant="secondary" onClick={() => router.push('/onboarding/step-1')}>
           ← Înapoi
         </Button>

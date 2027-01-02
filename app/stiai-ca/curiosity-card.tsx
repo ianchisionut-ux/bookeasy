@@ -12,15 +12,15 @@ export function CuriosityCard({ fact, index }: { fact: Curiosity; index: number 
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--brand-teal-dark)]">Curiozitatea {index + 1}</p>
         {fact.t === 'num' && <>
           <h3 className="mt-2 text-3xl font-bold tracking-tight text-[var(--brand-ink)]">{fact.big} <span className="text-xl font-semibold">{fact.label}</span></h3>
-          <p className="mt-3 leading-relaxed text-gray-700">{fact.text}</p>
+          <p className="mt-3 leading-relaxed text-[var(--brand-ink)]">{fact.text}</p>
         </>}
         {fact.t === 'head' && <>
           <h3 className="mt-2 text-2xl font-bold tracking-tight text-[var(--brand-ink)]">{fact.head}</h3>
-          <p className="mt-3 leading-relaxed text-gray-700">{fact.text}</p>
+          <p className="mt-3 leading-relaxed text-[var(--brand-ink)]">{fact.text}</p>
         </>}
         {fact.t === 'myth' && <>
-          <h3 className="mt-2 text-lg font-semibold text-gray-500"><span className="mr-2 rounded-full bg-gray-900 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white">Mit</span><span className="line-through decoration-red-500 decoration-2">{fact.myth}</span></h3>
-          <p className="mt-3 leading-relaxed text-gray-800"><span className="mr-2 rounded-full bg-[var(--brand-teal-dark)] px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white">Adevărul</span>{fact.truth}</p>
+          <h3 className="mt-2 text-lg font-semibold ui-muted"><span className="mr-2 rounded-full bg-[var(--brand-ink)] px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white">Mit</span><span className="line-through decoration-red-500 decoration-2">{fact.myth}</span></h3>
+          <p className="mt-3 leading-relaxed text-[var(--brand-ink)]"><span className="mr-2 rounded-full bg-[var(--brand-teal-dark)] px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white">Adevărul</span>{fact.truth}</p>
         </>}
       </div>
     </article>

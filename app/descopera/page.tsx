@@ -42,13 +42,13 @@ export default async function DiscoverPage() {
           .map(({ id, name, durationMin, price }) => ({ id, name, durationMin, price })),
         rating: business.rating === null ? null : Number(business.rating),
       }))} />
-      <section aria-labelledby="intrebari-frecvente" className="mx-auto max-w-6xl px-4 pb-10 pt-4 sm:px-6">
+      <section aria-labelledby="intrebari-frecvente" className="marketplace-container pb-12 pt-8">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqSchema) }} />
-        <h2 id="intrebari-frecvente" className="text-xl font-semibold sm:text-2xl">Întrebări frecvente</h2>
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <h2 id="intrebari-frecvente" className="text-2xl font-bold sm:text-3xl">Întrebări frecvente</h2>
+        <div className="mt-5 grid items-start gap-3 md:grid-cols-2">
           {FAQ.map((item) => (
             <details key={item.q} className="card group p-4 sm:p-5">
-              <summary className="cursor-pointer list-none font-semibold marker:hidden">{item.q}</summary>
+              <summary className="cursor-pointer flex list-none items-center justify-between gap-5 font-semibold marker:hidden after:text-xl after:text-[var(--accent)] after:content-['＋'] group-open:after:content-['−']">{item.q}</summary>
               <p className="mt-2 text-sm leading-relaxed text-gray-600">{item.a}</p>
             </details>
           ))}
@@ -56,8 +56,8 @@ export default async function DiscoverPage() {
         <p className="mt-4 text-sm text-gray-600">Ce merită să întrebi înainte de rezervare? <Link href="/stiai-ca" className="font-semibold text-[var(--brand-teal-dark)] hover:underline">Vezi ghidurile de programare</Link></p>
       </section>
       <PublicFooter cityNavigation={(
-        <nav id="orase" aria-label="Programări pe orașe" className="mx-auto mb-3 flex max-w-6xl flex-wrap items-center gap-x-4 border-b border-white/10">
-          <h2 className="text-xs font-semibold text-[var(--brand-green)]">Programări pe orașe</h2>
+        <nav id="orase" aria-label="Programări pe orașe" className="mx-auto mb-3 flex max-w-[var(--container-max)] flex-wrap items-center gap-x-4 border-b border-white/10">
+          <h2 className="text-xs font-semibold text-[#58DEE0]">Programări pe orașe</h2>
           <ul className="flex flex-wrap gap-x-3 text-xs text-white/80">
             {cities.slice(0, 12).map((city, index) => (
               <li key={city.slug} className={index >= 4 ? 'hidden sm:block' : undefined}>

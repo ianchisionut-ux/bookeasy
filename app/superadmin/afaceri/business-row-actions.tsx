@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { Eye, EyeOff, Trash2 } from 'lucide-react'
+import styles from './business-list.module.css'
 import { useRouter } from 'next/navigation'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 
@@ -51,13 +53,33 @@ export default function BusinessRowActions({
     }
   }
 
+
+  const visibilityLabel = publicListed ? 'Ascunde de pe pagina publică' : 'Afișează pe pagina publică'
+  const VisibilityIcon = publicListed ? Eye : EyeOff
+
   return (
-    <div className="flex items-center gap-3">
-      <button onClick={toggle} disabled={loading} className="text-xs text-[var(--accent)] font-medium">
-        {publicListed ? 'Ascunde' : 'Afișează'}
+    <div className={styles.rowActions}>
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={loading}
+        className={styles.visibility}
+        title={visibilityLabel}
+        aria-label={`Vizibilitate publică pentru ${businessName}`}
+        aria-pressed={publicListed}
+      >
+        <VisibilityIcon size={15} aria-hidden="true" />
+        {publicListed ? 'Vizibilă' : 'Ascunsă'}
       </button>
-      <button onClick={remove} disabled={loading} className="text-xs text-red-600 font-medium">
-        Șterge
+      <button
+        type="button"
+        onClick={remove}
+        disabled={loading}
+        className={styles.remove}
+        aria-label={`Șterge afacerea ${businessName}`}
+        title="Șterge afacerea"
+      >
+        <Trash2 size={16} aria-hidden="true" />
       </button>
     </div>
   )

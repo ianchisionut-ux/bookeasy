@@ -20,7 +20,7 @@ export function OfferComparison({ listings }: { listings: Listing[] }) {
       || a.offer.name.localeCompare(b.offer.name, 'ro') || a.name.localeCompare(b.name, 'ro')) : []
 
   return (
-    <details className="mb-5 rounded-2xl border border-[#d3e6e1] bg-white px-4" onToggle={event => setOpen(event.currentTarget.open)}>
+    <details className="mb-5 rounded-2xl border border-[var(--border-soft)] bg-white px-4" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer py-3 text-sm font-semibold text-[var(--brand-teal-dark)]">
         <ListFilter className="mx-1 inline" size={17} aria-hidden="true" /> Compară servicii ({count})
       </summary>

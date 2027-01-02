@@ -8,6 +8,7 @@ if (process.env.VERCEL_ENV === 'production') {
   try {
     // The new values commit before Next.js issues any queries with them.
     await client.query(sql)
+    await client.query(await readFile(new URL('../prisma/migrations/20270102120000_accommodation_categories/migration.sql', import.meta.url), 'utf8'))
     console.log('Recurring appointment categories prepared; existing businesses and data unchanged.')
   } finally {
     await client.end()

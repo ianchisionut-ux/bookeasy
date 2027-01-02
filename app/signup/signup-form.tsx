@@ -7,10 +7,9 @@ import PromoCodeField,{type PromoOffer} from '@/components/promo-code-field'
 import { useRouter } from 'next/navigation'
 import { signIn } from 'next-auth/react'
 import Link from 'next/link'
-import Image from 'next/image'
+import AccountShell from '../login/account-shell'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import ClientPageLinks from '@/components/client-page-links'
 import { CookiePreferencesButton } from '@/components/cookie-preferences-button'
 import { completeSignupPixel, sendSignupFunnel, signupAttribution, startSignupPixel, stopSignupPixel } from '@/lib/signup-analytics-client'
@@ -125,10 +124,9 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   }
 
   const promoField = <PromoCodeField value={promoCode} onChange={setPromoCode} open={launchOpen} onValidated={setPromoOffer} onVerificationError={markBlocked} locked={Boolean(lockedPromoCode)} />
-  const SignupSurface = embedded ? 'div' : Card
   const signupCard = (
-    <SignupSurface className="ui-stack w-full">
-      {embedded ? <h3 id="signup-title" className="ui-section-title">Datele contului</h3> : <header className="space-y-2 text-center">
+    <div className="ui-stack w-full">
+      {embedded ? <h3 id="signup-title" className="ui-section-title">Datele contului</h3> : <header className="space-y-2">
         <h1 id="signup-title" className="ui-page-title">Creează contul afacerii</h1>
         <p className="ui-muted text-sm leading-relaxed">Primești un calendar de programări, link de rezervare și evidența clienților. Configurarea începe imediat, fără confirmare prin email.</p>
       </header>}
@@ -148,7 +146,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
         <div className={embedded ? 'ui-form-grid' : 'ui-stack'}>
           <div className="ui-form-field">
             <label htmlFor="signup-email" className="ui-form-label">Email</label>
-            <Input id="signup-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Input id="signup-email" type="email" autoComplete="email" placeholder="nume@exemplu.ro" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
           <div className="ui-form-field">
             <label htmlFor="signup-password" className="ui-form-label">Parolă</label>
@@ -156,6 +154,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
               type="password"
               id="signup-password"
               autoComplete="new-password"
+              placeholder="Minimum 8 caractere"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={8}
@@ -176,23 +175,18 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
           {loading ? 'Se creează contul...' : 'Creează cont'}
         </Button>
       </form>
-    </SignupSurface>
+    </div>
   )
 
   if (embedded) return signupCard
 
   return (
-    <main className="themed-static-bg ui-safe-inline flex min-h-screen items-center justify-center py-6 sm:py-10">
-      <div className="ui-stack w-full max-w-sm justify-items-center">
-        <Link href="/" className="ui-touch-target flex items-center gap-2">
-          <Image src="/logo-mark-square.png" alt="bookeasy.ro" width={32} height={32} />
-          <span className="font-semibold text-lg">bookeasy.ro</span>
-        </Link>
-        {signupCard}
-        <Link href="/login" className="ui-touch-target inline-flex items-center text-center text-sm text-[var(--accent-hover)] hover:underline">Ai deja o afacere? Intră în cont</Link>
-        <ClientPageLinks />
-        <CookiePreferencesButton className="ui-touch-target ui-muted text-xs underline hover:text-[var(--accent-hover)]" />
-      </div>
-    </main>
+    <AccountShell footer={<>
+      <ClientPageLinks />
+      <CookiePreferencesButton className="ui-touch-target ui-muted text-xs underline hover:text-[var(--accent-hover)]" />
+    </>}>
+      {signupCard}
+      <Link href="/login" className="ui-touch-target mt-3 inline-flex items-center justify-center text-sm font-medium text-[var(--accent-hover)] hover:underline">Ai deja o afacere? Intră în cont</Link>
+    </AccountShell>
   )
 }

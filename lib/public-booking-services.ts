@@ -1,10 +1,11 @@
 import { venueServiceId } from './venue-services'
+import { isAccommodationCategory } from './business-categories'
 
 type ServiceRow = { id: string; name: string; durationMin: number | null; price: unknown }
 type ResourceRow = { id: string; name: string; basePrice: unknown }
 
 // The offers a visitor can book, in the shape the booking form expects. Event
-// venues book a room through its rental service; everyone else books services.
+// venues book a room through its rental service. Stays are inquiries only.
 // Shared by the business page panel and /[slug]/rezerva so both offer the same list.
 export function publicBookingServices(business: {
   category: string
@@ -12,6 +13,7 @@ export function publicBookingServices(business: {
   services: ServiceRow[]
   resources: ResourceRow[]
 }) {
+  if (isAccommodationCategory(business.category)) return []
   const price = (value: unknown) => business.showServicePrices && value !== null && value !== undefined ? Number(value) : null
   if (business.category === 'EVENT_VENUE') {
     return business.resources.flatMap((resource) => {

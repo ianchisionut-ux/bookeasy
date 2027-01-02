@@ -1,64 +1,66 @@
 import Image from 'next/image'
-import {getPlanPrices} from '@/lib/plan-pricing'
-export const dynamic='force-dynamic'
+import { getPlanPrices } from '@/lib/plan-pricing'
 import Link from 'next/link'
-import SignupForm from '@/app/signup/signup-form'
+import BrandLogo from '@/components/ui/brand-logo'
+import { BusinessInteractiveDemo, SignupForm } from './business-lazy-panels'
+import { CATEGORY_LABEL, SIGNUP_CATEGORY_GROUPS } from '@/lib/business-categories'
 import AssistedAccess from './assisted-access'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { jsonLd, publicMetadata, SITE_URL } from '@/lib/seo'
-import MarketplaceHeroVideos from '@/components/marketplace-hero-videos'
-import BusinessInteractiveDemo from './business-interactive-demo'
+import BusinessNavigation from './business-navigation'
 import './business-page.css'
 import {
   ArrowRight,
   BellRing,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock3,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
   Users,
 } from 'lucide-react'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata = publicMetadata(
-  'Sistem de programari online pentru afaceri | BookEasy',
-  'Primeste rezervari online si gestioneaza calendarul, echipa si clientii. BookEasy include notificari, reconfirmari si o pagina de rezervare pentru afacerea ta.',
-  '/pentru-afaceri',
-  { url: `${SITE_URL}/bookeasy-business-social.png`, width: 1200, height: 630, alt: 'BookEasy pentru afaceri - programarile intr-un singur loc' },
+  'Automatizare programari si rezervari online | BookEasy',
+  'Clientii se programeaza singuri din linkul tau. Gestionezi programari la servicii, rezervari pentru evenimente sau cereri de disponibilitate pentru cazare.',
+  '/',
+  { url: `${SITE_URL}/bookeasy-business-social.png`, width: 1200, height: 630, alt: 'BookEasy - automatizare programări' },
 )
 
 const capabilities = [
   {
     icon: CalendarDays,
-    title: 'Rezervări și calendar',
-    description: 'Pagină publică de rezervare, disponibilitate calculată după program și servicii, calendar pentru echipă.',
+    title: 'Programări dintr-un link',
+    description: 'Pui linkul de rezervare pe Instagram, pe Facebook sau pe site. Clienții aleg un serviciu și o oră liberă chiar și după închidere.',
   },
   {
     icon: Users,
     title: 'Clienți și echipă',
-    description: 'Fișe de client, servicii, membri ai echipei, resurse și statistici pentru activitatea zilnică.',
+    description: 'Vezi istoricul fiecărui client și stabilești cine oferă fiecare serviciu.',
   },
   {
     icon: BellRing,
-    title: 'Confirmări și reamintiri',
-    description: 'Mesaje de confirmare, cereri de reconfirmare și remindere prin canalele configurate.',
+    title: 'Mai puține vizite uitate',
+    description: 'Ca să reduci neprezentările, poți trimite automat un SMS de reamintire clienților care și-au dat acordul. Le poți cere și să reconfirme vizita.',
   },
   {
     icon: MessageCircle,
     title: 'Mesaje într-un singur loc',
-    description: 'Conversații și automatizări pentru canalele Meta conectate, cu preluare de către operator.',
+    description: 'Urmărești conversațiile de pe Facebook și Instagram și poți prelua discuția de la asistentul automat.',
   },
   {
     icon: Clock3,
     title: 'Disponibilitate actualizată',
-    description: 'Program, pauze și intervale de rezervare configurate pentru serviciile și echipa ta.',
+    description: 'Stabilești orele de lucru, pauzele și durata serviciilor pentru fiecare membru al echipei.',
   },
   {
     icon: ShieldCheck,
-    title: 'Controlul afacerii',
-    description: 'Setări, recenzii, integrare Google Calendar și funcții dedicate anumitor categorii.',
+    title: 'Integrări și statistici',
+    description: 'Conectezi Google Calendar, urmărești gradul de ocupare și citești recenziile clienților.',
   },
 ]
 
@@ -112,7 +114,7 @@ const plans = [
       'Funcții dedicate categoriei de afacere',
       'Asistență la configurarea fluxurilor',
     ],
-    note: 'Fără cod promoțional, înscrierea începe pe Standard. Un cod valid poate oferi acces la funcțiile PRO pe durata campaniei; integrările speciale se configurează separat.',
+    note: 'Fără cod promoțional, înscrierea începe pe Standard. Un cod valid poate oferi acces la funcțiile PRO pe durata campaniei. Integrările speciale se configurează separat.',
     action: 'Discută cu noi',
     href: '#planuri-asistenta',
     featured: false,
@@ -125,8 +127,8 @@ const commonQuestions = [
     answer: 'BookEasy este o platformă de programări online pentru afaceri locale. Îți configurezi serviciile și programul, primești solicitările de rezervare în calendar și urmărești programările din panoul afacerii.',
   },
   {
-    question: 'Cum pot primi programări online?',
-    answer: 'După configurarea afacerii, distribui linkul direct către pagina ta de rezervare. Vizitatorii aleg serviciul, data și ora disponibile, iar solicitările apar în calendarul și lista de programări a afacerii.',
+    question: 'Cum funcționează programările online într-un salon?',
+    answer: 'Dacă ai un salon în Zalău, de exemplu, adaugi serviciul „Manichiură”, setezi durata și programul de lucru, apoi pui linkul de rezervare în profilul de Instagram. O clientă alege o oră liberă și completează datele de contact. Vezi programarea în calendar, chiar dacă lucrezi cu altă clientă.',
   },
   {
     question: 'Pot gestiona programul mai multor persoane?',
@@ -147,177 +149,193 @@ const commonQuestions = [
 ] as const
 
 export default async function ForBusinessesPage() {
-  const prices=await getPlanPrices()
-  const pricedPlans=plans.map(plan=>plan.name==='STANDARD'?{...plan,price:String(prices.standardMinor/100)}:plan.name==='PRO'&&prices.proMinor!==null?{...plan,price:String(prices.proMinor/100),suffix:'lei / lună'}:plan)
+  const prices = await getPlanPrices()
+  const pricedPlans = plans.map((plan) => {
+    if (plan.name === 'STANDARD') return { ...plan, price: String(prices.standardMinor / 100) }
+    if (plan.name === 'PRO' && prices.proMinor !== null) {
+      return { ...plan, price: String(prices.proMinor / 100), suffix: 'lei / lună' }
+    }
+    return plan
+  })
   const softwareSchema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: 'BookEasy',
-    url: `${SITE_URL}/pentru-afaceri`,
-    image: `${SITE_URL}/hero-bookeasy.png`,
-    description: 'Platforma de programari online pentru afaceri locale. Gestioneaza serviciile, programul, echipa si solicitarile de rezervare intr-un singur panou.',
+    url: `${SITE_URL}/`,
+    image: `${SITE_URL}/bookeasy-business-social.png`,
+    description: 'Automatizare programari online pentru afaceri locale. Clientii aleg serviciul si ora, iar echipa gestioneaza rezervarile, confirmarile si mementourile din BookEasy.',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
     offers: [
-      { '@type': 'Offer', name: 'Free', price: 0, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
-      { '@type': 'Offer', name: 'Standard', price: prices.standardMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
+      { '@type': 'Offer', name: 'Free', price: 0, priceCurrency: 'RON', url: `${SITE_URL}/#planuri` },
+      { '@type': 'Offer', name: 'Standard', price: prices.standardMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/#planuri` },
     ],
   }
   return (
-    <main className="min-h-screen bg-[#f6f8f7] text-[#193c3e]">
+    <main className="business-page min-h-screen bg-white text-[var(--brand-ink)]">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(softwareSchema) }} />
-      <header className="sticky top-0 z-30 border-b border-[#e2eae8] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Link href="/descopera" className="flex items-center gap-2.5" aria-label="BookEasy - Descoperă afaceri">
-            <Image src="/logo-mark-square.png" alt="" width={34} height={34} />
-            <span className="text-base font-bold tracking-tight">bookeasy.ro</span>
+      <header className="business-header sticky top-0 z-30 border-b border-[var(--border-soft)] bg-white/95 backdrop-blur">
+        <div className="business-container flex min-h-16 items-center justify-between gap-2 sm:min-h-[76px]">
+          <Link href="/" className="flex min-h-11 items-center" aria-label="BookEasy">
+            <BrandLogo className="h-8 w-auto sm:h-10" priority />
           </Link>
-          <nav className="hidden items-center gap-2 lg:flex" aria-label="Navigare pentru afaceri">
-            <a href="#functionalitati" className="rounded-full px-4 py-2 text-sm font-semibold text-[#526365] hover:bg-[#eef7f5] hover:text-[#147f83]">Funcționalități</a>
-            <a href="#platforma" className="rounded-full px-4 py-2 text-sm font-semibold text-[#526365] hover:bg-[#eef7f5] hover:text-[#147f83]">Vezi platforma</a>
-            <a href="#planuri" className="rounded-full px-4 py-2 text-sm font-semibold text-[#526365] hover:bg-[#eef7f5] hover:text-[#147f83]">Planuri</a>
-            <a href="#intrebari" className="rounded-full px-4 py-2 text-sm font-semibold text-[#526365] hover:bg-[#eef7f5] hover:text-[#147f83]">Întrebări</a>
-          </nav>
-          <div className="flex items-center gap-2">
-            <Link href="/login" className="hidden px-3 py-2 text-sm font-semibold text-[#526365] hover:text-[#147f83] md:inline-flex">Intră în cont</Link>
-            <a href="#creare-cont" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#168b8b] px-4 text-xs font-bold text-white shadow-[0_7px_15px_#0a6e7022] transition hover:bg-[#0e7476] sm:text-sm">
-              Creează cont <ArrowRight size={16} />
-            </a>
-          </div>
+          <BusinessNavigation />
         </div>
       </header>
 
-      <section className="business-hero relative overflow-hidden bg-[#eaf5f1] px-5 py-16 sm:px-8 sm:py-24">
-        <MarketplaceHeroVideos />
-        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#b8e7df]/60 blur-3xl" />
-        <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.05fr_.95fr]">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#cce8df] bg-white/75 px-3 py-1.5 text-xs font-bold uppercase tracking-[.12em] text-[#168588]">
-              <Sparkles size={14} /> BookEasy pentru afaceri
-            </span>
-            <h1 className="mt-6 max-w-3xl text-4xl font-extrabold leading-[1.1] tracking-[-.055em] sm:text-5xl lg:text-[3.7rem]">
-              Programările tale, <span className="text-[#138f8e]"><span className="whitespace-nowrap">într-un</span> singur loc.</span>
+      <section className="business-hero relative overflow-hidden">
+        <div className="business-container">
+          <div className="business-hero-copy">
+            <p className="business-eyebrow">Pentru profesioniști</p>
+            <h1 className="mt-4 font-bold tracking-[-.045em]">
+              Automatizare <span className="block text-[var(--accent)]">programări</span>
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-8 text-[#607474] sm:text-lg">
-              Clienții rezervă online, echipa vede disponibilitatea reală, iar tu urmărești programările și mesajele dintr-un singur panou.
+            <p className="mt-5 max-w-lg text-base leading-relaxed text-[var(--foreground-muted)] sm:text-lg">
+              Clienții aleg o oră liberă din linkul tău. Programarea intră în calendar, iar BookEasy le poate trimite un SMS de reamintire.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#planuri" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#168d8d] px-5 text-sm font-bold text-white transition hover:bg-[#0c7174]">
-                Vezi planurile <ArrowRight size={17} />
+            <div className="business-hero-actions mt-7 flex flex-wrap gap-3">
+              <a href="#creare-cont" className="business-action business-action-aqua">
+                Creează cont <ArrowRight size={17} aria-hidden="true" />
               </a>
-              <a href="#functionalitati" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-[#bcded5] bg-white px-5 text-sm font-bold text-[#247975] transition hover:bg-[#f2faf8]">
-                Ce include BookEasy <ChevronRight size={17} />
+              <a href="#platforma" className="business-action business-action-outline">
+                Vezi demo <ChevronRight size={17} aria-hidden="true" />
               </a>
             </div>
-            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-[#58736e]">
-              <span className="inline-flex items-center gap-1.5"><Check size={15} className="text-[#168d8d]" /> Rezervări din browser</span>
-              <span className="inline-flex items-center gap-1.5"><Check size={15} className="text-[#168d8d]" /> Calendar pentru echipă</span>
-              <span className="inline-flex items-center gap-1.5"><Check size={15} className="text-[#168d8d]" /> Configurare pe categorie</span>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--foreground-muted)]">
+              <span className="inline-flex items-center gap-1.5"><Check size={16} className="text-[var(--accent)]" aria-hidden="true" /> Fără card la înscriere</span>
+              <a href="#planuri" className="business-text-link">Vezi planurile</a>
             </div>
           </div>
-          <div className="relative mx-auto w-full max-w-lg rounded-[28px] border border-[#d5e6e1] bg-white p-5 shadow-[0_25px_65px_#17383a1c] sm:p-7" aria-label="Exemplu de calendar BookEasy">
-            <div className="flex items-center justify-between border-b border-[#e5efeb] pb-5">
-              <div><p className="text-xs font-bold uppercase tracking-[.13em] text-[#168d8d]">Astăzi în BookEasy</p><p className="mt-1 text-xl font-extrabold">Programul echipei</p></div>
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#e8f7f4] text-[#168d8d]"><CalendarDays size={21} /></span>
-            </div>
-            {[
-              { time: '09:00', name: 'Prima programare', service: 'Serviciu rezervat', color: 'bg-[#dff3ee]' },
-              { time: '11:30', name: 'Programare confirmată', service: 'Client notificat', color: 'bg-[#edf4de]' },
-              { time: '15:00', name: 'Următoarea rezervare', service: 'Disponibilitate actualizată', color: 'bg-[#e6f0f8]' },
-            ].map((item) => (
-              <div key={item.time} className="mt-3 flex items-center gap-4 rounded-2xl border border-[#e5efeb] bg-[#fbfdfc] p-4">
-                <span className="text-sm font-extrabold text-[#168d8d]">{item.time}</span>
-                <span className={`h-10 w-1 rounded-full ${item.color}`} />
-                <span><strong className="block text-sm">{item.name}</strong><small className="mt-1 block text-xs text-[#78908b]">{item.service}</small></span>
-                <Check size={17} className="ml-auto text-[#48a88f]" />
+        </div>
+        <div className="business-hero-art" aria-hidden="true">
+          <Image src="/brand/hero-art.webp" width={720} height={756} alt="" priority unoptimized />
+        </div>
+      </section>
+
+      <section id="domenii" className="scroll-mt-24 border-y border-[var(--border-soft)]" aria-label="Domenii de activitate">
+        <div className="business-container py-5">
+          <div className="business-sectors">
+            {SIGNUP_CATEGORY_GROUPS.map(group => (
+              <details key={group.id} name="bookeasy-sector" className="group">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold hover:text-[var(--accent)]">
+                  {group.label}<ChevronDown size={16} aria-hidden="true" className="shrink-0 text-[var(--accent)] group-open:rotate-180" />
+                </summary>
+                <div className="business-sector-info">
+                  <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
+                    {group.categories.map(category => <li key={category}>{CATEGORY_LABEL[category]}</li>)}
+                  </ul>
+                  {group.id === 'accommodation' && <p className="mt-3 text-sm text-[var(--foreground-muted)]">Oaspeții îți trimit perioada și numărul de persoane pe telefon. Tu verifici disponibilitatea și confirmi sejurul.</p>}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="functionalitati" className="business-section scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface-muted)]">
+        <div className="business-container grid items-center gap-9 lg:grid-cols-[.8fr_1.2fr] lg:gap-14">
+          <div className="business-studio relative isolate order-last flex items-end overflow-hidden rounded-[20px] p-4 sm:p-6 lg:order-first" role="group" aria-label="Exemplu de calendar BookEasy">
+            <Image src="/videos/hero/poster.webp" alt="" fill sizes="(max-width: 760px) 90vw, 480px" className="-z-10 object-cover" />
+            <div className="relative w-full max-w-sm rounded-xl bg-white p-4 shadow-lg sm:p-5">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <strong className="text-base">Exemplu de program la salon</strong>
+                <CalendarDays size={20} className="text-[var(--accent)]" aria-hidden="true" />
               </div>
-            ))}
-            <div className="mt-5 flex items-center gap-3 rounded-2xl bg-[#eaf5f1] p-4 text-sm font-semibold text-[#247975]">
-              <Clock3 size={19} /> Mai puțin timp cu administrarea, mai mult timp cu clienții.
+              {[
+                ['09:00', 'Tuns și coafat'],
+                ['11:30', 'Manichiură semipermanentă'],
+                ['15:00', 'Vopsit și coafat'],
+              ].map(([time, title]) => (
+                <div key={time} className="flex items-center gap-3 border-b border-[var(--border-soft)] py-2.5 text-xs font-medium last:border-0 last:pb-0 sm:text-sm">
+                  <span className="border-r-2 border-[var(--brand-teal)] pr-3 font-bold tabular-nums">{time}</span>
+                  <span>{title}</span>
+                  <Check size={16} className="ml-auto shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                </div>
+              ))}
             </div>
           </div>
-        </div>
-      </section>
-
-      <section id="functionalitati" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">Ce poți face în BookEasy</p>
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-            <h2 className="max-w-2xl text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Funcțiile de care ai nevoie zi de zi.</h2>
-            <p className="max-w-md text-sm leading-7 text-[#6f8580]">Unele integrări necesită conectarea conturilor proprii și configurare pentru categoria afacerii.</p>
-          </div>
-          <div className="mt-9 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {capabilities.map(({ icon: Icon, title, description }) => (
-              <article key={title} className="rounded-[22px] border border-[#dceae6] bg-white p-6 shadow-[0_7px_25px_#17383a0b]">
-                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#e8f7f4] text-[#168d8d]"><Icon size={21} /></span>
-                <h3 className="mt-5 text-lg font-extrabold tracking-tight">{title}</h3>
-                <p className="mt-2 text-sm leading-7 text-[#6f8580]">{description}</p>
-              </article>
-            ))}
+          <div>
+            <p className="business-eyebrow">Funcționalități</p>
+            <h2 className="business-title">Cum preia BookEasy programările</h2>
+            <div className="mt-8 grid gap-6 sm:grid-cols-2 sm:gap-8">
+              {capabilities.map(({ icon: Icon, title, description }) => (
+                <article key={title} className="flex items-start gap-3 sm:block">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border-soft)] bg-white text-[var(--accent)] sm:mb-3"><Icon size={20} aria-hidden="true" /></span>
+                  <div>
+                    <h3 className="text-base font-bold tracking-tight">{title}</h3>
+                    <p className="mt-1.5 text-sm leading-6 text-[var(--foreground-muted)]">{description}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <p className="mt-6 text-xs leading-5 text-[var(--foreground-muted)]">Integrările disponibile depind de plan și de categoria afacerii. Configurarea necesită conectarea conturilor proprii.</p>
           </div>
         </div>
       </section>
 
-      <section id="platforma" className="scroll-mt-24 border-t border-[#dceae6] bg-[#edf6f3] px-4 py-16 sm:px-8 sm:py-20">
-        <div className="mx-auto max-w-[1580px]">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
+      <section id="platforma" className="business-section scroll-mt-24">
+        <div className="business-container">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">BookEasy în practică</p>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Vezi cum arată platforma.</h2>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-[#607474]">Explorează un cont demonstrativ cu date fictive. Poți răsfoi calendarul, programările, statisticile și setările, fără să trimiți mesaje sau să modifici o afacere reală.</p>
+              <p className="business-eyebrow">Demonstrație interactivă</p>
+              <h2 className="business-title">Încearcă platforma</h2>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--foreground-muted)] sm:text-base">Adaugă o programare sau schimbă o confirmare în calendarul demonstrativ. Datele sunt fictive, iar mesajele rămân în acest demo.</p>
             </div>
-            <a href="#planuri" className="inline-flex items-center gap-2 text-sm font-bold text-[#16817f] hover:text-[#0c7174]">Compară planurile <ArrowRight size={16} /></a>
+            <a href="#planuri" className="business-text-link text-sm">Compară planurile <ArrowRight size={16} aria-hidden="true" /></a>
           </div>
           <BusinessInteractiveDemo standardMinor={prices.standardMinor} proMinor={prices.proMinor} />
         </div>
       </section>
 
-      <section id="planuri" className="scroll-mt-24 border-y border-[#dceae6] bg-white px-5 py-16 sm:px-8 sm:py-20">
-        <div className="mx-auto max-w-7xl">
+      <section id="planuri" className="business-section scroll-mt-24 border-y border-[var(--border-soft)] bg-[var(--surface-muted)]">
+        <div className="business-container">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">Planuri BookEasy</p>
-            <h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Alege cum începi.</h2>
-            <p className="mt-4 text-sm leading-7 text-[#6f8580]">Free este acordat după aprobare, Standard se poate activa la înscriere, iar pentru Pro stabilim împreună oferta și integrările. Un cod promoțional valid poate oferi acces la funcțiile PRO cât timp înscrierea în campanie rămâne activă.</p>
+            <p className="business-eyebrow">Planuri BookEasy</p>
+            <h2 className="business-title">Alege planul potrivit</h2>
+            <p className="mt-4 text-sm leading-6 text-[var(--foreground-muted)] sm:text-base">Începi cu Standard la înscriere. Pentru Free sau o configurare Pro, echipa noastră te ajută să alegi opțiunile potrivite.</p>
           </div>
-          <div className="mt-10 grid items-stretch gap-5 lg:grid-cols-3">
+          <div className="mt-9 grid items-stretch gap-5 lg:grid-cols-3">
             {pricedPlans.map((plan) => (
-              <article key={plan.name} className={`flex flex-col rounded-[26px] border p-6 sm:p-7 ${plan.featured ? 'border-[#4eb5a8] bg-[#f4fbf9] shadow-[0_18px_45px_#128b8620]' : 'border-[#dceae6] bg-white shadow-[0_7px_25px_#17383a0b]'}`}>
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-extrabold tracking-[.13em]">{plan.name}</h3>
-                  <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${plan.featured ? 'bg-[#d9f1e9] text-[#107973]' : 'bg-[#edf3f0] text-[#57736c]'}`}>{plan.eyebrow}</span>
+              <article key={plan.name} className={`business-plan ${plan.featured ? 'business-plan-featured' : ''}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold tracking-[.13em]">{plan.name}</h3>
+                  <span className="rounded-full bg-[var(--brand-teal-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">{plan.eyebrow}</span>
                 </div>
-                <div className="mt-6 flex min-h-16 items-end gap-2"><strong className={`font-extrabold tracking-[-.055em] ${plan.price === 'La cerere' ? 'text-4xl' : 'text-5xl'}`}>{plan.price}</strong>{plan.suffix && <span className="pb-1 text-sm font-semibold text-[#718681]">{plan.suffix}</span>}</div>
-                <p className="mt-5 min-h-16 text-sm leading-7 text-[#607474]">{plan.description}</p>
-                <div className="my-6 h-px bg-[#e2eae8]" />
-                <ul className="flex-1 space-y-4">
+                <div className="mt-5 flex flex-wrap items-baseline gap-2 lg:min-h-12">
+                  <strong className={`font-bold tracking-[-.04em] ${plan.price === 'La cerere' ? 'text-4xl' : 'text-5xl'}`}>{plan.price}</strong>
+                  {plan.suffix && <span className="text-sm font-medium">{plan.suffix}</span>}
+                </div>
+                <p className="mt-4 text-sm leading-6 lg:min-h-[4.5rem]">{plan.description}</p>
+                <ul className="mt-5 flex-1 space-y-3 border-t border-[var(--border-soft)] pt-5">
                   {plan.features.map((feature) => (
-                    <li key={feature} className="flex gap-3 text-sm leading-6"><Check size={18} className="mt-0.5 shrink-0 text-[#2d9e8e]" /><span>{feature}</span></li>
+                    <li key={feature} className="flex gap-2.5 text-sm leading-6"><Check size={17} className="mt-1 shrink-0" aria-hidden="true" /><span>{feature}</span></li>
                   ))}
                 </ul>
-                <p className="mt-7 min-h-16 text-xs leading-6 text-[#718681]">{plan.note}</p>
-                <a href={plan.href} className={`mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition ${plan.featured ? 'bg-[#168d8d] text-white hover:bg-[#0c7174]' : 'border border-[#a8d7ce] bg-white text-[#16817f] hover:bg-[#eef8f5]'}`}>
-                  {plan.action} <ArrowRight size={16} />
+                <p className="mt-6 text-xs leading-5">{plan.note}</p>
+                <a href={plan.href} className={`business-action mt-5 ${plan.featured ? 'business-action-aqua' : 'business-action-outline'}`}>
+                  {plan.action} <ArrowRight size={16} aria-hidden="true" />
                 </a>
               </article>
             ))}
           </div>
-          <p className="mx-auto mt-7 max-w-3xl text-center text-xs leading-6 text-[#718681]">Prețul Standard este total în RON. SMS, WhatsApp, procesatorii de plată și alte servicii externe pot avea costuri proprii. Limitele și funcțiile fiecărui cont sunt confirmate la activare.</p>
+          <p className="mx-auto mt-7 max-w-3xl text-center text-xs leading-6 text-[var(--foreground-muted)]">Prețul Standard este total în RON. SMS, WhatsApp, procesatorii de plată și alte servicii externe pot avea costuri proprii. Limitele și funcțiile fiecărui cont sunt confirmate la activare.</p>
           <AssistedAccess />
         </div>
       </section>
 
-      <section id="intrebari" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
-        <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[.75fr_1.25fr]">
+      <section id="intrebari" className="business-section scroll-mt-24">
+        <div className="business-container grid gap-6 lg:grid-cols-[.75fr_1.25fr] lg:gap-10">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#14908d]">Răspunsuri rapide</p>
-            <h2 className="mt-3 text-3xl font-extrabold tracking-[-.045em]">Întrebări frecvente.</h2>
-            <p className="mt-4 max-w-md text-sm leading-7 text-[#607474]">BookEasy îți oferă o pagină de rezervare cu link direct și un panou pentru servicii, program, clienți și solicitările primite. Funcțiile de echipă și integrările depind de planul activ și de configurarea conturilor externe.</p>
+            <p className="business-eyebrow">Răspunsuri rapide</p>
+            <h2 className="business-title">Întrebări frecvente</h2>
           </div>
-          <div className="space-y-3">
+          <div className="divide-y divide-[var(--border-soft)] border-y border-[var(--border-soft)]">
             {commonQuestions.map(({ question, answer }) => (
-              <details key={question} className="group rounded-2xl border border-[#dceae6] bg-white p-5">
-                <summary className="cursor-pointer list-none pr-6 text-sm font-bold marker:hidden">{question}<span className="float-right text-[#168d8d] group-open:rotate-90">›</span></summary>
-                <p className="mt-3 text-sm leading-7 text-[#6f8580]">{answer}</p>
+              <details key={question} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-5 text-[15px] font-semibold">
+                  {question}<ChevronDown size={18} className="shrink-0 text-[var(--accent)] group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <p className="pb-5 text-sm leading-7 text-[var(--foreground-muted)]">{answer}</p>
               </details>
             ))}
           </div>
@@ -325,14 +343,18 @@ export default async function ForBusinessesPage() {
       </section>
 
       <div id="cere-acces" className="scroll-mt-24" aria-hidden="true" />
-      <section id="creare-cont" aria-labelledby="inscriere-afacere" className="scroll-mt-24 bg-[#193c3e] px-4 py-9 text-white sm:px-8 sm:py-14">
-        <div className="mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[.8fr_1.2fr] lg:gap-10">
+      <section id="creare-cont" aria-labelledby="inscriere-afacere" className="business-section scroll-mt-24 bg-[var(--brand-ink)] text-white">
+        <div className="business-container grid items-start gap-6 lg:grid-cols-[.8fr_1.2fr] lg:gap-12">
           <div className="lg:pt-7">
-            <h2 id="inscriere-afacere" className="text-3xl font-extrabold tracking-[-.045em] sm:text-4xl">Creare cont</h2>
-            <p className="mt-3 max-w-lg text-sm leading-6 text-white/85">Începi cu adresa de e-mail și o parolă. După înscriere, configurezi serviciile și programul direct în BookEasy.</p>
-            <Link href="/login" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#9ce2d0] hover:text-white">Ai deja cont? Intră în cont <ArrowRight size={16} aria-hidden="true" /></Link>
+            <h2 id="inscriere-afacere" className="business-title text-white">Creare cont</h2>
+            <ol className="mt-5 max-w-md list-decimal space-y-3 pl-5 text-base leading-7 text-white/90 marker:font-bold marker:text-[#7cebee]">
+              <li className="pl-1">Creează contul cu adresa de email și o parolă.</li>
+              <li className="pl-1">Adaugă serviciile, durata lor și orele de lucru.</li>
+              <li className="pl-1">Copiază din calendar linkul „Rezervări online” și trimite-l clienților.</li>
+            </ol>
+            <Link href="/login" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#7cebee] hover:text-white">Ai deja cont? Intră în cont <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
-          <div className="min-w-0 rounded-[26px] bg-white p-4 text-[#193c3e] sm:p-6">
+          <div className="min-w-0 rounded-[20px] bg-white p-4 text-[var(--brand-ink)] sm:p-7">
             <SignupForm prices={prices} embedded launchOpen />
           </div>
         </div>

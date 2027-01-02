@@ -1,8 +1,16 @@
 import type { PublicCategory } from './business-categories'
 
-export const GUIDE_UPDATED = '2026-12-28'
+const JANUARY_GUIDE = '2027-01-02'
+export const GUIDE_UPDATED = JANUARY_GUIDE
+
+export function guideDates(category: PublicCategory) {
+  const { published, updated } = BOOKING_GUIDES[category]
+  return { published: published ?? '2026-12-19', updated: updated ?? published ?? '2026-12-28' }
+}
 
 export type BookingGuide = {
+  published?: string
+  updated?: string
   title: string
   intro: string
   example: string
@@ -10,6 +18,41 @@ export type BookingGuide = {
 }
 
 export const BOOKING_GUIDES: Record<PublicCategory, BookingGuide> = {
+  HOTEL: {
+    published: JANUARY_GUIDE,
+    title: 'Cum alegi camera de hotel pentru o sosire târzie?',
+    intro: 'Spune recepției în ce seară pornești la drum, la ce oră estimezi că ajungi și câte persoane călătoresc. Cere confirmarea camerei și a prețului pentru întregul sejur.',
+    example: 'Dacă ajungi sâmbătă la 01:00 și vrei să intri imediat în cameră, întreabă despre noaptea de vineri spre sâmbătă. Verifică dacă recepția este deschisă și până când îți păstrează camera.',
+    questions: ['Cum pot intra în cameră după miezul nopții?', 'Ce tipuri de paturi sunt disponibile pentru grupul nostru?', 'Cât costă întregul sejur cu mic dejun și parcare?'],
+  },
+  PENSIUNE: {
+    published: JANUARY_GUIDE,
+    title: 'Ce întrebi când mergi cu familia la pensiune?',
+    intro: 'Menționează câți adulți și copii vin și ce vârste au copiii. Întreabă gazda cum sunt împărțite camerele și ce mese poate pregăti în perioada aleasă.',
+    example: 'Pentru doi adulți și un copil de șase ani, cere o ofertă pentru o cameră cu pat suplimentar și una pentru un apartament. Compară costul total cu aceleași mese incluse.',
+    questions: ['Ce camere au baie proprie și loc pentru un pat suplimentar?', 'Ce mese pot fi incluse pentru copii?', 'Există o bucătărie sau un frigider la dispoziția oaspeților?'],
+  },
+  CABANA: {
+    published: JANUARY_GUIDE,
+    title: 'Cum organizezi un weekend la cabană pentru un grup?',
+    intro: 'Trimite gazdei datele de sosire și plecare și numărul de persoane care rămân peste noapte. Verifică dacă închiriezi cabana integral și cum ajungi de la parcare până la intrare.',
+    example: 'Pentru opt prieteni care sosesc cu trei mașini, cere configurația paturilor din fiecare dormitor și numărul de locuri de parcare. Dacă unii ajung mai târziu, stabiliți cum primesc cheia.',
+    questions: ['Cabana și curtea sunt rezervate integral grupului nostru?', 'Cum se ajunge la cabană cu mașina în perioada aleasă?', 'Ce costuri suplimentare există pentru încălzire, lemne sau ciubăr?'],
+  },
+  VILA: {
+    published: JANUARY_GUIDE,
+    title: 'Cum verifici dacă o vilă se potrivește mai multor familii?',
+    intro: 'Descrie cum vrei să împărțiți camerele. Cere gazdei detalii despre dormitoarele separate, băile disponibile și spațiile pe care le împărțiți cu alți oaspeți.',
+    example: 'Dacă vin trei familii, întreabă dacă fiecare are un dormitor cu acces separat. Pentru o zi petrecută în curte, verifică dacă terasa este inclusă și dacă are loc pentru toată lumea la masă.',
+    questions: ['Câte dormitoare au intrare separată și baie proprie?', 'Avem acces exclusiv la curte, terasă și bucătărie?', 'Ce avans este necesar și în ce condiții se poate modifica perioada?'],
+  },
+  APARTAMENT: {
+    published: JANUARY_GUIDE,
+    title: 'Ce verifici înainte să alegi un apartament în regim hotelier?',
+    intro: 'Spune gazdei perioada, numărul de oaspeți și ora aproximativă a sosirii. Întreabă cum primești cheia și cere suma totală, inclusiv curățenia și eventualele taxe de parcare.',
+    example: 'Pentru patru persoane care stau două nopți, verifică dacă al doilea loc de dormit este într-un dormitor separat sau pe canapeaua din living. Dacă lucrezi de acolo, cere detalii despre birou și conexiunea la internet.',
+    questions: ['Cum se face accesul dacă ajungem seara târziu?', 'Câte paturi și câte dormitoare separate are apartamentul?', 'Ce include prețul total și ce garanție se solicită?'],
+  },
   SALON: {
     title: 'Cum potrivești coafura și machiajul în ziua unui eveniment?',
     intro: 'Pornește de la ora la care trebuie să pleci din salon. Scade pe rând timpul pentru îmbrăcat, fiecare serviciu și deplasarea dintre locații. Verifică dacă lucrează două persoane sau aceeași persoană pentru ambele servicii.',
@@ -29,10 +72,25 @@ export const BOOKING_GUIDES: Record<PublicCategory, BookingGuide> = {
     questions: ['Acceptați întreținere pentru o lucrare făcută în alt salon?', 'Cum rezerv și timp pentru îndepărtare sau reparații?', 'Modelul se taxează pe unghie sau pentru întregul set?'],
   },
   COSMETICA: {
-    title: 'Cum compari două ritualuri de îngrijire la salon?',
-    intro: 'Desparte denumirea pachetului de etapele incluse. Notează cât durează efectiv ritualul, ce opțiuni se aleg la sosire și dacă ai timp pentru pregătire și aranjare înainte de plecare.',
-    example: 'Pentru un Head Spa urmat de o întâlnire, verifică dacă intervalul afișat acoperă și uscarea părului. Două oferte de câte o oră pot însemna o oră până la ieșirea din salon sau o oră la care mai adaugi timpul de uscare.',
-    questions: ['Ce etape sunt incluse în ritualul ales?', 'Durata afișată acoperă și pregătirea de la final?', 'Ce opțiuni se plătesc separat și cum le rezerv?'],
+    updated: JANUARY_GUIDE,
+    title: 'Ce include o ședință de cosmetică facială?',
+    intro: 'Întreabă ce etape include fiecare serviciu de îngrijire a tenului, cât durează și ce opțiuni poți adăuga în aceeași vizită.',
+    example: 'Ai găsit două ședințe de câte o oră. Prima include un masaj facial, iar la a doua se rezervă separat. Înainte de a alege, compară durata și costul cu aceleași etape incluse.',
+    questions: ['Ce etape sunt incluse în ședința de cosmetică?', 'Cât timp să rezerv pentru prima vizită?', 'Ce opțiuni se plătesc separat și cum le rezerv?'],
+  },
+  LASHES: {
+    published: JANUARY_GUIDE,
+    title: 'Cum alegi între un set nou de gene, întreținere și laminare?',
+    intro: 'Spune dacă porți deja extensii și ce efect îți dorești. Tehniciana îți poate indica serviciul potrivit și timpul necesar, inclusiv pentru îndepărtarea unui set anterior.',
+    example: 'Ai extensii aplicate în alt salon și vrei o întreținere. Menționează data ultimei aplicări și întreabă dacă salonul lucrează pe setul existent sau dacă trebuie să rezervi un set nou.',
+    questions: ['Ce serviciu să aleg pentru efectul dorit?', 'Faceți întreținere și pentru extensii aplicate în alt salon?', 'Îndepărtarea setului anterior este inclusă în timp și în preț?'],
+  },
+  MAKE_UP: {
+    published: JANUARY_GUIDE,
+    title: 'La ce oră rezervi machiajul pentru un eveniment?',
+    intro: 'Pornește de la ora la care trebuie să fii gata. Scade din ea drumul, timpul pentru îmbrăcat și durata machiajului. Verifică dacă artistul lucrează în salon sau se deplasează la tine.',
+    example: 'Fotografiile încep la 15:00. Ai nevoie de 30 de minute pentru drum, 20 pentru îmbrăcat și 70 pentru machiaj. Începe cel târziu la 13:00 sau mai devreme dacă vrei o marjă pentru retușuri.',
+    questions: ['Cât durează machiajul pentru evenimentul meu?', 'Pot rezerva o probă și cât costă?', 'Ce include tariful și cât ar costa deplasarea la locație?'],
   },
   EPILARE: {
     title: 'Ce zone sunt incluse într-o rezervare pentru epilare?',

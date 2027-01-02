@@ -1,28 +1,43 @@
+/* Local variable font, including Romanian glyphs. Both subsets use the same weight axis. */
+@font-face {
+  font-family: Inter;
+  src: url('./fonts/Inter/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url('./fonts/Inter/inter-latin-ext-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 :root {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --brand-ink: #0F2942;
+  --brand-teal: #00B4B8;
+  --brand-teal-soft: #E6F8F8;
+  --brand-teal-dark: #006E75;
+  --brand-gray: #52677A;
+  --brand-green: var(--brand-teal);
+  --brand-green-dark: var(--brand-teal-dark);
+  --brand-green-soft: var(--brand-teal-soft);
 
-  --brand-teal: #1aa2a5;
-  --brand-teal-dark: #147f83;
-  --brand-teal-soft: #e8f7f6;
-  --brand-green: #7fbd42;
-  --brand-green-dark: #5f9630;
-  --brand-green-soft: #eff8e7;
-  --brand-gray: #858b8e;
-  --brand-ink: #263b3f;
-
-  --action-primary: #116f72;
-  --action-primary-hover: #0b5b5e;
-  --accent: var(--action-primary);
-  --accent-hover: var(--action-primary-hover);
+  /* Keep small text and actions legible on both light and dark surfaces. */
+  --action-primary: var(--brand-ink);
+  --action-primary-hover: #0A1E30;
+  --accent: var(--brand-teal-dark);
+  --accent-hover: #005960;
   --accent-soft: var(--brand-teal-soft);
-  --surface: #ffffff;
-  --surface-muted: #f4f8f7;
-  --surface-disabled: #e5eceb;
-  --border-soft: #dfe9e7;
-  --border-control: #829498;
+  --surface: #FFFFFF;
+  --surface-muted: #F7FAFC;
+  --surface-disabled: #E9EFF4;
+  --border-soft: #E2E8F0;
+  --border-control: #8396A7;
   --foreground: var(--brand-ink);
-  --foreground-muted: #4f6266;
-  --foreground-disabled: #526164;
+  --foreground-muted: var(--brand-gray);
+  --foreground-disabled: #506477;
+  --container-max: 75rem;
 
   --success-surface: #e9f7ed;
   --success-foreground: #205c37;
@@ -53,14 +68,15 @@
   --line-heading: 1.25;
 
   --control-min-height: 44px;
-  --radius-control: 12px;
-  --radius-card: 20px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 20px;
   --radius-pill: 999px;
-  --focus-ring: var(--action-primary-hover);
+  --focus-ring: var(--brand-teal-dark);
   --interaction-duration: 150ms;
-  --shadow-card: 0 2px 8px rgb(38 59 63 / 4%), 0 12px 24px -8px rgb(38 59 63 / 9%);
-  --shadow-card-hover: 0 4px 12px rgb(38 59 63 / 6%), 0 16px 32px -8px rgb(38 59 63 / 14%);
-  --shadow-dialog: 0 24px 64px -16px rgb(38 59 63 / 28%);
+  --shadow-card: 0 2px 8px rgb(15 41 66 / 6%);
+  --shadow-card-hover: 0 12px 32px rgb(15 41 66 / 10%);
+  --shadow-dialog: 0 24px 64px -16px rgb(15 41 66 / 28%);
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-right: env(safe-area-inset-right, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
@@ -79,6 +95,10 @@
 }
 
 @layer base {
+  body { -webkit-font-smoothing: antialiased; }
+  :where(h1,h2,h3,h4) { letter-spacing: -.02em; line-height: 1.25; font-weight: 700; }
+  :where(input,textarea,select) { accent-color: var(--accent); }
+  ::selection { color: var(--brand-ink); background: #A7EDEF; }
   :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 3px;
@@ -102,7 +122,7 @@ body {
 }
 
 .card {
-  background: rgb(255 255 255 / 94%);
+  background: var(--surface);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
@@ -124,8 +144,8 @@ body {
 
 .btn-primary,
 .btn-secondary {
-  padding: 0.65rem 1.5rem;
-  border-radius: var(--radius-pill);
+  padding: 0.65rem 1.2rem;
+  border-radius: var(--radius-control);
   text-align: center;
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -135,13 +155,13 @@ body {
 .btn-primary {
   background-color: var(--action-primary);
   color: white;
-  box-shadow: 0 8px 22px -10px rgb(17 111 114 / 65%);
+  box-shadow: 0 3px 8px rgb(15 41 66 / 10%);
 }
 
 .btn-secondary {
   background-color: var(--surface);
   border: 1px solid var(--border-control);
-  box-shadow: 0 5px 16px -12px rgb(38 59 63 / 50%);
+  box-shadow: 0 5px 16px -12px rgb(15 41 66 / 50%);
 }
 
 @media (hover: hover) {

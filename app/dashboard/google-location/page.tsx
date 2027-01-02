@@ -19,7 +19,7 @@ export default async function GoogleLocationPage({ searchParams }: { searchParam
         <input type="radio" name="location" value={location.id} required />
         <span><strong>{location.title}</strong><small className="block text-gray-500">{location.account}</small></span>
       </label>)}
-      <button className="min-h-11 rounded-full bg-[var(--brand-teal)] px-6 py-3 text-white" type="submit">Conectează locația aleasă</button>
+      <button className="min-h-11 rounded-lg bg-[var(--action-primary)] px-6 py-3 text-white" type="submit">Conectează locația aleasă</button>
     </form> : <p>Alegerea a expirat. Reia conectarea din Setări.</p>}
     <Link className="mt-5 inline-block min-h-11 py-3 underline" href={pending?.redirectTo ?? '/dashboard/setari'}>Înapoi la integrări</Link>
   </main>

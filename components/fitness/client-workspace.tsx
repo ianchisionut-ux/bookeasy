@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
+import BrandLogo from '@/components/ui/brand-logo'
 import { Apple, ArrowRight, CalendarCheck, ClipboardList, Download, Dumbbell, Home, Sparkles, TrendingUp, UserRound, Video } from 'lucide-react'
 import type { FitnessData, FitnessTaskData } from '@/lib/fitness-types'
 import { fitnessDate } from '@/lib/fitness-validation'
@@ -77,7 +77,7 @@ export default function FitnessClientWorkspace({ initial, name, initialDay }: { 
   }
 
   return <div className="fitness-client-page" aria-busy={loading}>
-    <div className="fitness-client-brand"><Link href="/fitness"><Image src="/logo-mark-square.png" width={30} height={30} alt="" />BookEasy <span className="text-[var(--brand-teal)]">Fitness</span></Link><button className="fitness-icon-button" aria-label="Instalează aplicația" onClick={() => window.dispatchEvent(new Event('bookeasy-install-request'))}><Download size={18} /></button></div>
+    <div className="fitness-client-brand"><Link href="/fitness"><BrandLogo className="h-9 w-auto" /><span className="text-[var(--brand-teal-dark)]">Fitness</span></Link><button className="fitness-icon-button" aria-label="Instalează aplicația" onClick={() => window.dispatchEvent(new Event('bookeasy-install-request'))}><Download size={18} /></button></div>
     <header className="fitness-header"><div><p className="fitness-eyebrow"><Sparkles size={13} /> Fiecare pas contează</p><h1>Bună, {name.split(' ')[0] || member?.name.split(' ')[0] || 'bine ai venit'}!</h1><p className="fitness-subtitle">{member?.instructorName ? `Alături de ${member.instructorName}. ` : ''}{member?.goal || 'Pași mici, făcuți consecvent.'}</p></div></header>
     {data.members.length > 1 && <div className="fitness-filters"><select value={memberId} aria-label="Alege programul de coaching" onChange={e => setMemberId(e.target.value)}>{data.members.map(m => <option key={m.id} value={m.id}>{m.instructorName || 'Coaching'} · {m.goal.slice(0, 35) || m.name}</option>)}</select></div>}
     {error && !task && <p role="alert" className="fitness-error">{error}</p>}

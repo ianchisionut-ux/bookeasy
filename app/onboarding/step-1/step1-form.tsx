@@ -8,11 +8,11 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ROMANIAN_CITIES } from '@/lib/romanian-cities'
-import { canonicalCategory, CATEGORY_LABEL, isPublicCategory, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
+import { canonicalCategory, CATEGORY_LABEL, isPublicCategory, SIGNUP_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 
 export default function Step1Form({ currentCategory, categoryLocked }: { currentCategory: string; categoryLocked: boolean }) {
   const router = useRouter()
-  const categoryIsFixed = categoryLocked || !isPublicCategory(currentCategory)
+  const categoryIsFixed = categoryLocked || !SIGNUP_CATEGORY_GROUPS.some(group => group.categories.some(value => value === canonicalCategory(currentCategory)))
 
   const [form, setForm] = useState({
     name: '',
@@ -53,16 +53,17 @@ export default function Step1Form({ currentCategory, categoryLocked }: { current
   return (
     <Card>
       <OnboardingProgress step={1} />
-      <p className="text-xs text-gray-500 mb-1">Pasul 1 din 4</p>
-      <h1 className="text-xl font-semibold mb-1">Spune-ne despre afacerea ta</h1>
-      <p className="text-sm text-gray-500 mb-6">
+      <p className="mb-1.5 text-xs font-semibold tracking-wide text-[var(--accent)]">Pasul 1 din 4</p>
+      <h1 className="mb-2 text-2xl font-bold tracking-tight">Spune-ne despre afacerea ta</h1>
+      <p className="ui-muted mb-6 text-sm leading-relaxed">
         Aceste informații apar pe pagina ta publică și în conversațiile cu clienții.
       </p>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div>
-          <label className="text-sm text-gray-500 block mb-1.5">Nume afișat public (brand)</label>
+          <label className="ui-form-label mb-1.5 block" htmlFor="business-name">Nume afișat public (brand)</label>
           <Input
+            id="business-name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder="Numele afacerii tale"
@@ -72,19 +73,19 @@ export default function Step1Form({ currentCategory, categoryLocked }: { current
 
         {categoryIsFixed ? (
           <div>
-            <label className="text-sm text-gray-500 block mb-1.5">Tip de afacere</label>
-            <div className="rounded-2xl p-4 border border-[var(--border-soft)] bg-[var(--surface-muted)]">
+            <p className="ui-form-label mb-1.5">Tip de afacere</p>
+            <div className="rounded-xl p-4 border border-[var(--border-soft)] bg-[var(--surface-muted)]">
               <p className="text-sm font-medium">{CATEGORY_LABEL[currentCategory as keyof typeof CATEGORY_LABEL] ?? currentCategory}</p>
-              <p className="text-xs text-gray-500 mt-0.5">Stabilit la crearea contului — pentru schimbare, contactează-ne.</p>
+              <p className="text-xs ui-muted mt-0.5">Stabilit la crearea contului — pentru schimbare, contactează-ne.</p>
             </div>
           </div>
         ) : (
           <div>
-            <label className="text-sm text-gray-500 block mb-2">Tip de afacere</label>
+            <p className="ui-form-label mb-2">Tip de afacere</p>
             <div className="space-y-3">
-              {PUBLIC_CATEGORY_GROUPS.map(group => <details key={group.id} open={group.categories.some(value => value === form.category)} className="rounded-xl border border-[var(--border-soft)] p-3"><summary className="cursor-pointer text-sm font-semibold">{group.label}</summary><div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">{group.categories.map((category) => (
+              {SIGNUP_CATEGORY_GROUPS.map(group => <details key={group.id} open={group.categories.some(value => value === form.category)} className="rounded-xl border border-[var(--border-soft)] px-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold marker:text-[var(--accent)]">{group.label}</summary><div className="grid grid-cols-1 gap-2 pb-3 sm:grid-cols-2">{group.categories.map((category) => (
                 <button key={category} type="button" aria-pressed={form.category === category} onClick={() => setForm({ ...form, category })}
-                  className="rounded-2xl p-4 text-left transition"
+                  className="min-h-11 rounded-lg p-3 text-left transition-colors"
                   style={{ border: form.category === category ? '2px solid var(--accent)' : '1px solid var(--border-soft)', background: form.category === category ? 'var(--accent-soft)' : 'white' }}>
                   <p className="text-sm font-medium" style={{ color: form.category === category ? 'var(--accent)' : undefined }}>{CATEGORY_LABEL[category]}</p>
                 </button>
@@ -95,8 +96,10 @@ export default function Step1Form({ currentCategory, categoryLocked }: { current
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-sm text-gray-500 block mb-1.5">Telefon contact</label>
+            <label className="ui-form-label mb-1.5 block" htmlFor="business-phone">Telefon contact</label>
             <Input
+              id="business-phone"
+              type="tel"
               value={form.contactPhone}
               onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
               placeholder="07XX XXX XXX"
@@ -104,8 +107,8 @@ export default function Step1Form({ currentCategory, categoryLocked }: { current
             />
           </div>
           <div>
-            <label className="text-sm text-gray-500 block mb-1.5">Oraș</label>
-            <select className="input-field w-full" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} required>
+            <label className="ui-form-label mb-1.5 block" htmlFor="business-city">Oraș</label>
+            <select id="business-city" className="input-field w-full" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} required>
               <option value="" disabled>Alege orașul</option>
               {ROMANIAN_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
             </select>
@@ -113,15 +116,15 @@ export default function Step1Form({ currentCategory, categoryLocked }: { current
         </div>
 
         <div>
-          <label className="text-sm text-gray-500 block mb-1.5">Adresa publică a afacerii (opțional)</label>
-          <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          <p className="mt-1 text-xs text-gray-500">Poți adăuga pinul pe hartă din Setări, după ce configurezi afacerea.</p>
+          <label className="ui-form-label mb-1.5 block" htmlFor="business-address">Adresa publică a afacerii (opțional)</label>
+          <Input id="business-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          <p className="mt-1 text-xs ui-muted">Poți adăuga pinul pe hartă din Setări, după ce configurezi afacerea.</p>
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <div className="flex justify-end mt-2">
-          <Button type="submit" disabled={loading}>
+          <Button className="w-full sm:w-auto" type="submit" disabled={loading}>
             {loading ? 'Se salvează...' : 'Continuă →'}
           </Button>
         </div>

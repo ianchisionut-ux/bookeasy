@@ -1,55 +1,51 @@
+// Run from the repository root with the extracted BookEasy brand pack's assets directory.
 import sharp from 'sharp'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-const [wordmarkSource, markSource] = process.argv.slice(2)
-if (!wordmarkSource || !markSource) throw new Error('Usage: node scripts/generate-brand-assets.mjs <wordmark.jfif> <mark.jfif>')
+const source = process.argv[2]
+if (!source) throw new Error('Usage: node scripts/generate-brand-assets.mjs <brand-pack/assets>')
+const png = name => sharp(path.join(source, name + '.png'))
+const brand = 'public/brand'
+await mkdir(brand, { recursive: true })
+const navy = '#0F2942'
+const transparent = { r: 0, g: 0, b: 0, alpha: 0 }
 
-const root = process.cwd()
-const publicDir = path.join(root, 'public')
+// The original artwork has large transparent margins. Keep the two wordmarks
+// on the same canvas to prevent layout shifts between light and dark headers.
+const wordmark = await png('logo-horizontal-light')
+  .extract({ left: 119, top: 166, width: 1106, height: 424 })
+  .resize(780, 300, { fit: 'contain', background: transparent }).png().toBuffer()
+await writeFile('public/logo.png', wordmark)
+await sharp(wordmark).resize(520, 200).webp({ quality: 94, alphaQuality: 100 }).toFile(brand + '/wordmark.webp')
+await png('logo-horizontal-dark')
+  .extract({ left: 141, top: 177, width: 1062, height: 402 })
+  .resize(520, 200, { fit: 'contain', background: navy }).webp({ quality: 96 }).toFile(brand + '/wordmark-reverse.webp')
 
-async function transparentPng(source, width) {
-  const { data, info } = await sharp(source)
-    .trim({ background: '#ffffff', threshold: 10 })
-    .resize({ width, withoutEnlargement: false })
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  for (let index = 0; index < data.length; index += 4) {
-    const min = Math.min(data[index], data[index + 1], data[index + 2])
-    if (min >= 248) data[index + 3] = 0
-    else if (min > 225) data[index + 3] = Math.round(((248 - min) / 23) * 255)
-  }
-  return sharp(data, { raw: info })
-    .png({ compressionLevel: 9 })
-    .toBuffer()
+await png('monograma-b-transparent').extract({ left: 254, top: 191, width: 516, height: 642 })
+  .resize(512, 512, { fit: 'contain', background: transparent }).png().toFile('public/logo-mark-square.png')
+const banner = png('banner-hero')
+await banner.clone().webp({ quality: 92 }).toFile(brand + '/banner-hero.webp')
+await banner.clone().extract({ left: 624, top: 0, width: 720, height: 756 })
+  .webp({ quality: 94 }).toFile(brand + '/hero-art.webp')
+await banner.png({ palette: true, colours: 256 }).toFile('public/hero-bookeasy.png')
+
+const icon = png('favicon-app-icon').extract({ left: 133, top: 133, width: 758, height: 758 })
+for (const size of [16, 32, 192, 512]) {
+  const name = size < 100 ? 'favicon-' + size + 'x' + size : 'icon-' + size
+  await icon.clone().resize(size).png().toFile('public/' + name + '.png')
 }
-
-async function markPng(size) {
-  const mark = await transparentPng(markSource, Math.round(size * 0.86))
-  return sharp({ create: { width: size, height: size, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } } })
-    .composite([{ input: mark, gravity: 'center' }])
-    .png({ compressionLevel: 9 })
-    .toBuffer()
-}
-
-const wordmark = await transparentPng(wordmarkSource, 720)
-await writeFile(path.join(publicDir, 'logo.png'), wordmark)
-
-for (const [name, size] of [['logo-mark-square.png', 512], ['icon-512.png', 512], ['icon-192.png', 192], ['apple-touch-icon.png', 180], ['favicon-32x32.png', 32], ['favicon-16x16.png', 16]]) {
-  await writeFile(path.join(publicDir, name), await markPng(size))
-}
-
-const faviconPng = await readFile(path.join(publicDir, 'favicon-32x32.png'))
+await icon.clone().resize(180).flatten({ background: navy }).png().toFile('public/apple-touch-icon.png')
+const small = await icon.resize(32).png().toBuffer()
 const header = Buffer.alloc(22)
-header.writeUInt16LE(0, 0)
 header.writeUInt16LE(1, 2)
 header.writeUInt16LE(1, 4)
 header.writeUInt8(32, 6)
 header.writeUInt8(32, 7)
 header.writeUInt16LE(1, 10)
 header.writeUInt16LE(32, 12)
-header.writeUInt32LE(faviconPng.length, 14)
+header.writeUInt32LE(small.length, 14)
 header.writeUInt32LE(22, 18)
-await writeFile(path.join(publicDir, 'favicon.ico'), Buffer.concat([header, faviconPng]))
-console.log('Brand assets generated in public/')
+await writeFile('public/favicon.ico', Buffer.concat([header, small]))
+await import('./generate-pwa-icons.mjs')
+await import('./generate-social-preview.mjs')

@@ -1,4 +1,5 @@
 'use client'
+import AccountShell from '../../login/account-shell'
 
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
@@ -62,10 +63,10 @@ export default function AcceptInvitation({ token }: { token: string }) {
     finally { setBusy(false) }
   }
 
-  return <main className="public-flow-page themed-static-bg flex min-h-screen items-center justify-center px-5 py-10"><section className="card w-full max-w-md p-6 text-center">
-    <Link href="/" className="font-semibold text-teal-700">bookeasy.ro</Link><h1 className="mt-5 text-2xl font-semibold">Continuă înrolarea afacerii</h1>
+  return <AccountShell><section className="w-full min-w-0">
+    <h1 className="ui-page-title">Continuă înrolarea afacerii</h1>
     {done ? <><p className="my-5 text-sm text-gray-600">Adresa de email a fost confirmată. Intră în cont pentru a continua configurarea afacerii tale.</p><Link className="btn-primary inline-flex" href="/login">Intră în cont și continuă</Link></> : info ? <form onSubmit={accept} className="mt-5 space-y-4 text-left">
-      <p className="text-center text-sm text-gray-600">{info.name || 'Afacerea ta'} · {info.email}</p>
+      <p className="ui-muted text-sm [overflow-wrap:anywhere]">{info.name || 'Afacerea ta'} · {info.email}</p>
       {!info.existing && <p className="rounded-xl bg-[var(--accent-soft)] p-3 text-sm font-medium">{info.offeredPlan==='STANDARD'?`Plan STANDARD · ${formatPlanPrice(info.prices.standardMinor)} după configurare.`:info.offeredPlan==='PRO'?`Plan PRO · ${formatPlanPrice(info.prices.proMinor)}`:description[info.offeredPlan]}</p>}
       {info.existing ? <p className="text-sm text-gray-600">Ai deja un cont de afacere. Confirmă invitația, apoi conectează-te cu parola existentă. Parola ta rămâne neschimbată.</p> : <>
         <label className="block text-sm">Alege parola<input type="password" autoComplete="new-password" minLength={8} maxLength={72} required className="input-field mt-1 w-full" value={password} onChange={event => setPassword(event.target.value)} /></label>
@@ -76,5 +77,5 @@ export default function AcceptInvitation({ token }: { token: string }) {
       {info.existing && <Link href="/forgot-password" className="block text-center text-sm text-teal-700">Ai uitat parola?</Link>}
     </form> : !error && <p className="mt-5 text-sm text-gray-500">Se verifică invitația...</p>}
     {error && <div className="mt-4"><p role="alert" className="text-sm text-red-700">{error}</p><Link href="/login" className="mt-3 inline-block text-sm text-teal-700 underline">Ai deja cont? Intră în cont</Link></div>}
-  </section></main>
+  </section></AccountShell>
 }

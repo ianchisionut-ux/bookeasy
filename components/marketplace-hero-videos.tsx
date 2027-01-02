@@ -15,7 +15,7 @@ export default function MarketplaceHeroVideos() {
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const compactScreen = window.matchMedia('(max-width: 640px)')
+    const compactScreen = window.matchMedia('(max-width: 767px)')
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
     const updatePlayback = () => setRunning(!preference.matches && !compactScreen.matches && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType ?? ''))
     updatePlayback()

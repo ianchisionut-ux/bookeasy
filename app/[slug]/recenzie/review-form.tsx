@@ -75,7 +75,7 @@ export default function ReviewForm({ slug, googleEmail, googleAvailable }: { slu
 
   if (!googleEmail) return (
     <Card>
-      <p className="mb-4 text-sm leading-relaxed text-gray-600">Conectează-te cu același cont Google folosit la rezervare. Poți publica o recenzie după încheierea unei programări confirmate sau finalizate.</p>
+      <p className="mb-4 text-sm leading-relaxed ui-muted">Conectează-te cu același cont Google folosit la rezervare. Poți publica o recenzie după încheierea unei programări confirmate sau finalizate.</p>
       <CustomerGoogleAccount email={null} available={googleAvailable} returnTo={`/${slug}/recenzie`} />
     </Card>
   )
@@ -85,25 +85,25 @@ export default function ReviewForm({ slug, googleEmail, googleAvailable }: { slu
   return (
     <div className="space-y-4">
       <CustomerGoogleAccount email={googleEmail} available={googleAvailable} returnTo={`/${slug}/recenzie`} />
-      {step === 'CHECKING' && <Card><p className="text-sm text-gray-600" role="status">Căutăm programările eligibile...</p></Card>}
+      {step === 'CHECKING' && <Card><p className="text-sm ui-muted" role="status">Căutăm programările eligibile...</p></Card>}
       {step === 'EMPTY' && <Card>
         <p className="text-sm text-gray-700">{error || 'Nu ai încă o programare eligibilă pentru recenzie la această afacere.'}</p>
-        {!error && <p className="mt-2 text-sm text-gray-500">Sunt eligibile programările create cu acest cont Google, confirmate sau finalizate, după încheierea lor. Fiecare programare poate primi o singură recenzie.</p>}
+        {!error && <p className="mt-2 text-sm ui-muted">Sunt eligibile programările create cu acest cont Google, confirmate sau finalizate, după încheierea lor. Fiecare programare poate primi o singură recenzie.</p>}
       </Card>}
       {step === 'PICK' && <Card>
-        <p className="mb-3 text-sm text-gray-500">Pentru care programare lași recenzia?</p>
+        <p className="mb-3 text-sm ui-muted">Pentru care programare lași recenzia?</p>
         <div className="flex flex-col gap-2">
-          {bookings.map((b) => <button key={b.id} type="button" onClick={() => { setSelected(b); setStep('RATE') }} className="card card-interactive p-3 text-left">
+          {bookings.map((b) => <button key={b.id} type="button" onClick={() => { setSelected(b); setStep('RATE') }} className="card card-interactive min-h-14 break-words p-3 text-left">
             <p className="font-medium">{b.serviceName}</p>
-            <p className="text-xs text-gray-500">{new Date(b.date).toLocaleDateString('ro-RO', { dateStyle: 'medium', timeZone: 'Europe/Bucharest' })}</p>
+            <p className="text-xs ui-muted">{new Date(b.date).toLocaleDateString('ro-RO', { dateStyle: 'medium', timeZone: 'Europe/Bucharest' })}</p>
           </button>)}
         </div>
       </Card>}
       {step === 'RATE' && selected && <Card>
-        <p className="mb-1 text-sm text-gray-500">Recenzie pentru</p>
+        <p className="mb-1 text-sm ui-muted">Recenzie pentru</p>
         <p className="mb-4 font-medium">{selected.serviceName} · {new Date(selected.date).toLocaleDateString('ro-RO', { dateStyle: 'medium', timeZone: 'Europe/Bucharest' })}</p>
-        <div className="mb-4 flex gap-1" role="group" aria-label="Evaluare">
-          {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setRating(n)} className="min-h-11 min-w-11 text-3xl leading-none" style={{ color: n <= rating ? '#eab308' : '#d1d5db' }} aria-label={`${n} stele`} aria-pressed={rating === n}>★</button>)}
+        <div className="mb-4 flex justify-between gap-1 rounded-xl bg-[var(--surface-muted)] py-2 sm:justify-center sm:gap-3" role="group" aria-label="Evaluare">
+          {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setRating(n)} className="min-h-11 w-11 rounded-lg text-3xl leading-none transition-colors hover:bg-white focus-visible:bg-white" style={{ color: n <= rating ? '#BD6A00' : '#8396A7' }} aria-label={`${n} stele`} aria-pressed={rating === n}>★</button>)}
         </div>
         <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Scrie câteva cuvinte (opțional)..." className="input-field mb-3 min-h-[100px] w-full" maxLength={1000} aria-label="Comentariu" />
         {error && <p className="mb-2 text-sm text-red-600" role="alert">{error}</p>}

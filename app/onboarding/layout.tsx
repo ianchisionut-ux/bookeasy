@@ -2,7 +2,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
+import BrandLogo from '@/components/ui/brand-logo'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { robots: { index: false, follow: false } }
@@ -17,11 +17,11 @@ export default async function OnboardingLayout({ children }: { children: React.R
   if (business?.onboardingDone) redirect('/dashboard')
 
   return (
-    <main className="themed-static-bg flex min-h-screen flex-col items-center px-3 py-6 sm:px-6 sm:py-10">
-      <Link href="/" className="mb-5 flex min-h-11 items-center gap-2 sm:mb-8">
-        <Image src="/logo-mark-square.png" alt="bookeasy.ro" width={28} height={28} /><span className="font-semibold">bookeasy.ro</span>
+    <main className="ui-safe-inline flex min-h-dvh flex-col items-center bg-[var(--surface-muted)] py-5 sm:py-10">
+      <Link href="/" aria-label="BookEasy" className="mb-5 flex min-h-11 items-center sm:mb-8">
+        <BrandLogo className="h-10 w-auto sm:h-12" />
       </Link>
-      <div className="w-full max-w-lg">{children}</div>
+      <div className="w-full max-w-xl [&_input]:accent-[var(--accent)] sm:[&>.card]:p-8">{children}</div>
     </main>
   )
 }

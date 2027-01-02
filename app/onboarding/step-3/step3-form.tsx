@@ -7,7 +7,7 @@ import { OnboardingProgress } from '@/components/onboarding-progress'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { isAppointmentCategory, offerLabel, type BusinessCategory } from '@/lib/business-categories'
+import { isAccommodationCategory, isAppointmentCategory, offerLabel, type BusinessCategory } from '@/lib/business-categories'
 
 type Item = { id?: string; name: string; durationMin?: string; price?: string; capacity?: string; inactive?: boolean }
 
@@ -73,25 +73,41 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
     }
   }
 
+  if (isAccommodationCategory(category)) {
+    return (
+      <Card>
+        <OnboardingProgress step={3} />
+        <h1 className="mb-3 text-2xl font-bold tracking-tight">Cereri de cazare</h1>
+        <p className="ui-muted text-sm leading-relaxed">Oaspeții aleg data sosirii, data plecării și numărul de persoane. Îți pot trimite cererea prin SMS la numărul de contact din profil sau te pot suna.</p>
+        <p className="mt-4 text-sm leading-relaxed">Verifici disponibilitatea și confirmi direct cu oaspetele tariful și sejurul. Cererea nu blochează automat camere în calendar.</p>
+        <div className="mt-6 flex flex-wrap justify-between gap-2">
+          <Button variant="secondary" onClick={() => router.push('/onboarding/step-2')}>Înapoi</Button>
+          <Button onClick={handleSubmit} disabled={loading}>{loading ? 'Se salvează…' : 'Continuă'}</Button>
+        </div>
+        {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+      </Card>
+    )
+  }
+
   return (
     <Card>
       <OnboardingProgress step={3} />
-      <p className="text-xs text-gray-500 mb-1">Pasul 3 din 4</p>
-      <h1 className="text-xl font-semibold mb-1">{isSalon ? `Ce ${offer.plural} oferi?` : 'Ce săli ai disponibile?'}</h1>
-      <p className="text-sm text-gray-500 mb-6">
+      <p className="mb-1.5 text-xs font-semibold tracking-wide text-[var(--accent)]">Pasul 3 din 4</p>
+      <h1 className="mb-2 text-2xl font-bold tracking-tight">{isSalon ? `Ce ${offer.plural} oferi?` : 'Ce săli ai disponibile?'}</h1>
+      <p className="ui-muted mb-6 text-sm leading-relaxed">
         {isSalon
           ? `Adaugă ${offer.plural} și durata lor pentru orele disponibile online. Le poți completa și mai târziu din ${offer.heading}.`
           : 'Pentru rezervări online ai nevoie de cel puțin o sală activă.'}
       </p>
 
-      <label className="mb-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={showServicePrices} onChange={e => setShowServicePrices(e.target.checked)} /> Afișează prețurile serviciilor (opțional)</label>
+      <label className="mb-4 flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 shrink-0" checked={showServicePrices} onChange={e => setShowServicePrices(e.target.checked)} /> Afișează prețurile serviciilor (opțional)</label>
       {(saved.length > 0 || items.length > 0) && (
         <div className="flex flex-col gap-2 mb-4">
           {[...saved, ...items].map((item, i) => (
-            <div key={item.id ?? i} className="border border-[var(--border-soft)] rounded-xl px-4 py-2.5 flex items-center justify-between text-sm">
+            <div key={item.id ?? i} className="border border-[var(--border-soft)] flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm">
               <div>
-                <p className="font-medium">{item.name}</p>
-                <p className="text-xs text-gray-500">
+                <p className="break-words font-semibold">{item.name}</p>
+                <p className="text-xs ui-muted">
                   {isSalon
                     ? `${item.durationMin || '—'} min${showServicePrices && item.price ? ` · ${item.price} lei` : ''}`
                     : `${item.capacity || '—'} persoane${showServicePrices && item.price ? ` · ${item.price} lei` : ''}`}
@@ -99,7 +115,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
               </div>
               {item.id && item.inactive ? (
                 <div className="text-right text-xs">
-                  <span className="text-gray-500">Inactivă</span>
+                  <span className="ui-muted">Inactivă</span>
                   {canReactivate && (
                     <label className="flex items-center gap-2 py-2">
                       <input type="checkbox" checked={reactivateRoomIds.includes(item.id)} disabled={loading}
@@ -114,7 +130,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
                     </label>
                   )}
                 </div>
-              ) : item.id ? <span className="text-xs text-gray-500">Salvat</span> : <button onClick={() => removeItem(i - saved.length)} aria-label={`Elimină ${item.name}`} className="grid h-11 w-11 shrink-0 place-items-center text-gray-500">
+              ) : item.id ? <span className="text-xs ui-muted">Salvat</span> : <button onClick={() => removeItem(i - saved.length)} aria-label={`Elimină ${item.name}`} className="grid h-11 w-11 shrink-0 place-items-center ui-muted">
                 ✕
               </button>}
             </div>
@@ -122,7 +138,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
         </div>
       )}
 
-      <div className="rounded-2xl border border-dashed border-[var(--border-soft)] p-4">
+      <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--surface-muted)] p-3 sm:p-4">
         <p className="text-sm font-medium mb-2.5">Adaugă {offer.singular}</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
           <Input
@@ -161,7 +177,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
         </div>
       </div>
 
-      <div className="flex justify-between mt-6">
+      <div className="flex flex-wrap justify-between gap-2 mt-6">
         <Button variant="secondary" onClick={() => router.push('/onboarding/step-2')}>
           ← Înapoi
         </Button>
