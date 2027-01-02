@@ -45,7 +45,7 @@ export function SubscriptionCard({ businessId, planName, activeTrialEndsAt, bill
   const custom = planName?.trim().toUpperCase() === 'PERSONALIZAT'
   const awaitingQuote = amount === null && (custom || (planName?.trim().toUpperCase() === 'PRO' && !dueAt))
   const unpaidInvoice = !activeTrialEndsAt && !awaitingQuote && Boolean(invoiceName) && amount !== null && amount > 0 && ['NEPLATIT', 'RESTANT'].includes(billingStatus)
-  const canPay = unpaidInvoice && paymentAvailable && canInitiatePayment && !paymentPending && !['REVIEW_REQUIRED', 'DEPOSITED'].includes(paymentState || '')
+  const canPay = unpaidInvoice && currency.toUpperCase() === 'RON' && paymentAvailable && canInitiatePayment && !paymentPending && !['REVIEW_REQUIRED', 'DEPOSITED'].includes(paymentState || '')
 
   async function pay() {
     setBusy(true)

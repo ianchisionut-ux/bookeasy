@@ -82,6 +82,7 @@ function loadOnboarding(prisma, campaign = {}, role = 'OWNER') {
     constructor(message, status = 400) { super(message); this.status = status }
   }
   return load('app/api/onboarding/route.ts', {
+    '@/lib/contact-phone': load('lib/contact-phone.ts', {}),
     '@/lib/business-public-slug': { setPublicSlug: async () => {} },
     'next/server': { NextResponse: { json } },
     '@/lib/prisma': { prisma },
@@ -256,7 +257,13 @@ async function main() {
     $transaction: async (operation) => operation(prisma),
   }
   const onboarding = loadOnboarding(prisma)
-  const profile = { name: 'Afacere de test', city: 'Zalău', address: 'Adresă de test', contactPhone: '' }
+  const profile = { name: 'Afacere de test', city: 'Zalău', address: 'Adresă de test', contactPhone: '+1 (202) 555-0104' }
+  for (const contactPhone of ['', '0000000000', '07 11', '0040000000000', '07aa12345678']) {
+    const bad = await onboarding.POST(request({ step: 1, data: { ...profile, contactPhone } }))
+    assert.equal(bad.status, 400)
+    assert.match(bad.body.error, /telefon/)
+    assert.equal(savedProfile, undefined)
+  }
   const profileStep = await onboarding.POST(request({ step: 1, data: { ...profile, latitude: 47, longitude: 23, mapLocationConfirmed: true } }))
   assert.equal(profileStep.status, 200)
   assert.deepEqual(savedProfile, profile)

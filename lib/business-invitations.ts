@@ -8,6 +8,8 @@ import {findPromotion,normalizePromoCode,promotionIsOpen} from './promotion-camp
 import {sendInvitationMail} from './invitation-mail'
 import {businessInvitationEmail,validInvitationHeader} from './business-invitation-email'
 import {archiveSentBusinessInvitation,INVITATION_ARCHIVE_WARNING} from './business-invitation-history'
+import { SIGNUP_TERMS_VERSION, type SignupLocale } from './signup-agreement'
+import { saveSignupAcceptance, signupSelection, type SignupTrace } from './signup-acceptance'
 export class InvitationError extends Error{constructor(message:string,public status=400){super(message)}}
 
 function accountConflictMessage(role:string,businessId:string|null){
@@ -205,7 +207,7 @@ export async function invitationDetails(token:string){
  if(owner?.role&&owner.role!=='OWNER')return null
  return {email:row.email,name:row.name,offeredPlan:row.offeredPlan,promoCode:row.promoCode,prices:await getPlanPrices(),existing:Boolean(owner),expiresAt:row.expiresAt.toISOString()}
 }
-export async function acceptBusinessInvitation(token:string,input:{password?:string;acceptTerms?:boolean;promoCode?:string;acceptPromo?:boolean;offerVersion?:string;planPriceVersion?:string}){
+export async function acceptBusinessInvitation(token:string,input:{password?:string;acceptTerms?:boolean;promoCode?:string;acceptPromo?:boolean;offerVersion?:string;planPriceVersion?:string;termsVersion?:string;acceptSpecialClauses?:boolean;locale?:SignupLocale},trace:SignupTrace){
  if(!/^[a-f0-9]{64}$/.test(token))throw new InvitationError('Invitația nu este validă.')
  const password=input.password?await bcrypt.hash(input.password,12):null
  return prisma.$transaction(async tx=>{
@@ -214,6 +216,8 @@ export async function acceptBusinessInvitation(token:string,input:{password?:str
   const owner=await tx.user.findUnique({where:{email_accountKind:{email:row.email,accountKind:'BUSINESS'}}})
   if(owner){if(owner.role!=='OWNER'||!owner.businessId)throw new InvitationError(accountConflictMessage(owner.role,owner.businessId),409);await tx.user.update({where:{id:owner.id},data:{emailVerifiedAt:new Date()}});await tx.$executeRaw`UPDATE "BusinessInvitation" SET "acceptedAt"=clock_timestamp(),"businessId"=${owner.businessId} WHERE "id"=${row.id}`;return {existing:true}}
   if(!password||!input.acceptTerms)throw new InvitationError('Alege parola și acceptă condițiile abonamentului.')
+  if(input.termsVersion!==SIGNUP_TERMS_VERSION)throw new InvitationError('Termenii s-au actualizat. Reîncarcă pagina și verifică oferta.',409)
+  if(!input.acceptSpecialClauses)throw new InvitationError('Confirmă separat clauzele privind suspendarea, răspunderea și legea aplicabilă.')
   if(row.offeredPlan==='CAMPAIGN'&&normalizePromoCode(input.promoCode??'')!==row.promoCode)throw new InvitationError('Codul promoțional din invitație nu poate fi modificat.')
   if(row.offeredPlan!=='CAMPAIGN'&&input.promoCode)throw new InvitationError('Planul din invitație nu poate fi modificat prin cod promoțional.')
   const prices=await getPlanPrices(tx)
@@ -226,7 +230,13 @@ export async function acceptBusinessInvitation(token:string,input:{password?:str
         ? { planName: 'Pro', billingStatus: 'NEPLATIT' as const, billingAmount: null, billingSubtotal: null, launchEnrollment: undefined }
         : { ...standardSignupData(row.offeredPlan === 'PRO' ? prices.proMinor! : prices.standardMinor, row.offeredPlan === 'PRO' ? 'PRO' : 'STANDARD'), launchEnrollment: undefined }
   if(offer.launchEnrollment&&!input.acceptPromo)throw new InvitationError('Acceptă condițiile codului promoțional.')
-  const business=await tx.business.create({data:{name:row.name||'Afacerea mea',slug:'afacere-'+randomBytes(6).toString('hex'),category:'SALON',categoryLocked:false,publicListed:false,onboardingStep:1,onboardingDone:false,...offer,smsGatewayEnabled:true,users:{create:{email:row.email,password,role:'OWNER',emailVerificationRequired:true,emailVerifiedAt:new Date()}}}})
+  const business=await tx.business.create({select:signupSelection,data:{name:row.name||'Afacerea mea',slug:'afacere-'+randomBytes(6).toString('hex'),category:'SALON',categoryLocked:false,publicListed:false,onboardingStep:1,onboardingDone:false,...offer,smsGatewayEnabled:true,users:{create:{email:row.email,password,role:'OWNER',emailVerificationRequired:true,emailVerifiedAt:new Date()}}}})
+  await saveSignupAcceptance(tx, business, 'INVITATION', {
+    locale: input.locale ?? 'ro', plan: row.offeredPlan, campaign: offer.launchEnrollment?.create,
+    promoCode: row.promoCode ?? undefined,
+    monthlyMinor: offer.billingAmount === null ? null : Math.round(offer.billingAmount * 100),
+    priceVersion: row.offeredPlan === 'CAMPAIGN' ? input.offerVersion! : row.offeredPlan === 'FREE' ? 'FREE' : prices.version,
+  }, trace)
   await tx.$executeRaw`UPDATE "BusinessInvitation" SET "acceptedAt"=clock_timestamp(),"businessId"=${business.id} WHERE "id"=${row.id}`
   return {existing:false}
  },{timeout:20000})

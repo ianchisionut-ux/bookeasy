@@ -1,4 +1,5 @@
 import { isBookingConflict } from '@/lib/booking-conflict'
+import { mayTakeBooking } from '@/lib/dpa-status'
 import { after, NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
@@ -160,6 +161,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Opțiunea solicitată nu este disponibilă.' }, { status: 403 })
   }
 
+  if (!businessId || !(await mayTakeBooking(businessId))) {
+    return NextResponse.json({ error: 'Acordul GDPR trebuie validat înainte de o programare nouă. Verifică Setări → Contracte și semnături.' }, { status: 409 })
+  }
   const startDate = new Date(parsed.data.startAt)
   const endDate = new Date(parsed.data.endAt)
 

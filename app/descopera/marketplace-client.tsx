@@ -1,7 +1,7 @@
 'use client'
 
 import { LanguageSwitch } from '@/components/interface-language'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import BrandLogo from '@/components/ui/brand-logo'
@@ -160,6 +160,13 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [favorites, setFavorites] = useState<string[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tool, setTool] = useState<'search' | 'city' | null>(null)
+  const [locationNotice, setLocationNotice] = useState('')
+  const searchForm = useRef<HTMLFormElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const cityControl = useRef<HTMLDivElement>(null)
+  const cityButton = useRef<HTMLButtonElement>(null)
+  const citySelect = useRef<HTMLSelectElement>(null)
   const [activeGroup, setActiveGroup] = useState<CategoryGroup>('ALL')
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [ready, setReady] = useState(false)
@@ -169,7 +176,54 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const [today, setToday] = useState(() => bucharestDayFormatter.format(new Date()))
   const resultsRef = useRef<HTMLElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const searching = tool === 'search'
+  const choosingCity = tool === 'city'
   const cities = useMemo(() => [...new Set(businesses.map((business) => business.city && (canonicalCity(business.city) ?? business.city)).filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b, 'ro')), [businesses])
+
+  useLayoutEffect(() => {
+    if (tool === 'city') citySelect.current?.focus({ preventScroll: true })
+    if (tool !== 'search') return
+    const form = searchForm.current
+    const slot = form?.parentElement
+    const bar = slot?.closest('.marketplace-container')
+    if (!form || !slot || !bar) return
+    // On small screens the search grows from the actual icon in both directions.
+    // Its slot stays in the layout so the animation can reverse without a jump.
+    function measure() {
+      const bounds = bar!.getBoundingClientRect()
+      form!.style.setProperty('--search-width', bounds.width + 'px')
+      form!.style.setProperty('--search-right', (slot!.getBoundingClientRect().right - bounds.right) + 'px')
+    }
+    measure()
+    searchRef.current?.focus({ preventScroll: true })
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    observer.observe(slot)
+    return () => observer.disconnect()
+  }, [tool])
+
+  useEffect(() => {
+    if (!tool) return
+    const active = tool === 'search' ? searchForm.current : cityControl.current
+    function dismissOutside(event: Event) {
+      if (event.target instanceof Node && !active?.contains(event.target)) setTool(null)
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      setTool(null)
+      const trigger = tool === 'search' ? searchButton : cityButton
+      trigger.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [tool])
 
   // Free times load after the page, so the cards appear at once and fill in.
   useEffect(() => {
@@ -207,20 +261,24 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   }, [cities])
 
   async function detectCity(userInitiated = false) {
+    setLocationNotice('')
     setLocating(true)
     try {
       const position = await getClientLocation(userInitiated)
-      if (!position || cityChoiceRef.current) return
-      const nearbyCity = cityNearLocation(position.latitude, position.longitude, cities)
+      if (cityChoiceRef.current) return
+      const nearbyCity = position && cityNearLocation(position.latitude, position.longitude, cities)
       if (nearbyCity) {
-        setCity(nearbyCity)
-        try { localStorage.setItem(preferredCityKey, nearbyCity) } catch { /* Keep in-memory selection. */ }
+        chooseCity(nearbyCity)
+        if (userInitiated) selectGroup('ALL')
+      } else if (userInitiated) {
+        setLocationNotice('Nu am putut identifica orașul. Alege-l din listă.')
       }
     } finally { setLocating(false) }
   }
 
   function chooseCity(value: string) {
     cityChoiceRef.current = true
+    setLocationNotice('')
     setCity(value)
     try { localStorage.setItem(preferredCityKey, value) } catch { /* Keep in-memory selection. */ }
   }
@@ -249,8 +307,9 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
         resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       } else if (destination.endsWith('#cauta')) {
         setFavoritesOnly(false)
-        searchRef.current?.focus()
-        window.scrollTo({ top: 0, behavior: 'smooth' })
+        setMenuOpen(false)
+        setTool('search')
+        window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
       } else if (destination === '/' || destination === '/descopera') {
         setCategory('ALL')
         setActiveGroup('ALL')
@@ -342,13 +401,69 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   return (
     <main className="marketplace-page min-h-screen font-sans text-[var(--brand-ink)]">
       <AdPreferences />
-      <header className="marketplace-header">
+      <header className={'marketplace-header' + (searching ? ' is-searching' : '')}>
         <div className="marketplace-container flex items-center justify-between gap-3">
           <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand-teal-dark)]" aria-label="BookEasy — pagina principală">
             <BrandLogo className="h-10 w-auto sm:h-12" priority />
           </Link>
 
-          <nav className="ml-auto flex items-center gap-1 sm:gap-2" aria-label="Navigare principală">
+          <nav className="marketplace-tools ml-auto flex items-center gap-1 sm:gap-2" aria-label="Navigare principală">
+            <div className="marketplace-search-slot">
+              <form ref={searchForm} role="search" aria-label="Caută locuri și experiențe"
+                className={'marketplace-nav-search' + (searching ? ' is-open' : '')}
+                onSubmit={event => {
+                  event.preventDefault()
+                  setMenuOpen(false)
+                  if (!searching) { setTool('search'); return }
+                  setFavoritesOnly(false)
+                  setTool(null)
+                  searchButton.current?.focus({ preventScroll: true })
+                  showResults()
+                }}>
+                <div id="marketplace-search-fields" className="marketplace-search-fields" inert={!searching}>
+                  <input id="marketplace-query" ref={searchRef} value={query} type="search" enterKeyHint="search" autoComplete="off"
+                    aria-label="Ce cauți?" placeholder="Serviciu sau afacere…"
+                    onChange={event => { setQuery(event.target.value); selectGroup('ALL') }} />
+                  <button type="button" className="marketplace-tool" aria-label={query ? 'Șterge căutarea' : 'Închide căutarea'}
+                    onClick={() => {
+                      if (query) { setQuery(''); searchRef.current?.focus({ preventScroll: true }) }
+                      else { setTool(null); searchButton.current?.focus({ preventScroll: true }) }
+                    }}>
+                    <X size={17} aria-hidden="true" />
+                  </button>
+                </div>
+                <button type="submit" ref={searchButton} aria-label="Caută" title="Caută" aria-controls="marketplace-search-fields"
+                  aria-expanded={searching} className={'marketplace-tool marketplace-search-trigger' + (query.trim() && !searching ? ' is-filtered' : '')}>
+                  <Search size={21} strokeWidth={1.85} aria-hidden="true" />
+                </button>
+              </form>
+            </div>
+            <div ref={cityControl} className="marketplace-city-control">
+              <button type="button" ref={cityButton} className="marketplace-tool" aria-label="Alege orașul"
+                aria-describedby="marketplace-selected-city" aria-controls="marketplace-location" aria-expanded={choosingCity}
+                title={city === 'ALL' ? 'Toate orașele' : city}
+                onClick={() => { setMenuOpen(false); setTool(choosingCity ? null : 'city') }}>
+                <MapPin size={20} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+              <span className="sr-only" id="marketplace-selected-city">{city === 'ALL' ? 'Toate orașele' : city}</span>
+              <div id="marketplace-location" className="marketplace-location" hidden={!choosingCity}>
+                <label htmlFor="client-city">Oraș</label>
+                <select id="client-city" value={city} ref={citySelect} onChange={event => {
+                  chooseCity(event.target.value)
+                  selectGroup('ALL')
+                  setTool(null)
+                  cityButton.current?.focus({ preventScroll: true })
+                }}>
+                  <option value="ALL">Toate orașele</option>
+                  {cities.map(item => <option key={item} value={item}>{item}</option>)}
+                </select>
+                <button type="button" onClick={() => { cityChoiceRef.current = false; void detectCity(true) }}
+                  disabled={locating} title="Detectează orașul meu" className="marketplace-location-button">
+                  <Navigation size={17} aria-hidden="true" />{locating ? 'Se caută…' : 'Locația mea'}
+                </button>
+                <div role="status">{locationNotice}</div>
+              </div>
+            </div>
             <Link href="/harta" prefetch={false} aria-label="Hartă" title="Hartă" className="marketplace-map-link">
               <MapIcon size={19} strokeWidth={1.8} aria-hidden="true" />
             </Link>
@@ -387,32 +502,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
         </div>
       </section>
 
-      <section className="marketplace-container marketplace-search-section" aria-label="Caută locuri și experiențe">
-        <form className="marketplace-search-card" onSubmit={(event) => { event.preventDefault(); setFavoritesOnly(false); showResults() }} role="search">
-          <div className="marketplace-search-field">
-            <div className="marketplace-search-icon"><MapPin size={21} aria-hidden="true" /></div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="client-city" className="marketplace-field-label">Oraș</label>
-              <select id="client-city" value={city} onChange={(event) => { chooseCity(event.target.value); selectGroup('ALL') }} className="marketplace-input">
-                <option value="ALL">Toate orașele</option>
-                {cities.map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
-            </div>
-            <button type="button" onClick={() => { cityChoiceRef.current = false; try { localStorage.removeItem(preferredCityKey) } catch { /* Storage may be unavailable. */ } void detectCity(true) }} disabled={locating} aria-label="Detectează orașul meu" title="Detectează orașul meu" className="marketplace-location-button">
-              <Navigation size={19} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="marketplace-search-field marketplace-query-field">
-            <div className="marketplace-search-icon"><Search size={22} aria-hidden="true" /></div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="marketplace-query" className="marketplace-field-label">Ce cauți?</label>
-              <input id="marketplace-query" ref={searchRef} value={query} onChange={(event) => { setQuery(event.target.value); selectGroup('ALL') }} placeholder="Serviciu sau afacere…" type="search" className="marketplace-input" />
-            </div>
-          </div>
-
-          <button type="submit" className="marketplace-search-submit">Caută <ArrowRight size={19} aria-hidden="true" /></button>
-        </form>
+      <section className="marketplace-container marketplace-dates" aria-label="Când vrei să rezervi">
         <div className="marketplace-when" role="group" aria-label="Când vrei să rezervi">
           <span className="marketplace-when-label"><CalendarDays size={16} aria-hidden="true" />Când?</span>
           {WHEN_OPTIONS.map((option) => (
@@ -472,6 +562,9 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           </div>
         </div>
 
+        {query.trim() && <button type="button" className="marketplace-categories-toggle marketplace-applied-query" aria-label="Elimină filtrul de căutare" onClick={() => setQuery('')}>
+          <X size={15} aria-hidden="true" /><span translate="no">{query.trim()}</span>
+        </button>}
         {(category !== 'ALL' || activeGroup !== 'ALL') && <button type="button" className="marketplace-categories-toggle" onClick={() => selectGroup('ALL')}>
           <X size={15} aria-hidden="true" /> Toate categoriile
         </button>}

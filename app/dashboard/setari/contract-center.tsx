@@ -10,7 +10,7 @@ type Entry = {
   signed: { id: string; hash: string; customerSignedAt: string; providerSignedAt: string | null } | null
 }
 
-export function ContractCenter({ entries, canSign, representativeName }: { entries: Entry[]; canSign: boolean; representativeName: string }) {
+export function ContractCenter({ entries, canSign, representativeName, representativeRole }: { entries: Entry[]; canSign: boolean; representativeName: string; representativeRole: string }) {
   return <section className="mt-6 rounded-3xl border border-[var(--border-soft)] bg-white p-5 sm:p-6">
     <h2 className="text-xl font-bold">Contracte și semnături</h2>
     <p className="mt-1 text-sm text-gray-600">Documentele se completează din datele juridice de mai sus și din planul stabilit în Super Admin. Citește fiecare exemplar integral înainte de semnare.</p>
@@ -28,11 +28,11 @@ export function ContractCenter({ entries, canSign, representativeName }: { entri
           {entry.missing.length > 0 && <p className="mt-3 text-sm text-amber-800">Înainte de semnare completează: {entry.missing.join(', ')}.</p>}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {entry.signed && <a className="text-sm font-medium text-[var(--brand-teal-dark)] underline" href={`/contracte/${entry.signed.id}`} target="_blank" rel="noopener noreferrer">Deschide exemplarul semnat · salvează PDF</a>}
-            {!current && canSign && entry.missing.length === 0 && <ContractSignButton type={entry.type} documentHash={entry.hash} initialName={representativeName} />}
+            {!current && canSign && entry.missing.length === 0 && <ContractSignButton type={entry.type} documentHash={entry.hash} initialName={representativeName} signerRole={representativeRole} />}
           </div>
         </div>
       })}
     </div>
-    <p className="mt-5 text-xs text-gray-500">Semnătura desenată este electronică simplă; aplicația păstrează exemplarul, data, contul și amprenta SHA-256. Contractul este complet contrasemnat după semnătura furnizorului.</p>
+    <p className="mt-5 text-xs text-gray-500">Semnezi electronic prin desen și cod primit pe e-mail. După contrasemnare, fiecare parte primește un link securizat. Poți salva PDF-ul sau cere retrimiterea din exemplarul final.</p>
   </section>
 }

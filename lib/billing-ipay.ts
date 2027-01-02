@@ -1,4 +1,7 @@
 import { amountToMinorUnits, getInvoiceReference } from '@/lib/billing-invoice'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
+import { signalIpayWork } from './billing-ipay-cron'
+import type { CalendarCronBucket } from './google-calendar-cron-state'
 import {
   getIpayFinishedPayment,
   getIpayOrderStatus,
@@ -90,6 +93,16 @@ export function isPlatformIpayConfigured() {
 export function canReconcilePlatformIpay() {
   const merchant = getPlatformIpayMerchant()
   return Boolean(merchant.username && merchant.password)
+    && !(process.env.BOOKEASY_CLOUDFLARE_PREVIEW === 'true' && merchant.live)
+}
+
+export async function signalIpayReconciliation() {
+  try {
+    const env = getCloudflareContext().env as { BOOKEASY_FILES?: CalendarCronBucket }
+    await signalIpayWork(env.BOOKEASY_FILES)
+  } catch {
+    // Outside Workers, the authenticated reconciliation route remains usable.
+  }
 }
 
 export function isActiveIpayAttempt(state: string | null, startedAt: Date | null, now = Date.now()) {

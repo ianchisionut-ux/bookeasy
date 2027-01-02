@@ -3,6 +3,7 @@ import handler from './.open-next/worker.js'
 // @ts-ignore Generated after OpenNext emits the static assets.
 import publicVideoSizes from './.open-next/public-video-sizes.json'
 import { canSkipGoogleCalendarCron, markGoogleCalendarCronIdle, readGoogleCalendarCronMarker, type CalendarCronBucket } from './lib/google-calendar-cron-state'
+import { clearIpayWork, readIpayMarker, skipIpayScan } from './lib/billing-ipay-cron'
 
 const dailyCronRoutes: Record<number, string> = {
   3: '/api/cron/launch-campaign',
@@ -19,6 +20,8 @@ type WorkerEnv = {
   ENABLE_CRON_TRIGGERS?: string
   BOOKEASY_CLOUDFLARE_PREVIEW?: string
   BOOKEASY_FILES?: CalendarCronBucket
+  PLATFORM_IPAY_USERNAME?: string
+  PLATFORM_IPAY_PASSWORD?: string
 }
 
 type CronEvent = { cron: string; scheduledTime: number }
@@ -115,8 +118,10 @@ export default {
   },
   async scheduled(event: CronEvent, env: WorkerEnv, ctx: WorkerContext) {
     if (env.BOOKEASY_CLOUDFLARE_PREVIEW === 'true' || env.ENABLE_CRON_TRIGGERS !== 'true') return
-    // BT iPay is reconciled on the payment return; no periodic database wakeup.
-    const route = event.cron === '*/15 * * * *'
+    const ipay = event.cron === '*/5 * * * *'
+    // Disabling new orders must never stop reconciliation of existing payments.
+    if (ipay && (!env.PLATFORM_IPAY_USERNAME || !env.PLATFORM_IPAY_PASSWORD)) return
+    const route = ipay ? '/api/cron/billing-payments' : event.cron === '*/15 * * * *'
       ? '/api/cron/google-calendar-sync'
       : event.cron === '0 3-7 * * *'
         ? dailyCronRoutes[new Date(event.scheduledTime).getUTCHours()]
@@ -128,6 +133,8 @@ export default {
     ctx.waitUntil((async () => {
       const googleCalendar = route === '/api/cron/google-calendar-sync'
       const scanStartedAt = Date.now()
+      const ipayMarker = ipay ? await readIpayMarker(env.BOOKEASY_FILES) : undefined
+      if (ipay && skipIpayScan(ipayMarker, scanStartedAt)) return
       const marker = googleCalendar ? await readGoogleCalendarCronMarker(env.BOOKEASY_FILES) : undefined
       if (canSkipGoogleCalendarCron(marker, scanStartedAt)) {
         console.info('[google-calendar-cron] skipped_no_pending_work')
@@ -136,7 +143,10 @@ export default {
       const response = await handler.fetch(new Request(`${env.APP_URL}${route}`, {
         headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
       }), env, ctx)
-      if (googleCalendar && response.ok) {
+      if (ipay && response.ok) {
+        const result = await response.json() as { pending?: boolean }
+        if (result.pending === false) await clearIpayWork(env.BOOKEASY_FILES, ipayMarker, scanStartedAt)
+      } else if (googleCalendar && response.ok) {
         const result = await response.json() as { considered: number; claimed: number; pending?: boolean }
         console.info('[google-calendar-cron] checked_pending_work', result)
         if (result.pending === false && env.BOOKEASY_FILES && marker !== undefined) {

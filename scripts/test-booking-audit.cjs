@@ -113,7 +113,10 @@ async function testAtomicTransfer() {
       catch (error) { Object.assign(previous, state); Object.assign(saved, before); throw error }
     },
   }
+  let agreement = false
   const route = load('app/api/public/bookings/route.ts', {
+    '@/lib/contact-phone': load('lib/contact-phone.ts'),
+    '@/lib/dpa-status': { mayTakeBooking: async () => agreement },
     '@/lib/business-categories': load('lib/business-categories.ts'),
     '@/lib/cnas': { canRequestCnas: async (client, businessId, serviceId) => {
       assert.equal(client, tx)
@@ -156,12 +159,21 @@ async function testAtomicTransfer() {
     reschedule: { bookingId: 'old', token },
   }
   const req = { json: async () => input, cookies: { get: () => ({ value: `${Date.now()}.bookeasy_30_zile_20261214` }) }, nextUrl: { origin: 'https://bookeasy.ro' } }
+  for (const customerPhone of ['0000000000', '9999999999', '+40 000 000 000', '+40 0712345678', 'text0712345678']) {
+    const invalid = await route.POST({ ...req, json: async () => ({ ...input, customerPhone }) })
+    assert.equal(invalid.status, 400)
+    assert.match(invalid.body.error, /telefon/)
+  }
   business.teamSize = 2
   assert.equal((await route.POST(req)).status, 400, 'team appointments require a practitioner')
   business.teamSize = 1
   const ordinary = { ...req, json: async () => ({ ...input, reschedule: undefined }) }
   assert.equal((await route.POST(ordinary)).status, 409)
+  assert.equal(attempts, 0, 'missing DPA blocks intake before writes')
+  agreement = true
+  assert.equal((await route.POST(ordinary)).status, 409)
   assert.equal(attempts, 1)
+  agreement = false
   assert.deepEqual(saved, { name: 'Initial', archived: true }, 'a failed booking cannot change the profile or unarchive the customer')
   expectedIgnored = 'old'
   assert.equal((await route.POST(req)).status, 409)
@@ -179,6 +191,7 @@ async function testAtomicTransfer() {
 
   assert.equal(lastBooking.cnasRequest, undefined, 'ordinary bookings have no coverage request')
   expectedIgnored = undefined
+  agreement = true
   const withCnas = (cnas) => route.POST({ ...req, json: async () => ({ ...input, reschedule: undefined, cnas }) })
   for (const category of ['SALON', 'MEDICAL', 'MEDICAL_ESTETIC', 'PSIHOLOGIE', 'KINETOTERAPIE']) {
     business.category = category
@@ -300,6 +313,7 @@ async function testRescheduleAvailability() {
   }
   const availability = load('lib/availability.ts', { './prisma': { prisma } })
   const route = load('app/api/public/availability/route.ts', {
+    '@/lib/dpa-status': { dpaStatus: async () => ({ allowed: true }) },
     '@/lib/business-categories': load('lib/business-categories.ts'),
     'next/server': { NextResponse: { json } },
     '@/lib/prisma': { prisma },
@@ -432,6 +446,7 @@ async function testReschedulePage() {
     } },
   }
   const page = load('app/[slug]/rezerva/page.tsx', {
+    '@/lib/dpa-status': { dpaStatus: async () => ({ allowed: true }) },
     './stay-inquiry': () => 'STAY_INQUIRY', '@/lib/public-booking-dates': load('lib/public-booking-dates.ts'),
     '@/lib/cnas': { getCnasOptions: async () => null },
     '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': {} }),
@@ -520,6 +535,7 @@ async function testPublicOffers() {
   const sitemap = load('app/sitemap.ts', shared).default
   const urls = async () => (await sitemap()).map(({ url }) => new URL(url).pathname)
   const profile = load('app/[slug]/page.tsx', {
+    '@/lib/dpa-status': { dpaStatus: async () => ({ allowed: true }) },
     '@/lib/cnas': { getCnasOptions: async () => ({ serviceIds: ['s'], referralServiceIds: [] }) },
     '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
     '@/lib/photo-limits': load('lib/photo-limits.ts'),
@@ -652,6 +668,11 @@ async function testDiscovery() {
   }
   assert.doesNotMatch(await render(0), /adsbygoogle|Compară servicii/)
   const single = await render(1)
+  const navbar = single.slice(single.indexOf('<header'), single.indexOf('</header>'))
+  assert.match(navbar, /role="search"[\s\S]*id="marketplace-query"[\s\S]*aria-controls="marketplace-search-fields"[\s\S]*aria-controls="marketplace-location"[\s\S]*id="client-city"[\s\S]*Locația mea[\s\S]*EN/)
+  assert.equal((single.match(/id="marketplace-query"/g) ?? []).length, 1)
+  assert.doesNotMatch(single, /marketplace-search-card|marketplace-search-section/)
+  assert.match(single, /marketplace-hero-heading[\s\S]*marketplace-when-label[\s\S]*Când\?[\s\S]*marketplace-categories-title/)
   assert.match(single, /Șuvițe/)
   assert.match(single, /Compară servicii/)
   assert.doesNotMatch(single, /adsbygoogle|Clinică/)
@@ -664,6 +685,7 @@ async function testDiscovery() {
 }
 
 async function main() {
+  if (process.argv.includes('--discovery')) return testDiscovery()
   if (process.argv.includes('--signal')) return testAtomicTransfer()
   await testPublicOffers()
   await testDiscovery()

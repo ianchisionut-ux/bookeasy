@@ -1,3 +1,5 @@
+import { DpaReview } from './dpa-review'
+import { dpaStatus } from '@/lib/dpa-status'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
 import { BackLink } from '@/components/ui/back-link'
@@ -13,7 +15,7 @@ import { isPlatformSmsReady } from '@/lib/sms-routing'
 export default async function SuperAdminBusinessDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   await refreshLaunchIfDue(id)
-  const [business, signatures, platformSmsReady] = await Promise.all([
+  const [business, signatures, platformSmsReady, agreement] = await Promise.all([
     prisma.business.findUnique({
       where: { id },
       include: {
@@ -29,6 +31,7 @@ export default async function SuperAdminBusinessDetail({ params }: { params: Pro
     }),
     prisma.contractSignature.findMany({ where: { businessId: id }, orderBy: { customerSignedAt: 'desc' }, select: { id: true, type: true, documentHash: true, customerSignerName: true, customerSignedAt: true, providerSignedAt: true } }),
     isPlatformSmsReady(),
+    dpaStatus(id),
   ])
 
   if (!business) notFound()
@@ -47,6 +50,7 @@ export default async function SuperAdminBusinessDetail({ params }: { params: Pro
       </div>
 
       {launch && <LaunchBusinessCard details={launch} businessId={id} admin />}
+      {agreement && <DpaReview state={agreement} name={business.billingLegalName ?? business.name} />}
       <BusinessAdminPanel
         platformSmsReady={platformSmsReady}
         campaignManaged={campaignManaged}
@@ -107,6 +111,7 @@ export default async function SuperAdminBusinessDetail({ params }: { params: Pro
           googleCalendar: practitioner.googleCalendar,
         }))}
       />
+      <div id="documente-b2b" />
       <ContractAdminSection businessId={id}
         currentHashes={{ SERVICES: documentHash(buildContractDocument(business, 'SERVICES')), DPA: documentHash(buildContractDocument(business, 'DPA')) }}
         signatures={signatures.map((signed) => ({ id: signed.id, type: signed.type, hash: signed.documentHash, customerSignerName: signed.customerSignerName, customerSignedAt: signed.customerSignedAt.toISOString(), providerSignedAt: signed.providerSignedAt?.toISOString() ?? null }))} />

@@ -42,18 +42,22 @@ async function main() {
   console.log('PASS existing unconfirmed business login; wrong password and account type rejected; customer verification preserved')
   let created, existing = false
   const events = []
+  const { SIGNUP_TERMS_VERSION } = load('lib/signup-agreement.ts', { './plan-pricing-display': load('lib/plan-pricing-display.ts', {}) })
+  const tx = { business: { create: async input => { created = input.data; return input.data } } }
   const registration = load('app/api/auth/register/route.ts', {
     'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status ?? 200})}},
-    '@/lib/prisma': {prisma: {user: {findUnique: async () => existing ? { id: 'existing' } : null}, business: {create: async input => {created = input.data; return input.data}}}},
+    '@/lib/prisma': {prisma: {user: {findUnique: async () => existing ? { id: 'existing' } : null}, $transaction: fn => fn(tx)}},
+    '@/lib/signup-agreement': { SIGNUP_TERMS_VERSION },
+    '@/lib/signup-acceptance': { signupSelection: {}, saveSignupAcceptance: async db => assert.equal(db, tx) },
     '@/lib/business-categories': load('lib/business-categories.ts', {}),
     '@/lib/romanian-cities': load('lib/romanian-cities.ts', {}),
     'bcryptjs': {__esModule: true, default: {hash: async () => 'hashed-password'}},
     '@/lib/rate-limit': {getClientIp: () => '127.0.0.1', rateLimit: async () => ({allowed: true})},
-    '@/lib/launch-campaign': {LaunchSignupError: class extends Error {}, launchSignupData: async (code, db, offerVersion, version, plan) => code ? { launchEnrollment: { create: {} } } : { planName: plan }},
+    '@/lib/launch-campaign': {LaunchSignupError: class extends Error { status = 400 }, launchSignupData: async (code, db, offerVersion, version, plan) => code ? { launchEnrollment: { create: {} } } : { planName: plan, billingAmount: 79 }},
     '@/lib/signup-funnel': {recordSignupFunnel: async (...args) => { events.push(args) }},
     '@/lib/email-verification': {sendVerificationEmail: async () => {throw Error('Email must not be sent')}},
   })
-  const register = fields => registration.POST({headers: new Headers({origin: 'https://bookeasy.ro'}), nextUrl: {origin: 'https://bookeasy.ro'}, json: async () => ({email: 'new@example.invalid', password: 'password123', acceptSubscriptionTerms: true, ...fields})})
+  const register = fields => registration.POST({headers: new Headers({origin: 'https://bookeasy.ro'}), nextUrl: {origin: 'https://bookeasy.ro'}, json: async () => ({email: 'new@example.invalid', password: 'password123', acceptSubscriptionTerms: true, termsVersion: SIGNUP_TERMS_VERSION, acceptSpecialClauses: true, ...fields})})
   const response = await register({})
   assert.equal(response.status, 200)
   assert.equal(response.body.requiresEmailVerification, false)
@@ -69,6 +73,8 @@ async function main() {
     assert.equal((await register({ campaignProfile: { ...campaignProfile, ...invalid } })).status, 400)
   }
   assert.equal((await register({ campaignProfile, acceptSubscriptionTerms: false })).status, 400)
+  assert.equal((await register({ campaignProfile, acceptSpecialClauses: false })).status, 400)
+  assert.equal((await register({ campaignProfile, termsVersion: 'obsolete' })).status, 409)
   assert.equal((await register({ campaignProfile, promoCode: 'TEST' })).status, 400)
   existing = true
   assert.equal((await register({ campaignProfile })).status, 409)

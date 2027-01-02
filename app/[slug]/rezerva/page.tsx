@@ -11,6 +11,7 @@ import { CalendarCheck2, Check, Clock3, ShieldCheck } from 'lucide-react'
 import { CATEGORY_LABEL, bookingTerminology, isAccommodationCategory, practitionerLabel } from '@/lib/business-categories'
 import { auth } from '@/lib/auth'
 import CustomerGoogleAccount from '@/components/customer-google-account'
+import { dpaStatus } from '@/lib/dpa-status'
 import { canPreviewBusiness, businessSetupHref } from '@/lib/business-preview'
 import BusinessPreviewNotice from '@/components/business-preview-notice'
 import Image from 'next/image'
@@ -68,6 +69,15 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
   const preview = !business.publicListed || !business.accountActive
   if (preview && !canPreviewBusiness(business.id, session)) notFound()
   const isStay = isAccommodationCategory(business.category)
+
+  if (!preview && !isStay && !reschedule && !(await dpaStatus(business.id))?.allowed) {
+    return <><PublicHeader /><main className="mx-auto max-w-xl px-4 py-10"><div className="card p-6">
+      <BackLink href={'/' + slug} label={business.name} />
+      <h1 className="mt-5 text-2xl font-bold">Programările noi sunt momentan indisponibile</h1>
+      <p className="mt-2 text-sm">Programările deja înregistrate rămân valabile. Pentru detalii, contactează afacerea.</p>
+      {business.contactPhone && <a className="btn-primary mt-5 inline-flex px-4 py-3" href={'tel:' + business.contactPhone.replace(/[^+0-9]/g, '')}>Sună la {business.contactPhone}</a>}
+    </div></main></>
+  }
 
   // Only an active SMS link may require an explicit switch to a private visit.
   // Never send the old booking, patient details or review status to the client.

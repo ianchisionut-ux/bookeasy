@@ -10,15 +10,46 @@ import { lockLaunchBusiness } from '@/lib/launch-campaign'
 
 export type IpayReconciliationResult = 'confirmed' | 'declined' | 'pending' | 'stale'
 
+const checkable = ['REGISTERED', 'VERIFYING', 'REVIEW_REQUIRED']
+const queued = ['REGISTERED', 'VERIFYING']
+const reviewAfter = 24 * 60 * 60_000
+
+async function concurrentResult(business: NonNullable<Awaited<ReturnType<typeof loadIpayBusiness>>>): Promise<IpayReconciliationResult> {
+  const current = await loadIpayBusiness(business.id)
+  if (!current || current.billingIpayOrderId !== business.billingIpayOrderId ||
+      current.billingIpayOrderNumber !== business.billingIpayOrderNumber ||
+      current.billingIpayInvoiceReference !== business.billingIpayInvoiceReference) return 'stale'
+  if (current.billingStatus === 'PLATIT' && current.billingIpayPaymentState === 'DEPOSITED') return 'confirmed'
+  if (current.billingIpayPaymentState === 'DECLINED') return 'declined'
+  return checkable.includes(current.billingIpayPaymentState ?? '') ? 'pending' : 'stale'
+}
+
 export async function reconcileIpayBusiness(business: Awaited<ReturnType<typeof loadIpayBusiness>>) {
   if (!business || !business.billingIpayOrderId || business.billingIpayAmountMinor === null) return 'stale' as const
   if (business.billingStatus === 'PLATIT' && business.billingIpayPaymentState === 'DEPOSITED') return 'confirmed' as const
+  if (business.billingIpayPaymentState === 'DECLINED') return 'declined' as const
+  if (!checkable.includes(business.billingIpayPaymentState ?? '')) return 'stale' as const
   if (
     getInvoiceReference(business) !== business.billingIpayInvoiceReference ||
     amountToMinorUnits(Number(business.billingAmount)) !== business.billingIpayAmountMinor ||
     business.billingCurrency.toUpperCase() !== 'RON'
   ) return 'stale' as const
 
+  // The return page, manual review and queue can observe different responses.
+  // Never downgrade a terminal state or apply an old result to a new invoice.
+  const attempt = {
+    id: business.id,
+    billingIpayOrderId: business.billingIpayOrderId,
+    billingIpayOrderNumber: business.billingIpayOrderNumber,
+    billingIpayAmountMinor: business.billingIpayAmountMinor,
+    billingIpayCurrency: business.billingIpayCurrency,
+    billingIpayInvoiceReference: business.billingIpayInvoiceReference,
+    billingInvoiceUrl: business.billingInvoiceUrl,
+    billingAmount: business.billingAmount,
+    billingCurrency: business.billingCurrency,
+    billingStatus: { in: ['NEPLATIT', 'RESTANT'] as ('NEPLATIT' | 'RESTANT')[] },
+    billingIpayPaymentState: { in: checkable },
+  }
   const status = await getIpayInvoiceStatus(business)
   if (isIpayInvoiceConfirmed(status, business)) {
     const paidAt = new Date()
@@ -33,17 +64,7 @@ export async function reconcileIpayBusiness(business: Awaited<ReturnType<typeof 
       if (managed && (!period || period.invoiceUrl !== business.billingInvoiceUrl || period.amountMinor !== business.billingIpayAmountMinor)) return false
 
       const changed = await tx.business.updateMany({
-        where: {
-          id: business.id,
-          billingIpayOrderId: business.billingIpayOrderId,
-          billingIpayOrderNumber: business.billingIpayOrderNumber,
-          billingIpayAmountMinor: business.billingIpayAmountMinor,
-          billingIpayCurrency: business.billingIpayCurrency,
-          billingIpayInvoiceReference: business.billingIpayInvoiceReference,
-          billingInvoiceUrl: business.billingInvoiceUrl,
-          billingAmount: business.billingAmount,
-          billingStatus: { in: ['NEPLATIT', 'RESTANT'] },
-        },
+        where: attempt,
         data: {
           billingStatus: 'PLATIT',
           billingPaidAt: paidAt,
@@ -83,29 +104,27 @@ export async function reconcileIpayBusiness(business: Awaited<ReturnType<typeof 
       return true
     }, { timeout: 20000 })
     if (updated) return 'confirmed' as const
-    const current = await loadIpayBusiness(business.id)
-    return current?.billingStatus === 'PLATIT' && current.billingIpayPaymentState === 'DEPOSITED'
-      ? 'confirmed' as const
-      : 'stale' as const
+    const observed = await concurrentResult(business)
+    return observed === 'pending' ? 'stale' as const : observed
   }
 
   if (isIpayInvoiceTerminalFailure(status, business)) {
-    await prisma.business.updateMany({
-      where: { id: business.id, billingIpayOrderId: business.billingIpayOrderId },
+    const changed = await prisma.business.updateMany({
+      where: attempt,
       data: {
         billingIpayPaymentState: 'DECLINED',
         billingIpayPaymentError: String(status.actionCodeDescription || status.errorMessage || 'Plată refuzată').slice(0, 500),
         billingIpayNextCheckAt: null,
       },
     })
-    return 'declined' as const
+    return changed.count === 1 ? 'declined' as const : concurrentResult(business)
   }
 
-  await prisma.business.updateMany({
-    where: { id: business.id, billingIpayOrderId: business.billingIpayOrderId },
+  const changed = await prisma.business.updateMany({
+    where: { ...attempt, billingIpayPaymentState: { in: queued } },
     data: { billingIpayPaymentState: 'VERIFYING', billingIpayPaymentError: 'Confirmarea băncii este în curs.' },
   })
-  return 'pending' as const
+  return changed.count === 1 ? 'pending' as const : concurrentResult(business)
 }
 
 export function loadIpayBusiness(id: string) {
@@ -115,39 +134,60 @@ export function loadIpayBusiness(id: string) {
 export async function reconcileIpayInvoicePayments() {
   if (!canReconcilePlatformIpay()) return { checked: 0, confirmed: 0, declined: 0 }
   const now = new Date()
+  await prisma.business.updateMany({
+    where: {
+      billingIpayPaymentState: 'REGISTERING', billingIpayOrderId: null,
+      OR: [{ billingIpayStartedAt: null }, { billingIpayStartedAt: { lte: new Date(now.getTime() - 30 * 60_000) } }],
+    },
+    data: { billingIpayPaymentState: 'REVIEW_REQUIRED', billingIpayPaymentError: 'Inițiere întreruptă. Verifică numărul comenzii în portalul BT.' },
+  })
   const businesses = await prisma.business.findMany({
     where: {
-      billingIpayPaymentState: { in: ['REGISTERED', 'VERIFYING'] },
+      billingIpayPaymentState: { in: queued },
       billingIpayOrderId: { not: null },
       OR: [{ billingIpayNextCheckAt: null }, { billingIpayNextCheckAt: { lte: now } }],
     },
     orderBy: [{ billingIpayNextCheckAt: { sort: 'asc', nulls: 'first' } }, { billingIpayStartedAt: 'asc' }],
-    take: 30,
+    take: 6,
   })
   let confirmed = 0
   let declined = 0
   let checked = 0
-  for (const business of businesses) {
+  async function check(business: typeof businesses[number]) {
+    let claimed = false
     try {
       // Claim before the bank call. This also moves a pending or failed attempt
-      // behind newer due invoices, so 30 old orders cannot starve the queue.
-      const claimed = await prisma.business.updateMany({
+      // behind newer due invoices, so old orders cannot starve the queue.
+      const claim = await prisma.business.updateMany({
         where: {
           id: business.id,
           billingIpayOrderId: business.billingIpayOrderId,
-          billingIpayPaymentState: { in: ['REGISTERED', 'VERIFYING'] },
+          billingIpayPaymentState: { in: queued },
           billingIpayNextCheckAt: business.billingIpayNextCheckAt,
         },
         data: { billingIpayNextCheckAt: new Date(Date.now() + 5 * 60_000) },
       })
-      if (claimed.count !== 1) continue
+      if (claim.count !== 1) return
+      claimed = true
       checked++
       const result = await reconcileIpayBusiness(business)
-      if (result === 'confirmed') confirmed++
-      if (result === 'declined') declined++
+      if (result === 'confirmed') { confirmed++; return }
+      if (result === 'declined') { declined++; return }
     } catch (error) {
       console.error(`[billing-ipay:${business.id}] Reconciliere eșuată:`, error instanceof Error ? error.message : error)
     }
+    if (claimed && (!business.billingIpayStartedAt || now.getTime() - business.billingIpayStartedAt.getTime() >= reviewAfter)) {
+      // A timeout cannot establish that the bank did not collect the payment.
+      await prisma.business.updateMany({
+        where: { id: business.id, billingIpayOrderId: business.billingIpayOrderId, billingIpayPaymentState: { in: queued } },
+        data: { billingIpayPaymentState: 'REVIEW_REQUIRED', billingIpayNextCheckAt: null, billingIpayPaymentError: 'Verificarea automată a depășit 24 h. Verifică plata la BT.' },
+      })
+    }
   }
-  return { checked, confirmed, declined }
+  for (let i = 0; i < businesses.length; i += 3) await Promise.all(businesses.slice(i, i + 3).map(check))
+  // A cooldown is still pending work, even if this round returned no due rows.
+  const pending = Boolean(await prisma.business.findFirst({
+    where: { billingIpayPaymentState: { in: ['REGISTERING', ...queued] } }, select: { id: true },
+  }))
+  return { checked, confirmed, declined, pending }
 }

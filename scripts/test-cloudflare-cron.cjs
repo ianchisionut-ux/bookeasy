@@ -16,9 +16,15 @@ async function main() {
   const calls = []
   let status = 200
   let googleResult = {}
+  let ipayPending = false
+  let onIpayScan
   let onGoogleScan
   const mock = { default: { fetch: async (request, env, ctx) => {
     calls.push({ request, env, ctx })
+    if (new URL(request.url).pathname.endsWith('/billing-payments')) {
+      await onIpayScan?.()
+      return Response.json({ pending: ipayPending }, { status })
+    }
     if (new URL(request.url).pathname.endsWith('/google-calendar-sync')) {
       await onGoogleScan?.()
       return Response.json(googleResult, { status })
@@ -26,7 +32,9 @@ async function main() {
     return Response.json({}, { status })
   } } }
   const calendarCron = load('lib/google-calendar-cron-state.ts')
+  const ipayCron = load('lib/billing-ipay-cron.ts')
   const { default: worker } = load('cloudflare-worker.ts', {
+    './lib/billing-ipay-cron': ipayCron,
     './.open-next/worker.js': mock,
     './lib/google-calendar-cron-state': calendarCron,
   })
@@ -38,10 +46,11 @@ async function main() {
   await worker.scheduled(billingCron, { ...env, BOOKEASY_CLOUDFLARE_PREVIEW: 'true' }, ctx)
   await worker.scheduled({ cron: 'unknown' }, env, ctx)
   await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.UTC(2026, 10, 24, 5) }, env, ctx)
-  assert.equal(calls.length, 0, 'old iPay schedule must not dispatch any request')
-  assert.equal(pending.length, 0, 'old iPay schedule must not enqueue work')
+  assert.equal(calls.length, 0, 'missing BT credentials must not dispatch any request')
+  assert.equal(pending.length, 0, 'missing BT credentials must not enqueue work')
 
   const { GET: disabledIpayCron } = load('app/api/cron/billing-payments/route.ts', {
+    '@/lib/billing-ipay': { canReconcilePlatformIpay: () => false },
     'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
     '@/lib/cron-auth': { isAuthorizedCronRequest: req => req.headers.get('authorization') === 'Bearer test-only' },
     '@/lib/billing-ipay-reconciliation': new Proxy({}, { get() { throw new Error('disabled cron must not access reconciliation') } }),
@@ -69,7 +78,7 @@ async function main() {
     assert.equal(call.ctx, ctx)
   }
   const productionConfig = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'))
-  assert.deepEqual(productionConfig.triggers.crons, ['0 3-7 * * *', '*/15 * * * *'])
+  assert.deepEqual(productionConfig.triggers.crons, ['0 3-7 * * *', '*/15 * * * *', '*/5 * * * *'])
   const previewConfig = JSON.parse(fs.readFileSync('wrangler.preview.jsonc', 'utf8'))
   assert.equal(previewConfig.routes, undefined)
   assert.equal(previewConfig.triggers, undefined)
@@ -135,6 +144,40 @@ async function main() {
   ]) assert.equal(calendarCron.affectsGoogleCalendarSync(model, operation, args), true)
   assert.equal(calendarCron.affectsGoogleCalendarSync('Booking', 'update', { data: { googleCalendarSyncAttemptedAt: new Date() } }), false)
 
+  const ipayTick = async () => {
+    await worker.scheduled({ cron: '*/5 * * * *' }, {
+      ...env, PLATFORM_IPAY_USERNAME: 'fake', PLATFORM_IPAY_PASSWORD: 'fake',
+      PLATFORM_IPAY_ENABLED: 'false', BOOKEASY_FILES: bucket,
+    }, ctx)
+    await pending.pop()
+  }
+  readFails = false
+  marker = null
+  await ipayTick()
+  assert.equal(calls.at(-1).request.url, cronUrl)
+  assert.equal(marker.customMetadata.state, 'idle')
+  const idleCount = calls.length
+  await ipayTick()
+  assert.equal(calls.length, idleCount)
+  await ipayCron.signalIpayWork(bucket)
+  marker.uploaded = new Date(Date.now() - 180000)
+  ipayPending = true
+  await ipayTick()
+  assert.equal(marker.customMetadata.state, 'pending')
+  ipayPending = false
+  onIpayScan = () => ipayCron.signalIpayWork(bucket)
+  await ipayTick()
+  assert.equal(marker.customMetadata.state, 'pending', 'an overlapping order must survive an empty scan')
+  onIpayScan = undefined
+  marker.uploaded = new Date(Date.now() - 180000)
+  await ipayTick()
+  assert.equal(marker.customMetadata.state, 'idle')
+  marker.uploaded = new Date(Date.now() - 61 * 60_000)
+  await ipayTick()
+  readFails = true
+  await ipayTick()
+  assert.equal(calls.length, idleCount + 5)
+  console.log('PASS: iPay enabled pending queue, idle skip, concurrent marker, recovery and R2 failure')
   status = 500
   await worker.scheduled(billingCron, env, ctx)
   await assert.rejects(pending.pop(), /HTTP 500/)

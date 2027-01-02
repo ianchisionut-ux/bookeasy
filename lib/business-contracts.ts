@@ -3,7 +3,7 @@ import type { Business, ContractDocumentType } from '@prisma/client'
 import { company } from '@/lib/company'
 import { CATEGORY_LABEL } from '@/lib/business-categories'
 
-export const CONTRACT_VERSION = '2026-11-25.1'
+export const CONTRACT_VERSION = '2027-01-02.1'
 
 export type ContractSection = { heading: string; paragraphs: string[] }
 export type ContractDocument = {
@@ -23,7 +23,7 @@ type ContractBusiness = Pick<Business,
   'billingEmail' | 'contractRepresentativeName' | 'contractRepresentativeRole' |
   'planName' | 'billingSubtotal' | 'billingAmount' | 'billingVatRate' |
   'billingCurrency' | 'billingStatus'
->
+> & Partial<Pick<Business, 'subscriptionTrialEndsAt' | 'professionalLimit'>>
 
 const provider = [
   company.legalName,
@@ -41,6 +41,7 @@ export function contractMissingFields(business: ContractBusiness, type: Contract
   if (!business.billingCity?.trim()) missing.push('localitate legală')
   if (!business.billingEmail?.trim()) missing.push('e-mail contractual')
   if (!business.contractRepresentativeName?.trim()) missing.push('numele reprezentantului')
+  if (business.billingClientType === 'PJ' && !business.contractRepresentativeRole?.trim()) missing.push('funcția reprezentantului')
   if (type === 'SERVICES' && !business.planName?.trim()) missing.push('planul comercial')
   if (type === 'SERVICES' && business.billingStatus !== 'GRATUIT' && business.billingSubtotal === null && business.billingAmount === null) missing.push('prețul abonamentului')
   return missing
@@ -58,12 +59,21 @@ function customerLines(b: ContractBusiness) {
   ].filter(Boolean)
 }
 
+function monthlyOffer(b: ContractBusiness) {
+  if (b.billingStatus === 'GRATUIT') return 'gratuit conform ofertei acceptate. Pentru o campanie se aplică durata și tariful ulterior din oferta acceptată, dacă există. În lipsa lor, orice tarif necesită un nou acord'
+  const vat = Number(b.billingVatRate)
+  const total = b.billingAmount != null ? Number(b.billingAmount)
+    : b.billingSubtotal != null ? Number(b.billingSubtotal) * (1 + vat / 100) : null
+  if (total === null) return 'ofertă individuală în curs de stabilire'
+  const breakdown = b.billingSubtotal == null ? '' : ` (bază ${Number(b.billingSubtotal).toFixed(2)} ${b.billingCurrency}, TVA ${vat}% conform datelor de facturare)`
+  const trial = b.subscriptionTrialEndsAt
+    ? ` Perioada gratuită de 30 de zile de la activare se încheie la ${new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', day: '2-digit', month: '2-digit', year: 'numeric' }).format(b.subscriptionTrialEndsAt)}. Prima perioadă facturabilă începe la expirarea probei.`
+    : ''
+  return `${total.toFixed(2)} ${b.billingCurrency}/lună în total${breakdown}.${trial} Fără debitare automată`
+}
+
 function serviceDocument(b: ContractBusiness): ContractDocument {
-  const amountText = b.billingStatus === 'GRATUIT'
-    ? 'gratuit conform stării contului, până la comunicarea și acceptarea unui tarif ulterior'
-    : b.billingSubtotal !== null
-      ? `${Number(b.billingSubtotal).toFixed(2)} ${b.billingCurrency} fără TVA; TVA ${Number(b.billingVatRate)}% dacă este aplicabil`
-      : b.billingAmount !== null ? `${Number(b.billingAmount).toFixed(2)} ${b.billingCurrency} total conform facturii` : 'nespecificat'
+  const amountText = monthlyOffer(b)
   const location = [b.address, b.city].filter(Boolean).join(', ')
   return {
     type: 'SERVICES', version: CONTRACT_VERSION,
@@ -129,15 +139,15 @@ function dpaDocument(b: ContractBusiness): ContractDocument {
         'Măsurile se adaptează riscului și pot fi înlocuite cu măsuri echivalente fără reducerea nivelului general de protecție. Datele medicale și documentele încărcate trebuie accesate numai de personalul autorizat de operator.',
       ] },
       { heading: '4. Subîmputerniciți și transferuri', paragraphs: [
-        'Operatorul acordă autorizare generală pentru furnizorii necesari găzduirii, bazei de date, stocării fișierelor, e-mailului și comunicațiilor activate. La data acestei versiuni, infrastructura BookEasy folosește Cloudflare Workers pentru găzduire și Cloudflare R2 pentru stocarea fișierelor, Neon pentru baza de date și Resend pentru e-mailurile activate. Integrările Meta, Google și procesatorii de plată se aplică numai când sunt activate pentru business și pot avea roluri juridice distincte. Schimbările de subîmputerniciți sunt comunicate prin platformă sau e-mail, cu posibilitatea unei obiecții motivate.',
+        'Operatorul acordă autorizare generală pentru furnizorii necesari găzduirii, bazei de date, stocării fișierelor, e-mailului și comunicațiilor activate. La data acestei versiuni, infrastructura BookEasy folosește Cloudflare Workers pentru găzduire și Cloudflare R2 pentru stocarea fișierelor, Neon pentru baza de date și Resend pentru e-mailurile activate. Integrările Meta, Google și procesatorii de plată se aplică numai când sunt activate pentru business și pot avea roluri juridice distincte. BookEasy comunică în prealabil prin platformă sau e-mail adăugarea sau înlocuirea subîmputerniciților, astfel încât operatorul să poată formula obiecții înainte de schimbare. Subîmputerniciții sunt obligați contractual la garanții și obligații echivalente de protecție a datelor. BookEasy rămâne pe deplin răspunzător față de operator pentru îndeplinirea acestor obligații.',
         'Transferurile în afara SEE sunt efectuate numai în baza unui mecanism legal aplicabil, precum decizia de adecvare sau clauzele contractuale standard, cu măsuri suplimentare când sunt necesare. Integrările alese de operator pot implica furnizori care au roluri contractuale distincte.',
       ] },
       { heading: '5. Asistență, incidente și audit', paragraphs: [
-        'BookEasy sprijină operatorul, ținând seama de informațiile disponibile, pentru cererile persoanelor vizate, securitatea prelucrării, notificarea incidentelor, evaluările de impact și consultarea prealabilă. Incidentele relevante sunt comunicate fără întârzieri nejustificate după confirmare, cu informațiile disponibile, care pot fi completate ulterior.',
+        'BookEasy sprijină operatorul, ținând seama de informațiile disponibile, pentru cererile persoanelor vizate, securitatea prelucrării, notificarea incidentelor, evaluările de impact și consultarea prealabilă. Orice încălcare a securității datelor cu caracter personal este notificată operatorului fără întârzieri nejustificate de la luarea la cunoștință, cu informațiile disponibile, care pot fi completate ulterior.',
         'La cerere rezonabilă, împuternicitul furnizează informații necesare demonstrării conformității și permite audituri proporționale, protejând datele altor clienți și secretele tehnice. Operatorul păstrează responsabilitatea pentru temeiul legal, informări și răspunsurile către persoanele vizate.',
       ] },
       { heading: '6. Returnare și ștergere', paragraphs: [
-        'La încetarea serviciului, datele prelucrate în numele operatorului sunt returnate sau șterse, la alegerea acestuia, în limita funcțiilor disponibile și cu excepția păstrării impuse de lege. Copiile de siguranță sunt protejate și eliminate conform ciclului tehnic documentat. Perioadele concrete de păstrare configurate de operator sau impuse legal prevalează asupra unui termen general.',
+        'La încetarea serviciului, datele prelucrate în numele operatorului sunt returnate sau șterse, la alegerea acestuia. Copiile existente sunt șterse, cu excepția păstrării impuse de lege. Copiile de siguranță sunt protejate și eliminate conform ciclului tehnic documentat. Perioadele concrete de păstrare configurate de operator sau impuse legal prevalează asupra unui termen general.',
       ] },
       { heading: '7. Ordinea documentelor și semnături', paragraphs: [
         'În privința prelucrării în numele operatorului, acest DPA prevalează față de contractul comercial. Pentru propriile date de cont, facturare și securitate, BookEasy acționează potrivit politicii sale de confidențialitate.',

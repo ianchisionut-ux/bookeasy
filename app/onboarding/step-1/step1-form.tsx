@@ -1,6 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
+import { useInterfaceLanguage } from '@/lib/interface-language'
+import { INVALID_PHONE, isPlausiblePhone } from '@/lib/contact-phone'
 import { useRouter } from 'next/navigation'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 import { OnboardingProgress } from '@/components/onboarding-progress'
@@ -14,6 +17,7 @@ type Step1Props = { currentCategory: string; categoryLocked: boolean; initialNam
 
 export default function Step1Form({ currentCategory, categoryLocked, initialName, initialCity }: Step1Props) {
   const router = useRouter()
+  const { english } = useInterfaceLanguage()
   const categoryIsFixed = categoryLocked || !SIGNUP_CATEGORY_GROUPS.some(group => group.categories.some(value => value === canonicalCategory(currentCategory)))
 
   const [form, setForm] = useState({
@@ -25,9 +29,16 @@ export default function Step1Form({ currentCategory, categoryLocked, initialName
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [phoneTouched, setPhoneTouched] = useState(false)
+  const invalidPhone = phoneTouched && !isPlausiblePhone(form.contactPhone)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    setPhoneTouched(true)
+    if (!isPlausiblePhone(form.contactPhone)) {
+      document.getElementById('business-phone')?.focus()
+      return
+    }
     setLoading(true)
     setError('')
 
@@ -55,6 +66,12 @@ export default function Step1Form({ currentCategory, categoryLocked, initialName
   return (
     <Card>
       <OnboardingProgress step={1} />
+      <p className="mb-4 text-sm leading-relaxed" translate="no">
+        {english ? 'Account created. ' : 'Cont creat. '}
+        <Link className="font-medium underline underline-offset-2" href="/cont/oferta-acceptata" target="_blank" rel="noopener noreferrer" prefetch={false}>
+          {english ? 'View and save your signup receipt' : 'Vezi și salvează confirmarea înscrierii'}
+        </Link>
+      </p>
       <p className="mb-1.5 text-xs font-semibold tracking-wide text-[var(--accent)]">Pasul 1 din 4</p>
       <h1 className="mb-2 text-2xl font-bold tracking-tight">Spune-ne despre afacerea ta</h1>
       <p className="ui-muted mb-6 text-sm leading-relaxed">
@@ -102,11 +119,19 @@ export default function Step1Form({ currentCategory, categoryLocked, initialName
             <Input
               id="business-phone"
               type="tel"
+              maxLength={30}
+              autoComplete="tel"
+              aria-invalid={invalidPhone}
+              aria-describedby={invalidPhone ? 'business-phone-error' : undefined}
+              onBlur={() => setPhoneTouched(true)}
               value={form.contactPhone}
               onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
               placeholder="07XX XXX XXX"
               required
             />
+            {invalidPhone && <p id="business-phone-error" className="mt-1 text-sm text-red-700" role="alert" translate="no">
+              {english ? 'Enter a valid phone number. Include the country code for numbers outside Romania.' : INVALID_PHONE}
+            </p>}
           </div>
           <div>
             <label className="ui-form-label mb-1.5 block" htmlFor="business-city">Oraș</label>

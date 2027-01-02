@@ -12,7 +12,7 @@ export function ContractAdminSection({ businessId, signatures, currentHashes }: 
         <div><p className="font-medium">{signed.type === 'DPA' ? 'Acord GDPR' : 'Contract de servicii'}</p><p className="text-gray-500">{signed.customerSignerName} · {new Date(signed.customerSignedAt).toLocaleString('ro-RO')}</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <a href={`/contracte/${signed.id}`} target="_blank" rel="noopener noreferrer" className="text-[var(--brand-teal-dark)] underline">Citește documentul</a>
-          {signed.providerSignedAt ? <span className="text-green-700">Contrasemnat</span> : signed.hash !== currentHashes[signed.type] ? <span className="text-amber-700">Date schimbate · cere semnare nouă</span> : <ContractSignButton providerBusinessId={businessId} contractId={signed.id} initialName={company.representativeName} />}
+          {signed.providerSignedAt ? <span className="text-green-700">Contrasemnat</span> : signed.hash !== currentHashes[signed.type] ? <span className="text-amber-700">Date schimbate · cere semnare nouă</span> : <ContractSignButton providerBusinessId={businessId} contractId={signed.id} type={signed.type} documentHash={signed.hash} initialName={company.representativeName} signerRole={company.representativeRole} />}
         </div>
       </div>)}
     </div>}

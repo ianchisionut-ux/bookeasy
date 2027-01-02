@@ -1,6 +1,7 @@
 'use client'
 
-import { DragEvent, useRef, useState } from 'react'
+import { DragEvent, useEffect, useRef, useState } from 'react'
+import IpayReview from './ipay-review'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Input, Pill } from '@/components/ui/input'
@@ -34,11 +35,19 @@ export default function BillingSection(p: Props) {
   const [file, setFile] = useState<File | null>(null), [invoiceName, setInvoiceName] = useState(p.invoiceName), [dragging, setDragging] = useState(false)
   const [saving, setSaving] = useState(false), [message, setMessage] = useState('')
   const estimatedTotal = subtotal ? Number(subtotal) * (1 + Number(vatRate) / 100) : 0
+  const verifying = Boolean(p.paymentState && !['DEPOSITED', 'DECLINED'].includes(p.paymentState))
+  const canUpload = p.billingMode !== 'FREE' && !verifying && status !== 'PLATIT' && !(p.campaignManaged && !p.initialAmount)
+  useEffect(() => { setNote(p.initialNote ?? '') }, [p.initialNote])
 
   async function persistSettings() {
     const res = await fetchWithTimeout(`/api/superadmin/businesses/${p.businessId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      ...(p.billingMode === 'PAID' ? { billingStatus: status, billingSubtotal: subtotal ? Number(subtotal) : null, billingVatRate: Number(vatRate), billingDueAt: dueAt ? new Date(`${dueAt}T12:00:00Z`).toISOString() : null } : {}),
-      billingNote: note || null,
+      ...(p.billingMode === 'PAID' && !verifying ? {
+        ...(status !== p.initialStatus ? { billingStatus: status } : {}),
+        ...(subtotal !== (p.initialSubtotal?.toString() ?? '') ? { billingSubtotal: subtotal ? Number(subtotal) : null } : {}),
+        ...(Number(vatRate) !== p.initialVatRate ? { billingVatRate: Number(vatRate) } : {}),
+        ...(dueAt !== (p.initialDueAt?.slice(0, 10) ?? '') ? { billingDueAt: dueAt ? new Date(`${dueAt}T12:00:00Z`).toISOString() : null } : {}),
+      } : {}),
+      ...(note !== (p.initialNote ?? '') ? { billingNote: note || null } : {}),
       billingLegalName: legalName || null, billingClientType: clientType, billingCif: cif || null,
       billingRegCom: regCom || null, billingAddress: address || null, billingCounty: county || null,
       billingCity: city || null, billingPostalCode: postalCode || null, billingEmail: email || null,
@@ -49,6 +58,7 @@ export default function BillingSection(p: Props) {
   }
 
   async function save() {
+    if (file && !canUpload) { setMessage('Factura nu poate fi încărcată în starea curentă. Retrage fișierul sau verifică starea plății.'); return }
     setSaving(true); setMessage('')
     try {
       await persistSettings()
@@ -92,14 +102,15 @@ export default function BillingSection(p: Props) {
 
   return <Card>
     <div className="flex items-center justify-between mb-1"><h2 className="font-medium">Abonament și factură</h2><Pill tone={TONE[status]}>{LABEL[status]}</Pill></div>
-    <p className="text-sm text-gray-500 mb-4">Factura este emisă de Next Level în Signal și devine disponibilă clientului în Bookeasy.</p>
+    <p className="text-sm text-gray-500 mb-4">Emiți factura separat și încarci documentul aici. Verifică dacă totalul și scadența coincid cu factura înainte de salvare.</p>
     {p.campaignManaged && <p className="mb-4 rounded-xl bg-[var(--accent-soft)] p-3 text-xs leading-relaxed">Tariful și scadența sunt gestionate automat. Înregistrează încasările în cardul campaniei de mai sus. Datele juridice și emiterea facturii rămân disponibile aici.</p>}
     {p.billingMode === 'FREE' && <p className="mb-4 rounded-xl bg-[var(--accent-soft)] p-3 text-xs leading-relaxed">Acest cont este gratuit. Pentru facturare, schimbă tipul contului în „Cu plată” folosind cardul de mai sus.</p>}
     {p.paymentState && <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
       <strong>BT iPay:</strong> {p.paymentState}{p.paidAt ? ` · achitată ${new Date(p.paidAt).toLocaleString('ro-RO')}` : ''}
       {p.paymentError && p.paymentState !== 'DEPOSITED' ? <span className="block mt-1 text-red-700">{p.paymentError}</span> : null}
+      {verifying && p.paymentState !== 'REGISTERING' && <IpayReview businessId={p.businessId} />}
     </div>}
-    <fieldset disabled={p.billingMode !== 'PAID'} className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 disabled:opacity-75">
+    <fieldset disabled={p.billingMode !== 'PAID' || verifying} className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 disabled:opacity-75">
       <div><label className="text-sm text-gray-500 block mb-1.5">Plan</label><Input value={p.initialPlanName ?? ''} disabled /></div>
       <div><label className="text-sm text-gray-500 block mb-1.5">Status plată</label><select value={status} onChange={(e) => setStatus(e.target.value)} className="input-field w-full">{Object.entries(LABEL).filter(([value]) => value !== 'GRATUIT' || p.billingMode === 'FREE').map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
       <div><label className="text-sm text-gray-500 block mb-1.5">Valoare fără TVA (RON)</label><Input type="number" min="0.01" step="0.01" value={subtotal} onChange={(e) => setSubtotal(e.target.value)} /></div>
@@ -123,17 +134,22 @@ export default function BillingSection(p: Props) {
       <div><label className="text-sm text-gray-500 block mb-1.5">Funcția reprezentantului</label><Input value={representativeRole} onChange={(e) => setRepresentativeRole(e.target.value)} /></div>
     </div>
     <label className="text-sm text-gray-500 block mb-1.5">Notă internă (opțional)</label><Input placeholder="ex: abonament septembrie" value={note} onChange={(e) => setNote(e.target.value)} className="mb-3" />
-    <div className="flex flex-wrap items-center gap-3">
-      <Button variant="secondary" onClick={save} disabled={saving}>{saving ? 'Se procesează...' : 'Salvează datele'}</Button>
-      <Button onClick={generateInvoice} disabled={saving || p.billingMode === 'FREE' || Boolean(invoiceName) || (p.campaignManaged && !p.initialAmount)}>{invoiceName ? 'Factură deja emisă' : 'Emite factura în Signal'}</Button>
-      {invoiceName && <a href={`/api/billing/invoice/${p.businessId}`} className="text-sm text-[var(--accent)] hover:underline">Descarcă {invoiceName}</a>}
-    </div>
-    <details className="mt-4 rounded-xl border border-gray-200 p-3">
-      <summary className="cursor-pointer text-xs text-gray-500">Încărcare manuală de rezervă</summary>
+    <fieldset className="mb-4 rounded-xl border border-gray-200 p-3" disabled={saving || !canUpload}>
+      <legend className="px-1 text-sm font-medium">Încarcă factura emisă manual</legend>
+      <p className="text-xs text-gray-500">PDF, JPG sau PNG · maximum 10 MB. Documentul devine disponibil proprietarului după salvare.</p>
       <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       <button type="button" onClick={() => inputRef.current?.click()} onDragOver={(e) => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={dropped} className={`mt-3 w-full rounded-xl border-2 border-dashed p-4 text-center text-sm ${dragging ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-gray-200 bg-gray-50'}`}>{file ? file.name : 'Alege un PDF, JPG sau PNG'}</button>
       {invoiceName && <button type="button" onClick={removeInvoice} disabled={saving} className="mt-2 text-xs text-red-600">Elimină numai factura încărcată manual</button>}
-    </details>
+    </fieldset>
+    {file && <button type="button" className="mb-3 text-xs underline" disabled={saving} onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = '' }}>Retrage fișierul selectat</button>}
+    <div className="flex flex-wrap items-center gap-3">
+      <Button onClick={save} disabled={saving}>{saving ? 'Se salvează…' : file ? 'Salvează și încarcă factura' : 'Salvează datele'}</Button>
+      {invoiceName && <a href={`/api/billing/invoice/${p.businessId}`} className="text-sm text-[var(--accent)] hover:underline">Descarcă {invoiceName}</a>}
+    </div>
+    {!invoiceName && !file && canUpload && <details className="mt-4">
+      <summary className="cursor-pointer text-xs text-gray-500">Opțional · emitere prin Signal</summary>
+      <Button variant="secondary" onClick={generateInvoice} disabled={saving}>Emite factura în Signal</Button>
+    </details>}
     {message && <p className="mt-3 text-sm text-gray-600">{message}</p>}
   </Card>
 }

@@ -1,3 +1,4 @@
+import { getDpaStates } from '@/lib/dpa-status'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { publicMarketplaceWhere } from '@/lib/public-marketplace'
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic'
 // visitor for two minutes: first from this isolate's memory, then from the
 // Cloudflare edge cache, and only then from the database.
 const TTL_SECONDS = 120
-const CACHE_KEY = 'https://www.bookeasy.ro/__cache/discover-availability-v1'
+const CACHE_KEY = 'https://www.bookeasy.ro/__cache/discover-availability-v2'
 let memory: { at: number; body: string } | null = null
 
 type EdgeCache = { match(key: string): Promise<Response | undefined>; put(key: string, response: Response): Promise<void> }
@@ -27,13 +28,15 @@ function respond(body: string) {
 async function compute(): Promise<Record<string, DiscoverAvailability>> {
   const now = new Date()
   const window = discoverWindow(now)
-  const businesses = await prisma.business.findMany({
+  const listed = await prisma.business.findMany({
     where: publicMarketplaceWhere,
     select: {
       id: true, slug: true, category: true, teamSize: true, slotIntervalMinutes: true, minLeadTimeMinutes: true,
       break1Start: true, break1End: true, break2Start: true, break2End: true, break3Start: true, break3End: true,
     },
   })
+  const agreements = await getDpaStates(listed.map(b => b.id))
+  const businesses = listed.filter(b => agreements.get(b.id)?.allowed)
   if (businesses.length === 0) return {}
   const businessId = { in: businesses.map((business) => business.id) }
   const range = { startAt: { lt: new Date(window.end) }, endAt: { gt: new Date(window.start) } }

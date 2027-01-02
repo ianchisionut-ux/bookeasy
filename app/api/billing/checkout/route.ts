@@ -6,6 +6,7 @@ import {
   createIpayInvoiceCheckout,
   isPlatformIpayConfigured,
   newIpayOrderNumber,
+  signalIpayReconciliation,
   validateIpayInvoice,
 } from '@/lib/billing-ipay'
 import { IPAY_RON_CURRENCY } from '@/lib/payments/ipay'
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest) {
   await refreshLaunchIfDue(businessId)
   const business = await prisma.business.findUnique({ where: { id: businessId } })
   if (!business) return failure('Afacerea nu a fost găsită.', 404)
+  if (business.accountActive === false && !business.billingSuspendedAt) return failure('Contul a fost dezactivat de administrator.', 403)
   if (business.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt > new Date()) return failure('Perioada de probă gratuită este activă.', 409)
   if (blockedStates.has(business.billingIpayPaymentState || '') || (business.billingIpayOrderId && business.billingIpayPaymentState !== 'DECLINED')) {
     return failure('Există deja o încercare de plată pentru această factură. Verificăm rezultatul cu banca; dacă nu se actualizează, contactează echipa BookEasy.', 409)
@@ -65,6 +67,9 @@ export async function POST(req: NextRequest) {
     return tx.business.updateMany({
     where: {
       id: businessId,
+      accountActive: business.accountActive,
+      billingSuspendedAt: business.billingSuspendedAt,
+      subscriptionTrialEndsAt: business.subscriptionTrialEndsAt,
       billingStatus: { in: ['NEPLATIT', 'RESTANT'] },
       billingInvoiceUrl: business.billingInvoiceUrl,
       billingInvoiceName: business.billingInvoiceName,
@@ -90,6 +95,9 @@ export async function POST(req: NextRequest) {
   }, { timeout: 20000 })
   if (reserved.count !== 1) return failure('Factura s-a modificat. Reîncarcă pagina înainte de plată.', 409)
 
+  // Signal after the durable reservation and before contacting the bank. Even
+  // an interrupted registration will be noticed, without polling Neon on idle ticks.
+  await signalIpayReconciliation()
   try {
     const order = await createIpayInvoiceCheckout(business, orderNumber, payer)
     const saved = await prisma.business.updateMany({

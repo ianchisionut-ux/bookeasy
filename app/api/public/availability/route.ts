@@ -1,4 +1,5 @@
 import { isAccommodationCategory } from '@/lib/business-categories'
+import { dpaStatus } from '@/lib/dpa-status'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getDaySlotsWithStatus, getPractitionerDaySlotsWithStatus, getVenueDaySlotsWithStatus } from '@/lib/availability'
@@ -60,6 +61,9 @@ async function availability(req: NextRequest, rescheduling: boolean) {
     ignoreBookingId = input.data.bookingId
   }
 
+  if (!ignoreBookingId && !(await dpaStatus(businessId))?.allowed) {
+    return NextResponse.json({ slots: [], allSlots: [] })
+  }
   const allSlots = resourceId
     ? await getVenueDaySlotsWithStatus(businessId, resourceId, date, durationMinutes, ignoreBookingId)
     : practitionerId

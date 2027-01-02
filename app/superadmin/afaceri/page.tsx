@@ -4,6 +4,7 @@ import { adminBusinessWhere } from '@/lib/superadmin-overview'
 import type { Prisma } from '@prisma/client'
 import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Mail, Search } from 'lucide-react'
 import styles from './business-list.module.css'
+import { getDpaStates } from '@/lib/dpa-status'
 import Link from 'next/link'
 import BusinessRowActions from './business-row-actions'
 import CreateBusinessButton from './create-business-button'
@@ -35,6 +36,7 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
     subscriptionTrialEndsAt: true, professionalLimit: true,
     _count: { select: { bookings: true } },
   }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE })
+  const agreements = await getDpaStates(businesses.map(b => b.id))
   function pageLink(nextPage: number) {
     const params = new URLSearchParams()
     if (search) params.set('q', search)
@@ -106,6 +108,7 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
             </thead>
             <tbody role="rowgroup">
               {businesses.map((b) => {
+                const agreement = agreements.get(b.id)
                 const offer = b.launchEnrollment ? launchView(b.launchEnrollment, now) : null
                 const trialEnd = b.subscriptionTrialEndsAt && b.subscriptionTrialEndsAt > now ? b.subscriptionTrialEndsAt : null
                 const trialPending = b.professionalLimit != null && !b.onboardingDone
@@ -114,6 +117,9 @@ export default async function SuperAdminBusinesses({ searchParams }: { searchPar
                   <tr role="row" key={b.id}>
                     <th scope="row" role="rowheader" className={styles.identity}>
                       <Link href={`/superadmin/afaceri/${b.id}`} className={styles.name}>{b.name}</Link>
+                      <Link href={`/superadmin/afaceri/${b.id}#acord-date`} className={`block text-xs font-medium hover:underline ${agreement?.allowed && !agreement.outdated ? 'text-emerald-800' : 'text-amber-900'}`}>
+                        {agreement?.outdated ? 'DPA · verifică migrarea' : agreement?.external ? 'DPA · verificat extern' : agreement?.internal ? 'DPA · contrasemnat' : agreement?.pending ? 'DPA · contrasemnează' : agreement?.needsReview ? 'DPA · verifică datele' : 'DPA · programări noi oprite'}
+                      </Link>
                       {!b.accountActive && <span className={styles.suspended}>Suspendată</span>}
                       <span className={styles.hint}>{b.city || 'Oraș necompletat'} · /{b.slug}</span>
                     </th>

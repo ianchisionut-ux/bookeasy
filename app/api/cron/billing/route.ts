@@ -25,7 +25,7 @@ function unpaidInvoice(business: Business): Prisma.BusinessWhereInput {
     billingCurrency: business.billingCurrency,
     billingPaidAt: business.billingPaidAt,
     billingStatus: { in: ['NEPLATIT', 'RESTANT'] },
-    OR: [{ billingIpayPaymentState: null }, { billingIpayPaymentState: { not: 'DEPOSITED' } }],
+    OR: [{ billingIpayPaymentState: null, billingIpayOrderId: null }, { billingIpayPaymentState: 'DECLINED' }],
   }
 }
 
@@ -127,7 +127,7 @@ export async function GET(req: NextRequest) {
         { OR: [{ professionalLimit: null }, { onboardingDone: true }] },
         { OR: [{ subscriptionTrialEndsAt: null }, { subscriptionTrialEndsAt: { lte: now }, billingInvoiceUrl: { not: null } }] },
       ],
-      OR: [{ billingIpayPaymentState: null }, { billingIpayPaymentState: { not: 'DEPOSITED' } }] },
+      OR: [{ billingIpayPaymentState: null, billingIpayOrderId: null }, { billingIpayPaymentState: 'DECLINED' }] },
   })
   let notified = 0, suspended = 0
   for (const business of due) {

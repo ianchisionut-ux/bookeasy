@@ -17,6 +17,8 @@ const admin = { auth: async () => ({ isSuperAdmin: true }) }
 const capacity = load('lib/professional-capacity.ts', { './launch-campaign': { lockLaunchBusiness: async () => {} } })
 // Exercise the actual payment guards and reset logic. No bank or invoice client runs.
 const billingIpay = load('lib/billing-ipay.ts', {
+  './billing-ipay-cron': {},
+  '@opennextjs/cloudflare': {},
   '@/lib/billing-invoice': {},
   '@/lib/payments/ipay': {},
 })

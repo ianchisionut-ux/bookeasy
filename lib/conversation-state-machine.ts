@@ -137,6 +137,20 @@ export async function runBotStep({
     currentState.step !== 'OPERATOR_SILENCE' &&
     !(currentState.step === 'SELECTING_SERVICE' && !currentState.serviceOptions)
 
+  // Existing confirmation/cancellation commands are handled upstream. Keep
+  // access to the operator and existing appointment even while intake is paused.
+  const command = incomingText.trim()
+  if (command !== 'OPERATOR' && !(await (await import('./dpa-status')).dpaStatus(businessId))?.allowed) {
+    const existing = command === 'VIEW_ACTIVE_BOOKING'
+      ? await findUpcomingBooking(businessId, channel, externalUserId) : null
+    const details = existing ? `Ai programare pentru ${existing.service.name}, ${formatDate(existing.startAt.toISOString())}. ` : ''
+    return {
+      reply: { kind: 'buttons', text: details + 'Programările noi sunt momentan oprite. Pentru detalii, alege Operator.',
+        options: [{ id: 'OPERATOR', title: 'Operator' }] },
+      newState: { step: 'IDLE' },
+    }
+  }
+
   if (!business.botBookingEnabled && isActiveBotBooking) {
     return showWelcome(business.name, business.slug, false)
   }
@@ -609,6 +623,8 @@ async function createBooking({
   channel: 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK'
   externalUserId: string
 }): Promise<{ success: boolean; reason?: 'phone_in_use' | 'slot_unavailable' }> {
+  const { mayTakeBooking } = await import('./dpa-status')
+  if (!(await mayTakeBooking(businessId))) return { success: false, reason: 'slot_unavailable' }
   customerPhone = canonicalCustomerPhone(customerPhone)
   const service = await prisma.service.findUnique({ where: { id: serviceId } })
   if (!service) return { success: false, reason: 'slot_unavailable' }

@@ -1,5 +1,6 @@
 import { isAccommodationCategory } from '@/lib/business-categories'
 import { isBookingConflict } from '@/lib/booking-conflict'
+import { mayTakeBooking } from '@/lib/dpa-status'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
@@ -21,6 +22,7 @@ import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { z } from 'zod'
 import { clientIdentity, saveBookingClientProfile } from '@/lib/client-profile'
 import { canonicalCustomerPhone } from '@/lib/customer-phone'
+import { INVALID_PHONE, isPlausiblePhone } from '@/lib/contact-phone'
 import { findCustomerByPhone } from '@/lib/customer-lookup'
 import { createHash, randomBytes } from 'node:crypto'
 import { createBookingWalletRedirectUrl } from '@/lib/google-wallet'
@@ -35,7 +37,7 @@ const schema = z.object({
   durationMinutes: z.number().int().min(60).max(720).optional(),
   startAt: z.string(),
   customerName: z.string().trim().min(1).max(181),
-  customerPhone: z.string().trim().max(30).refine((value) => /^\d{7,15}$/.test(value.replace(/[^\d]/g, ''))).transform(canonicalCustomerPhone),
+  customerPhone: z.string().trim().refine(isPlausiblePhone, INVALID_PHONE).transform(canonicalCustomerPhone),
   customerEmail: z.string().trim().email().max(254).optional(),
   paymentMethod: z.enum(['CASH', 'ONLINE']).optional(),
   cnas: z.boolean().optional(),
@@ -56,7 +58,10 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ error: 'Date invalide, verifică formularul.' }, { status: 400 })
+  if (!parsed.success) {
+    const invalidPhone = parsed.error.issues.some(issue => issue.path[0] === 'customerPhone')
+    return NextResponse.json({ error: invalidPhone ? INVALID_PHONE : 'Date invalide, verifică formularul.' }, { status: 400 })
+  }
 
   const { businessId, serviceId, practitionerId, resourceId: requestedResourceId, customerName, customerPhone, paymentMethod } = parsed.data
   if (paymentMethod === 'ONLINE') return NextResponse.json({ error: 'Plata online este dezactivată. Fă rezervarea fără plată online.' }, { status: 410 })
@@ -69,6 +74,9 @@ export async function POST(req: NextRequest) {
   const reschedule = parsed.data.reschedule
   if (reschedule && !(await canReschedule(businessId, reschedule))) {
     return NextResponse.json({ error: 'Linkul de reprogramare nu mai este valabil.' }, { status: 409 })
+  }
+  if (!reschedule && !(await mayTakeBooking(businessId))) {
+    return NextResponse.json({ error: 'Programările noi sunt momentan indisponibile. Contactează afacerea.' }, { status: 409 })
   }
   const ignoreBookingId = reschedule?.bookingId
 

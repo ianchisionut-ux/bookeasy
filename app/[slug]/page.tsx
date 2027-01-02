@@ -1,4 +1,5 @@
 import { publicReviewName } from '@/lib/review-privacy'
+import { dpaStatus } from '@/lib/dpa-status'
 import { redirectPublicAlias } from '@/lib/business-public-slug'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
@@ -69,7 +70,8 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
   const initials = business.name.split(' ').map((word) => word[0]).join('').slice(0, 2).toUpperCase()
   const bookingLabel = isStay ? 'Cere disponibilitatea' : isAppointmentCategory(business.category) ? 'Programează-te acum' : 'Rezervă acum'
   const services = publicServices(business)
-  const canBook = services.length > 0
+  const paused = !preview && !isStay && !(await dpaStatus(business.id))?.allowed
+  const canBook = services.length > 0 && !paused
   const cnasOptions = canBook && !preview && business.category === 'CLINICA'
     ? await getCnasOptions(business.id, business.category)
     : null
@@ -134,7 +136,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{canBook ? 'Servicii disponibile' : 'Servicii'}</h2>
               {canBook && <span className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: accentSoft }}>{services.length} {services.length === 1 ? 'serviciu' : 'servicii'}</span>}
             </div>
-            {!canBook ? (
+            {paused && services.length ? <ul className="divide-y divide-slate-100">{services.map(service => <li key={service.id} className="flex items-center justify-between gap-3 py-3 text-sm"><span>{service.name}</span><span>{service.durationMin ? service.durationMin + ' min' : ''}</span></li>)}</ul> : !canBook ? (
               <p className="text-sm text-gray-500">Momentan nu sunt servicii publicate.</p>
             ) : (
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">

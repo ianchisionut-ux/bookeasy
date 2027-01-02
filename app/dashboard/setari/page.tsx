@@ -1,3 +1,4 @@
+import { dpaStatus } from '@/lib/dpa-status'
 import { ensureReadablePublicSlug } from '@/lib/business-public-slug'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
@@ -35,7 +36,7 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
   await refreshLaunchIfDue(businessId)
   await ensureReadablePublicSlug(businessId)
 
-  const [business, channels, practitioners, signatures, platformSmsReady] = await Promise.all([
+  const [business, channels, practitioners, signatures, platformSmsReady, agreement] = await Promise.all([
     prisma.business.findUnique({
       where: { id: businessId },
       include: { workingHours: true, services: { orderBy: { name: 'asc' } }, resources: { orderBy: { name: 'asc' } }, photos: { orderBy: { createdAt: 'desc' } }, launchEnrollment: { select: { cancelledAt: true } }, _count: { select: { services: { where: { active: true } } } } },
@@ -56,6 +57,7 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
     }),
     prisma.contractSignature.findMany({ where: { businessId }, orderBy: { customerSignedAt: 'desc' }, select: { id: true, type: true, documentHash: true, customerSignedAt: true, providerSignedAt: true } }),
     isPlatformSmsReady(),
+    dpaStatus(businessId),
   ])
   if (!business) redirect('/login')
   const canManageLocation = (session as any).role === 'OWNER' || Boolean((session as any).isSuperAdmin)
@@ -65,7 +67,6 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
   const activeTrial = !launch?.managed && business.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt.getTime() > Date.now()
     ? business.subscriptionTrialEndsAt.toISOString()
     : null
-  const freePeriod = launch?.managed && (launch.stage === 'FREE' || launch.stage === 'ONBOARDING') || business.billingStatus === 'GRATUIT'
 
   const workingHours = WEEKDAYS_DISPLAY_ORDER.map((weekday) => {
     const existing = business.workingHours.find((wh) => wh.weekday === weekday)
@@ -184,7 +185,8 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
           <PasswordForm />
         </div>
       </div>
-      {!freePeriod && <div className="mt-5">
+      {(session as any).role === 'OWNER' && !(session as any).isSuperAdmin && !(session as any).isImpersonatingBusiness && <div className="mt-5" id="contracte">
+        {agreement?.hasOffer && (session as any).role === 'OWNER' && !(session as any).isSuperAdmin && <Link href="/cont/oferta-acceptata" className="mb-4 inline-block text-sm font-semibold text-[var(--accent-hover)] underline">Oferta și termenii acceptați la înscriere</Link>}
         <LegalDetailsForm canEdit={(session as any).role === 'OWNER' && !(session as any).isSuperAdmin} initial={{
           billingClientType: business.billingClientType,
           billingLegalName: business.billingLegalName ?? '',
@@ -200,6 +202,7 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
         }} />
         <ContractCenter
           canSign={(session as any).role === 'OWNER' && !(session as any).isSuperAdmin}
+          representativeRole={business.contractRepresentativeRole ?? (business.billingClientType === 'PF' ? 'Titular' : '')}
           representativeName={business.contractRepresentativeName ?? ''}
           entries={(['SERVICES', 'DPA'] as const).map((type) => {
             const document = buildContractDocument(business, type)

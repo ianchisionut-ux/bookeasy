@@ -52,6 +52,7 @@ async function testBusinessMapLocation() {
     $transaction: async (operation) => operation(prisma),
   }
   const { PATCH } = load('app/api/business/settings/route.ts', {
+    '@/lib/contact-phone': load('lib/contact-phone.ts', {}),
     '@/lib/prisma': { prisma },
     '@/lib/business-auth': { auth: async () => ({ businessId: 'business', role }) },
     '@/lib/romanian-cities': { canonicalCity: city => city },
@@ -67,6 +68,14 @@ async function testBusinessMapLocation() {
     body: JSON.stringify({ ...profile, ...changes }),
   }))
   const visiblePins = async () => (await (await GET(new NextRequest('https://bookeasy.ro/api/businesses/map'))).json()).businesses
+  assert.equal((await save({ contactPhone: '0000000000' })).status, 400)
+  assert.equal(business.contactPhone, undefined)
+  business.contactPhone = '0000000000'
+  assert.equal((await save({ contactPhone: business.contactPhone })).status, 200)
+  for (const contactPhone of ['', '0730 123 456', '0040 264 123 456', '+44 20 7946 0101']) {
+    assert.equal((await save({ contactPhone })).status, 200)
+    assert.equal(business.contactPhone, contactPhone)
+  }
 
   assert.deepEqual(await visiblePins(), [])
   const textOnly = await save({ latitude: 40, longitude: 20, mapLocationConfirmed: true })

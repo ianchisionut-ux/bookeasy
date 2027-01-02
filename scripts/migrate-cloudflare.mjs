@@ -53,6 +53,7 @@ const scripts = [
   'prepare-booking-sequences.mjs',
   'prepare-hero-image-position.mjs',
   'prepare-clinic-cnas.mjs',
+  'prepare-contract-records.mjs',
 ]
 
 const cwd = fileURLToPath(new URL('../', import.meta.url))

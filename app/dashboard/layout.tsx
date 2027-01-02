@@ -1,6 +1,7 @@
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
+import { dpaStatus } from '@/lib/dpa-status'
 import { SidebarUserBlock } from '@/components/sidebar-user-block'
 import { SupportUnreadBanner } from '@/components/support-unread-banner'
 import { ResponsiveShell } from '@/components/responsive-shell'
@@ -116,7 +117,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     }
   }
 
-  const [guideUnread,supportUnread] = businessId ? await Promise.all([unreadGuideCount(businessId),helpUnreadCount(businessId)]) : [0,0]
+  const [guideUnread,supportUnread,agreement] = businessId ? await Promise.all([unreadGuideCount(businessId),helpUnreadCount(businessId),dpaStatus(businessId)]) : [0,0,undefined] as const
   const navItems = [
     ...NAV_ITEMS.slice(0, 3),
     ...(category === 'FITNESS' ? [{ href: '/dashboard/fitness', label: 'Fitness & coaching', icon: 'fitness' }] : []),
@@ -169,6 +170,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
       )}
       {businessId && !isImpersonatingBusiness && <SupportUnreadBanner initialUnread={supportUnread} />}
       {billingAlert && <div className="mx-4 mt-4 lg:mx-8 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex items-center justify-between gap-3 flex-wrap"><span><strong>Abonament scadent.</strong> {billingAlert.amount !== null ? `${billingAlert.amount.toLocaleString('ro-RO')} RON · ` : ''}Plătește în maximum 15 zile de la scadență pentru a evita suspendarea.</span><Link href="/dashboard/setari" className="font-medium underline">Vezi factura</Link></div>}
+      {agreement && (!agreement.allowed || agreement.outdated) && <div role="status" className="mx-3 my-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:mx-6">
+        <span>{agreement.outdated ? 'Furnizorul de găzduire s-a schimbat de la Vercel la Cloudflare. Consultă acordul actualizat în Setări. Poți transmite obiecții la contact@bookeasy.ro.' :
+          agreement.pending ? 'Programările noi sunt oprite până la contrasemnarea acordului GDPR de către BookEasy.' :
+          'Programările noi sunt oprite până la validarea acordului GDPR. Cele existente rămân accesibile.'}</span>
+        {((session as any).role === 'OWNER' || isSuperAdmin) && <a className="font-semibold underline" href="/dashboard/setari#contracte">Verifică acordul</a>}
+      </div>}
       {children}
     </ResponsiveShell>
   )

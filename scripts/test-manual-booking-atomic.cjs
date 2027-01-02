@@ -110,6 +110,7 @@ function fixture(failure, category = 'CLINICA') {
     },
   }
   const route = load('app/api/business/bookings/route.ts', {
+    '@/lib/dpa-status': { mayTakeBooking: async () => failure !== 'no-dpa' },
     zod: require('zod'),
     'next/server': {
       NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) },
@@ -147,6 +148,14 @@ function fixture(failure, category = 'CLINICA') {
 }
 
 async function main() {
+  const paused = fixture('no-dpa')
+  const baseline = structuredClone(paused.state)
+  for (const repeat of [{}, { recurrence }]) {
+    assert.equal((await paused.submit({ ...newContact, ...repeat })).status, 409)
+  }
+  assert.deepEqual(paused.state, baseline)
+  assert.deepEqual(paused.writes, [])
+  assert.deepEqual(paused.syncs, [])
   for (const repeat of [{}, { recurrence }]) {
     for (const contact of [newContact, selected, byPhone]) {
       const test = fixture('insert')

@@ -9,6 +9,8 @@ import PromoCodeField,{type PromoOffer} from '@/components/promo-code-field'
 import { useRouter } from 'next/navigation'
 import { signIn } from 'next-auth/react'
 import Link from 'next/link'
+import SignupConsent from './signup-consent'
+import { SIGNUP_TERMS_VERSION, signupOffer } from '@/lib/signup-agreement'
 import AccountShell from '../login/account-shell'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -38,11 +40,16 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [promoCode, setPromoCode] = useState(lockedPromoCode ?? '')
-  const [promoAccepted, setPromoAccepted] = useState(false)
+  const [special, setSpecial] = useState(false)
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [promoOffer,setPromoOffer]=useState<PromoOffer|null>(null)
   const hasPromo = Boolean(promoOffer)
-  useEffect(()=>{setTermsAccepted(false);setPromoAccepted(false)},[promoOffer?.version])
+  const locale = english ? 'en' : 'ro'
+  const offer = promoCode.trim() && !promoOffer ? null : signupOffer({
+    plan: hasPromo ? 'CAMPAIGN' : plan, monthlyMinor: monthly, locale, promoCode,
+    campaign: promoOffer ?? undefined, priceVersion: promoOffer?.version ?? prices.version,
+  })
+  useEffect(() => { setTermsAccepted(false); setSpecial(false) }, [offer?.text, offer?.priceVersion, locale])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const started = useRef(false)
@@ -102,7 +109,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if(promoCode.trim()&&(!promoOffer||!promoAccepted)){markBlocked(lockedPromoCode ?? promoCode);setError(lockedPromoCode?'Codul din invitație trebuie să fie valid și condițiile ofertei acceptate.':'Verifică codul și acceptă condițiile ofertei sau șterge codul pentru a continua fără ofertă.');return}
+    if(promoCode.trim()&&(!promoOffer||!termsAccepted)){markBlocked(lockedPromoCode ?? promoCode);setError(lockedPromoCode?'Codul din invitație trebuie să fie valid și condițiile ofertei acceptate.':'Verifică codul și acceptă condițiile ofertei sau șterge codul pentru a continua fără ofertă.');return}
     setLoading(true)
     sendSignupFunnel('submit', lockedPromoCode ?? promoCode)
     try {
@@ -113,7 +120,8 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
       body: JSON.stringify({
         email, password, campaignProfile, plan: hasPromo ? undefined : plan,
         promoCode: promoCode.trim() || undefined, utmCampaign: signupAttribution(promoCode).utmCampaign,
-        acceptSubscriptionTerms: termsAccepted, acceptLaunchTerms: hasPromo ? promoAccepted : undefined,
+        acceptSubscriptionTerms: termsAccepted, acceptLaunchTerms: hasPromo ? termsAccepted : undefined,
+        termsVersion: SIGNUP_TERMS_VERSION, acceptSpecialClauses: special, locale,
         launchOfferVersion: promoOffer?.version, planPriceVersion: prices.version,
       }),
     })
@@ -216,9 +224,8 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
         </details> : promoField}
         {promoOffer && !lockedPromoCode && <p className="text-xs leading-relaxed text-emerald-800">Ai acces la funcțiile PRO cât timp înscrierea ta în campanie este activă. Tariful ulterior afișat în ofertă este separat de acest acces.</p>}
         {error && <p role="alert" className="ui-feedback" data-tone="error">{error}</p>}
-        <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-gray-600"><input type="checkbox" checked={termsAccepted} onChange={event => {setTermsAccepted(event.target.checked);setPromoAccepted(event.target.checked&&hasPromo)}} disabled={Boolean(promoCode.trim())&&!promoOffer} required className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" /><span>Accept <Link href="/termeni-si-conditii" className="underline" target="_blank" rel="noopener noreferrer">termenii de utilizare</Link>{promoOffer?.freeUntilNotice?<> și <Link href="/legal/termeni#campanie-gratuita" className="underline" target="_blank" rel="noopener noreferrer">condițiile campaniei gratuite</Link>, fără obligație de plată. Un plan plătit viitor necesită notificare cu minimum 30 de zile înainte și acordul meu expres.</>:promoCode.trim()&&!promoOffer?' și oferta care va fi afișată după verificarea codului.':promoOffer?` și oferta validată: ${promoOffer.freeMonths} ${promoOffer.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'}, apoi ${formatPlanPrice(promoOffer.regularMinor)}.`:<span translate="no">{english
-          ? ' and the ' + label + ' plan. The first 30 days after setup are free, then ' + displayPrice(monthly) + '. No automatic charges. Clinics receive a separate quote.'
-          : ' și planul ' + label + '. Primele 30 de zile după configurare sunt gratuite, apoi ' + displayPrice(monthly) + '. Fără debitare automată. Clinicile primesc o ofertă separată.'}</span>}</span></label>
+        <SignupConsent offer={offer} english={english} checked={termsAccepted} special={special}
+          onCheck={setTermsAccepted} onSpecial={setSpecial} busy={loading} />
 
         <Button type="submit" disabled={loading} className="mt-1 w-full">
           {loading ? 'Se creează contul...' : 'Creează cont'}

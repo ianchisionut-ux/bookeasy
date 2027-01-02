@@ -8,6 +8,7 @@ let session = { businessId: 'business-1', role: 'OWNER', user: { email: 'owner@e
 let configured = true
 let registrationError = null
 let bankRegistrations = 0
+let wakeups = 0
 let business = fixture()
 let period = null
 
@@ -48,6 +49,7 @@ const mocks = {
   '@/lib/payments/ipay': { IPAY_RON_CURRENCY: 946 },
   '@/lib/billing-ipay': {
     isPlatformIpayConfigured: () => configured,
+    signalIpayReconciliation: async () => { wakeups++ },
     validateIpayInvoice: row => {
       if (row.billingStatus !== 'NEPLATIT') throw new Error('Factura nu este disponibilă pentru plată.')
       return { amountMinor: 11900, invoiceReference: 'invoice-1' }
@@ -76,6 +78,11 @@ async function main() {
   assert.equal((await POST(request())).status, 503)
   configured = true
   assert.equal(bankRegistrations, 0)
+  assert.equal(wakeups, 0)
+  business.accountActive = false
+  business.billingSuspendedAt = null
+  assert.equal((await POST(request())).status, 403)
+  business.billingSuspendedAt = new Date()
 
   period = { amountMinor: 12000, invoiceUrl: business.billingInvoiceUrl, paidAt: null }
   assert.equal((await POST(request())).status, 409)
@@ -86,6 +93,7 @@ async function main() {
   assert.equal(first.status, 200)
   assert.equal((await first.json()).paymentUrl, 'https://ecclients-sandbox.btrl.ro/payment/test')
   assert.equal(business.billingIpayPaymentState, 'REGISTERED')
+  assert.equal(wakeups, 1)
   assert.equal(bankRegistrations, 1)
   assert.equal((await POST(request())).status, 409)
   assert.equal(bankRegistrations, 1)
@@ -94,6 +102,7 @@ async function main() {
   registrationError = new Error('Timeout')
   assert.equal((await POST(request())).status, 502)
   assert.equal(business.billingIpayPaymentState, 'REVIEW_REQUIRED')
+  assert.equal(wakeups, 2)
   assert.equal((await POST(request())).status, 409)
   assert.equal(bankRegistrations, 2)
 
@@ -102,5 +111,30 @@ async function main() {
   assert.equal((await POST(request())).status, 409)
   assert.equal(bankRegistrations, 2)
   console.log('PASS: owner-only invoice checkout, same-origin, feature gate, campaign amount, idempotency and ambiguous bank response')
+
+  const finish = {}
+  const returnSource = fs.readFileSync(path.join(__dirname, '../app/api/billing/ipay/finish/[businessId]/route.ts'), 'utf8')
+  const returnCode = ts.transpileModule(returnSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const orderId = '11111111-2222-3333-4444-555555555555'
+  let observedId = orderId
+  const bank = {
+    '@/lib/billing-ipay': { canReconcilePlatformIpay: () => true, getIpayInvoiceFinish: async () => ({}) },
+    '@/lib/billing-ipay-reconciliation': {
+      loadIpayBusiness: async () => ({ billingIpayOrderId: observedId }),
+      reconcileIpayBusiness: async () => { throw new Error('test unavailable') },
+    },
+  }
+  new Function('require', 'exports', 'console', returnCode)(name => bank[name], finish, { error: () => {} })
+  const params = { params: Promise.resolve({ businessId: 'business-1' }) }
+  const finishUrl = 'https://bookeasy.ro/api/billing/ipay/finish/business-1?token=synthetic&orderId=' + orderId
+  const result = await finish.GET(new NextRequest(finishUrl), params)
+  assert.equal(result.status, 202)
+  assert.match(result.headers.get('Refresh'), /rechecked=1/)
+  const last = await finish.GET(new NextRequest(finishUrl + '&rechecked=1'), params)
+  assert.equal(last.status, 202)
+  assert.equal(last.headers.get('Refresh'), null)
+  observedId = 'different'
+  assert.equal((await finish.GET(new NextRequest(finishUrl), params)).status, 400)
+  console.log('PASS: BT return has bounded retries and rejects stale order IDs')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

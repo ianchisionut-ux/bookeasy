@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
 import { z } from 'zod'
 import { canonicalCity } from '@/lib/romanian-cities'
+import { INVALID_PHONE, isPlausiblePhone } from '@/lib/contact-phone'
 import { businessHasPlan } from '@/lib/business-plan-access'
 
 const timeValue = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -69,6 +70,13 @@ export async function PATCH(req: NextRequest) {
   businessData.city = city
 
   const current = await prisma.business.findUnique({ where: { id: businessId } })
+  // An unchanged legacy phone should not prevent editing unrelated settings.
+  if (businessData.contactPhone !== undefined && businessData.contactPhone !== current?.contactPhone) {
+    businessData.contactPhone = businessData.contactPhone.trim()
+    if (businessData.contactPhone && !isPlausiblePhone(businessData.contactPhone)) {
+      return NextResponse.json({ error: INVALID_PHONE }, { status: 400 })
+    }
+  }
   if (current && !(await businessHasPlan(businessId, 'STANDARD', Boolean((session as any).isSuperAdmin)))) {
     const advancedKeys = [
       'teamSize', 'reminderMinutesBefore', 'smsReconfirmationEnabled',

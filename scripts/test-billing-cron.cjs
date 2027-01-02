@@ -20,7 +20,7 @@ function fixture(overrides = {}) {
     billingStatus: 'NEPLATIT', billingDueAt: new Date(Date.now() - 16 * DAY),
     billingInvoiceUrl: 'signal:test-invoice', billingInvoiceExternalId: 'test-invoice',
     billingInvoiceUploadedAt: null, billingAmount: 119, billingCurrency: 'RON',
-    billingPaidAt: null, billingIpayPaymentState: 'REGISTERED',
+    billingPaidAt: null, billingIpayPaymentState: null, billingIpayOrderId: null,
     billingDueNotifiedAt: null, billingSuspendedAt: null,
     accountActive: true, users: [{ email: 'owner@example.invalid' }], ...overrides,
   }
@@ -143,6 +143,12 @@ async function main() {
   assert.equal(paid.business.billingDueNotifiedAt, null)
 
   const recentlyPaid = fixture({ billingIpayPaymentState: 'DEPOSITED' })
+  for (const billingIpayPaymentState of ['REGISTERING', 'REGISTERED', 'VERIFYING', 'REVIEW_REQUIRED']) {
+    const verifying = fixture({ billingIpayPaymentState })
+    await verifying.run()
+    assert.equal(verifying.writes.length, 0)
+    assert.equal(verifying.emails.length, 0)
+  }
   assert.equal((await recentlyPaid.run()).body.checked, 0)
   assert.equal(recentlyPaid.emails.length, 0)
   assert.equal(recentlyPaid.business.accountActive, true)

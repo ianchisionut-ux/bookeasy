@@ -1,5 +1,7 @@
 'use client'
 import { useInterfaceLanguage } from '@/lib/interface-language'
+import SignupConsent from '@/app/signup/signup-consent'
+import { SIGNUP_TERMS_VERSION, signupOffer } from '@/lib/signup-agreement'
 import AccountShell from '../../login/account-shell'
 
 import { useEffect, useState, type FormEvent } from 'react'
@@ -27,7 +29,7 @@ export default function AcceptInvitation({ token }: { token: string }) {
   const [terms, setTerms] = useState(false)
   const [promo, setPromo] = useState('')
   const [offer, setOffer] = useState<PromoOffer | null>(null)
-  const [accepted, setAccepted] = useState(false)
+  const [special, setSpecial] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
 
@@ -41,15 +43,23 @@ export default function AcceptInvitation({ token }: { token: string }) {
     return () => { active = false }
   }, [token])
 
+  const locale = english ? 'en' : 'ro'
+  const acceptedOffer = !info || info.existing || (info.offeredPlan === 'CAMPAIGN' && !offer) ? null : signupOffer({
+    plan: info.offeredPlan, locale, promoCode: promo, campaign: offer ?? undefined,
+    monthlyMinor: info.offeredPlan === 'FREE' ? 0 : info.offeredPlan === 'PRO' ? info.prices.proMinor : info.prices.standardMinor,
+    priceVersion: offer?.version ?? (info.offeredPlan === 'FREE' ? 'FREE' : info.prices.version),
+  })
+  useEffect(() => { setTerms(false); setSpecial(false) }, [acceptedOffer?.text, acceptedOffer?.priceVersion, locale])
+
   async function accept(event: FormEvent) {
     event.preventDefault()
     setError('')
-    if (info?.offeredPlan === 'CAMPAIGN' && (!offer || !accepted)) { setError('Verifică oferta și acceptă condițiile campaniei.'); return }
+    if (!info?.existing && info?.offeredPlan === 'CAMPAIGN' && (!offer || !terms)) { setError('Verifică oferta și acceptă condițiile campaniei.'); return }
     setBusy(true)
     try {
       const response = await fetchWithTimeout('/api/invitations/' + encodeURIComponent(token), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(info?.existing ? {} : { password, acceptTerms: terms, promoCode: info?.offeredPlan === 'CAMPAIGN' ? promo : undefined, acceptPromo: accepted, offerVersion: offer?.version,planPriceVersion:info?.prices.version }),
+        body: JSON.stringify(info?.existing ? {} : { password, acceptTerms: terms, promoCode: info?.offeredPlan === 'CAMPAIGN' ? promo : undefined, acceptPromo: Boolean(offer && terms), termsVersion: SIGNUP_TERMS_VERSION, acceptSpecialClauses: special, locale, offerVersion: offer?.version,planPriceVersion:info?.prices.version }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error)
@@ -57,7 +67,7 @@ export default function AcceptInvitation({ token }: { token: string }) {
       if (!data.existing && info) {
         try {
           const login = await signIn('credentials', { email: info.email, password, accountType: 'business', redirect: false })
-          if (login?.ok && !login.error) { router.push('/dashboard'); router.refresh() }
+          if (login?.ok && !login.error) { router.push('/onboarding/step-1'); router.refresh() }
         } catch { /* Contul este creat; linkul de conectare rămâne disponibil. */ }
       }
       setPassword('')
@@ -79,7 +89,8 @@ export default function AcceptInvitation({ token }: { token: string }) {
       {info.existing ? <p className="text-sm text-gray-600">Ai deja un cont de afacere. Confirmă invitația, apoi conectează-te cu parola existentă. Parola ta rămâne neschimbată.</p> : <>
         <label className="block text-sm">Alege parola<input type="password" autoComplete="new-password" minLength={8} maxLength={72} required className="input-field mt-1 w-full" value={password} onChange={event => setPassword(event.target.value)} /></label>
         {info.offeredPlan === 'CAMPAIGN' && <PromoCodeField value={promo} onChange={setPromo} onValidated={setOffer} locked />}
-        <label className="flex items-start gap-2 text-xs leading-relaxed"><input type="checkbox" required checked={terms} onChange={event => {setTerms(event.target.checked);setAccepted(event.target.checked&&Boolean(offer))}} disabled={info.offeredPlan==='CAMPAIGN'&&!offer} /><span>Accept <Link href="/termeni-si-conditii" target="_blank" rel="noopener noreferrer" className="underline">condițiile planului</Link> {offer?.freeUntilNotice?<>și <Link href="/legal/termeni#campanie-gratuita" className="underline" target="_blank" rel="noopener noreferrer">condițiile campaniei gratuite</Link>: fără obligație de plată; un tarif viitor necesită notificare cu minimum 30 de zile înainte și acordul meu expres.</>:info.offeredPlan} și <Link href="/legal/confidentialitate" target="_blank" rel="noopener noreferrer" className="underline">politica de confidențialitate</Link>.</span></label>
+        <SignupConsent offer={acceptedOffer} english={english} checked={terms} special={special}
+          onCheck={setTerms} onSpecial={setSpecial} busy={busy} />
       </>}
       <button type="submit" disabled={busy} className="btn-primary w-full">{busy ? 'Se procesează...' : info.existing ? 'Confirmă și continuă' : 'Creează contul și continuă'}</button>
       {info.existing && <Link href="/forgot-password" className="block text-center text-sm text-teal-700">Ai uitat parola?</Link>}

@@ -22,7 +22,7 @@ function fixture() {
 
 function matches(row, where) {
   return Object.entries(where).every(([key, value]) => {
-    if (key === 'billingStatus' && value?.in) return value.in.includes(row.billingStatus)
+    if (value?.in) return value.in.includes(row[key])
     return row[key] === value
   })
 }
@@ -56,7 +56,7 @@ const prisma = {
       throw error
     }
   },
-  business: { findUnique: async () => business },
+  business: { findUnique: async () => business, updateMany: tx.business.updateMany },
 }
 const mocks = {
   '@/lib/prisma': { prisma },
@@ -94,5 +94,22 @@ async function main() {
   assert.ok(period.paidAt instanceof Date)
   assert.equal(await reconcileIpayBusiness(business), 'confirmed')
   console.log('PASS: campaign invoice mismatch, atomic rollback and confirmed deposit')
+  enrollment = null
+  for (const orderStatus of [0, 6]) {
+    business = fixture()
+    const bank = mocks['@/lib/billing-ipay']
+    let finish
+    bank.getIpayInvoiceStatus = () => new Promise(resolve => { finish = resolve })
+    bank.isIpayInvoiceConfirmed = value => value.orderStatus === 2
+    bank.isIpayInvoiceTerminalFailure = value => value.orderStatus === 6
+    const earlier = reconcileIpayBusiness({ ...business })
+    bank.getIpayInvoiceStatus = async () => ({ orderStatus: 2 })
+    assert.equal(await reconcileIpayBusiness({ ...business }), 'confirmed')
+    finish({ orderStatus })
+    assert.equal(await earlier, 'confirmed')
+    assert.equal(business.billingIpayPaymentState, 'DEPOSITED')
+    assert.equal(business.billingStatus, 'PLATIT')
+  }
+  console.log('PASS: a late pending or declined response cannot downgrade a confirmed payment')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

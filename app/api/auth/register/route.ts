@@ -8,12 +8,17 @@ import { LaunchSignupError, launchSignupData } from '@/lib/launch-campaign'
 import { recordSignupFunnel } from '@/lib/signup-funnel'
 import { BUSINESS_CATEGORIES } from '@/lib/business-categories'
 import { canonicalCity } from '@/lib/romanian-cities'
+import { SIGNUP_TERMS_VERSION } from '@/lib/signup-agreement'
+import { saveSignupAcceptance, signupSelection } from '@/lib/signup-acceptance'
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(8, 'Parola trebuie să aibă minim 8 caractere').max(72).refine(value => Buffer.byteLength(value, 'utf8') <= 72, 'Parola este prea lungă.'),
   acceptLaunchTerms: z.boolean().optional(),
-  launchOfferVersion: z.string().optional(),
+  launchOfferVersion: z.string().max(200).optional(),
+  termsVersion: z.string().max(30).optional(),
+  acceptSpecialClauses: z.boolean().optional(),
+  locale: z.enum(['ro', 'en']).default('ro'),
   promoCode: z.string().trim().max(64).optional(),
   utmCampaign: z.string().trim().max(64).optional(),
   acceptSubscriptionTerms: z.boolean().optional(),
@@ -30,7 +35,8 @@ function provisionalSlug() { return 'afacere-' + randomBytes(6).toString('hex') 
 
 export async function POST(req: NextRequest) {
   if (req.headers.get('origin') !== req.nextUrl.origin) return NextResponse.json({ error: 'Reîncarcă pagina și încearcă din nou.' }, { status: 403 })
-  if (!(await rateLimit(`business-register:${getClientIp(req)}`, 5, 15 * 60_000)).allowed) return NextResponse.json({ error: 'Prea multe încercări. Revino în câteva minute.' }, { status: 429 })
+  const ip = getClientIp(req)
+  if (!(await rateLimit(`business-register:${ip}`, 5, 15 * 60_000)).allowed) return NextResponse.json({ error: 'Prea multe încercări. Revino în câteva minute.' }, { status: 429 })
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
@@ -48,25 +54,36 @@ export async function POST(req: NextRequest) {
 
   try {
   if (parsed.data.acceptSubscriptionTerms !== true) return NextResponse.json({ error: 'Acceptă termenii de utilizare și oferta afișată. Dacă pagina este mai veche, reîncarc-o.' }, { status: 400 })
-  const campaignData = await launchSignupData(parsed.data.promoCode,prisma,parsed.data.launchOfferVersion??'',parsed.data.planPriceVersion??'',parsed.data.plan)
-  if (campaignData.launchEnrollment && parsed.data.acceptLaunchTerms !== true) return NextResponse.json({ error: 'Confirmă condițiile ofertei de lansare.' }, { status: 400 })
-  if (!campaignData.launchEnrollment && parsed.data.acceptLaunchTerms) return NextResponse.json({ error: 'Oferta gratuită se aplică numai cu un cod promoțional valid. Reîncarcă pagina.' }, { status: 409 })
+  if (parsed.data.termsVersion !== SIGNUP_TERMS_VERSION) return NextResponse.json({ error: 'Termenii s-au actualizat. Reîncarcă pagina și verifică oferta.' }, { status: 409 })
+  if (!parsed.data.acceptSpecialClauses) return NextResponse.json({ error: 'Confirmă separat clauzele privind suspendarea, răspunderea și legea aplicabilă.' }, { status: 400 })
   const hashedPassword = await bcrypt.hash(password, 12)
-  // Nested creation is atomic: no ownerless business after a duplicate email.
-  await prisma.business.create({
-    data: {
-      name: campaignProfile?.name ?? 'Afacerea mea',
-      slug: provisionalSlug(),
-      category: campaignProfile?.category ?? 'SALON',
-      city: campaignProfile?.city,
-      publicListed: false,
-      onboardingStep: 1,
-      onboardingDone: false,
-      ...campaignData,
-      smsGatewayEnabled: true,
-      users: { create: { email, password: hashedPassword, role: 'OWNER', emailVerificationRequired: false } },
-    },
-  })
+  const { promoCode, launchOfferVersion, planPriceVersion, plan, locale, acceptLaunchTerms } = parsed.data
+  await prisma.$transaction(async tx => {
+    const campaignData = await launchSignupData(promoCode, tx, launchOfferVersion ?? '', planPriceVersion ?? '', plan)
+    const campaign = campaignData.launchEnrollment?.create
+    if (campaign && !acceptLaunchTerms) throw new LaunchSignupError('Confirmă condițiile ofertei de lansare.')
+    if (!campaign && acceptLaunchTerms) throw new LaunchSignupError('Oferta gratuită se aplică numai cu un cod promoțional valid. Reîncarcă pagina.', 409)
+    const business = await tx.business.create({
+      select: signupSelection,
+      data: {
+        name: campaignProfile?.name ?? 'Afacerea mea',
+        slug: provisionalSlug(),
+        category: campaignProfile?.category ?? 'SALON',
+        city: campaignProfile?.city,
+        publicListed: false,
+        onboardingStep: 1,
+        onboardingDone: false,
+        ...campaignData,
+        smsGatewayEnabled: true,
+        users: { create: { email, password: hashedPassword, role: 'OWNER', emailVerificationRequired: false } },
+      },
+    })
+    await saveSignupAcceptance(tx, business, 'DIRECT', {
+      locale, plan: campaign ? 'CAMPAIGN' : plan, campaign, promoCode,
+      monthlyMinor: Math.round(campaignData.billingAmount * 100),
+      priceVersion: (campaign ? launchOfferVersion : planPriceVersion) ?? '',
+    }, { ip, userAgent: req.headers.get('user-agent') ?? '' })
+  }, { timeout: 20000 })
 
   // Measurement must never turn a successfully created account into an error.
   try { await recordSignupFunnel('created', parsed.data.promoCode, parsed.data.utmCampaign) }

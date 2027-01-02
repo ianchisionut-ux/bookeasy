@@ -7,6 +7,7 @@ import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { onboardingHours } from '@/lib/onboarding-hours'
 import { canonicalCity } from '@/lib/romanian-cities'
+import { INVALID_PHONE, isPlausiblePhone } from '@/lib/contact-phone'
 import { BUSINESS_CATEGORIES, isAppointmentCategory, isAccommodationCategory } from '@/lib/business-categories'
 import { LaunchSignupError, activateLaunch, activateStandardSubscription, launchSignupData, lockLaunchBusiness } from '@/lib/launch-campaign'
 import {hasOpenPromotion} from '@/lib/promotion-campaigns'
@@ -19,7 +20,7 @@ const stepSchemas = {
   1: z.object({
     name: z.string().min(2),
     category: z.enum(BUSINESS_CATEGORIES).optional(),
-    contactPhone: z.string(),
+    contactPhone: z.string().trim().refine(isPlausiblePhone, INVALID_PHONE),
     city: z.string().min(1),
     address: z.string().optional(),
   }),

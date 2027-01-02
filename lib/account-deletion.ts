@@ -6,6 +6,7 @@ import { prisma } from './prisma'
 import { clientIdentity } from './client-profile'
 import { accountHash } from './session-revocation'
 import { encrypt } from './crypto'
+import { hasUnresolvedIpayPayment } from './billing-ipay'
 import { deleteR2File, r2Key } from './r2-storage'
 
 export type DeletionKind = 'CUSTOMER' | 'BUSINESS'
@@ -78,8 +79,14 @@ async function deleteBusiness(tx: Prisma.TransactionClient, target: DeletionTarg
   const actor = await tx.user.findUnique({ where: { id: target.userId } })
   if (!business || actor?.businessId !== businessId || actor.role !== 'OWNER') throw new DeletionError('Nu mai ai acces la această afacere.', 403)
   if (business.name !== target.confirmation) throw new DeletionError('Numele afacerii s-a schimbat. Reia confirmarea.')
+  if (hasUnresolvedIpayPayment(business)) throw new DeletionError('Plata BT iPay este în curs de verificare. Încearcă din nou după soluționarea plății.')
   const users = await tx.user.findMany({ where: { businessId }, select: { id: true } })
   const contracts = await tx.contractSignature.findMany({ where: { businessId } })
+  const reviews = await tx.$queryRaw<{decision:string}[]>`
+    SELECT * FROM "DpaReview" WHERE "businessId"=${businessId} ORDER BY "recordedAt", id`
+  const billingHistory = await tx.$queryRaw<unknown[]>`
+    SELECT * FROM "BillingModeChange" WHERE "businessId"=${businessId}
+      AND ("previousBillingStatus"='PLATIT' OR "previousInvoiceUrl" IS NOT NULL OR "previousInvoiceExternalId" IS NOT NULL)`
   const enrollment = await tx.launchEnrollment.findUnique({ where: { businessId }, include: { periods: true } })
   const periods = enrollment?.periods.filter(period => period.paidAt || period.invoiceUrl || period.invoiceExternalId) ?? []
   const subscription = await tx.subscription.findUnique({ where: { businessId } })
@@ -89,9 +96,24 @@ async function deleteBusiness(tx: Prisma.TransactionClient, target: DeletionTarg
     try { await new Stripe(process.env.STRIPE_SECRET_KEY, { timeout: 8000, maxNetworkRetries: 0 }).subscriptions.cancel(subscription.stripeSubscriptionId) }
     catch (error: any) { if (error?.code !== 'resource_missing') throw new DeletionError('Abonamentul nu a putut fi oprit. Contul nu a fost șters; încearcă din nou.') }
   }
-  if (contracts.length || periods.length || business.billingInvoiceUrl || business.billingPaidAt) {
+  // An ordinary registration or trial is not a reason to retain an account.
+  // Preserve the evidence inside the existing encrypted record before the FK
+  // cascades run. Never archive authentication codes, hashes or sessions.
+  if (contracts.length || reviews.some(r => r.decision === 'APPROVED') || periods.length || billingHistory.length ||
+      business.billingInvoiceUrl || business.billingInvoiceExternalId || business.billingPaidAt ||
+      business.billingStatus === 'PLATIT' || business.billingIpayPaymentState === 'DEPOSITED') {
+    const [signupAcceptance] = await tx.$queryRaw<unknown[]>`SELECT * FROM "SignupAcceptance" WHERE "businessId"=${businessId}`
+    const proofs = contracts.length ? await tx.$queryRaw<unknown[]>`
+      SELECT p.* FROM "ContractSignatureProof" p JOIN "ContractSignature" s ON s.id=p."contractId"
+      WHERE s."businessId"=${businessId}` : []
+    const deliveries = contracts.length ? await tx.$queryRaw<unknown[]>`
+      SELECT d.* FROM "ContractSignatureDelivery" d JOIN "ContractSignature" s ON s.id=d."contractId"
+      WHERE s."businessId"=${businessId}` : []
     const billing = Object.fromEntries(Object.entries(business).filter(([key]) => key.startsWith('billing') || key === 'id'))
-    const records = JSON.stringify({ encrypted: encrypt(JSON.stringify({ contracts, billing, periods, subscriptionId: subscription?.stripeSubscriptionId ?? null })) })
+    const records = JSON.stringify({ encrypted: encrypt(JSON.stringify({
+      contracts, proofs, deliveries, dpaReviews: reviews, signupAcceptance: signupAcceptance ?? null,
+      billing, billingHistory, periods, subscriptionId: subscription?.stripeSubscriptionId ?? null,
+    })) })
     const businessHash = accountHash(target.targetKey)
     await tx.$executeRaw`INSERT INTO "ClosedBusinessRecord" ("businessHash", "records") VALUES (${businessHash}, ${records}::jsonb)`
   }

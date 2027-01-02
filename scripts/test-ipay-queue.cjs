@@ -9,7 +9,7 @@ const businesses = Array.from({ length: 31 }, (_, index) => ({
   billingIpayInvoiceReference: `invoice-${index}`, billingIpayOrderId: `order-${index}`,
   billingIpayOrderNumber: `number-${index}`, billingIpayAmountMinor: 5000,
   billingIpayCurrency: 946, billingIpayPaymentState: 'REGISTERED',
-  billingIpayStartedAt: new Date(2026, 0, index + 1), billingIpayNextCheckAt: null,
+  billingIpayStartedAt: new Date(Date.now() - 60000 + index), billingIpayNextCheckAt: null,
 }))
 const seen = []
 function matches(row, where) {
@@ -25,6 +25,7 @@ function matches(row, where) {
 }
 const prisma = {
   business: {
+    findFirst: async ({ where }) => businesses.find(row => matches(row, where)),
     findMany: async ({ where, orderBy, take }) => {
       assert.equal(orderBy[0].billingIpayNextCheckAt.nulls, 'first')
       return businesses.filter(row => matches(row, where)).sort((a, b) => {
@@ -58,17 +59,29 @@ new Function('require', 'module', 'exports', code)(name => name in mocks ? mocks
 
 async function main() {
   const first = await moduleRef.exports.reconcileIpayInvoicePayments()
-  assert.equal(first.checked, 30)
-  assert.equal(seen.length, 30)
+  assert.equal(first.checked, 6)
+  assert.equal(first.pending, true)
+  assert.equal(seen.length, 6)
   assert.ok(businesses[0].billingIpayNextCheckAt instanceof Date)
   const firstDue = businesses[0].billingIpayNextCheckAt.getTime()
   // Model a slow previous batch: already checked invoices are due again.
   // PostgreSQL would sort NULL last unless the query explicitly asks for first.
-  for (const row of businesses.slice(0, 30)) row.billingIpayNextCheckAt = new Date(Date.now() - 1000)
+  for (const row of businesses.slice(0, 6)) row.billingIpayNextCheckAt = new Date(Date.now() - 1000)
   const second = await moduleRef.exports.reconcileIpayInvoicePayments()
-  assert.equal(second.checked, 30)
-  assert.equal(seen[30], 'business-30')
+  assert.equal(second.checked, 6)
+  assert.equal(seen[6], 'business-6')
   assert.ok(firstDue > Date.now(), 'pending reconciliation must preserve the next check')
+  for (const row of businesses) row.billingIpayNextCheckAt = new Date(Date.now() + 60000)
+  const cooldown = await moduleRef.exports.reconcileIpayInvoicePayments()
+  assert.equal(cooldown.checked, 0)
+  assert.equal(cooldown.pending, true)
+  for (const row of businesses) row.billingIpayPaymentState = 'DECLINED'
+  Object.assign(businesses[0], { billingIpayPaymentState: 'REGISTERING', billingIpayOrderId: null, billingIpayStartedAt: new Date(0) })
+  Object.assign(businesses[1], { billingIpayPaymentState: 'VERIFYING', billingIpayStartedAt: new Date(0), billingIpayNextCheckAt: null })
+  const review = await moduleRef.exports.reconcileIpayInvoicePayments()
+  assert.equal(review.pending, false)
+  assert.equal(businesses[0].billingIpayPaymentState, 'REVIEW_REQUIRED')
+  assert.equal(businesses[1].billingIpayPaymentState, 'REVIEW_REQUIRED')
   console.log('PASS iPay: NULL-first fairness and pending next-check preservation')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

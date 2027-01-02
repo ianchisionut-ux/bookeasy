@@ -161,18 +161,29 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
   const { id: businessId } = await params
 
-  const business = await prisma.business.findUnique({ where: { id: businessId } })
-  if (!business) return NextResponse.json({ error: 'Business-ul nu există.' }, { status: 404 })
-  if (hasUnresolvedIpayPayment(business)) return NextResponse.json({ error: 'Plata iPay este în curs. Verifică rezultatul înainte de a șterge afacerea.' }, { status: 409 })
-  const signedContracts = await prisma.contractSignature.count({ where: { businessId } })
-  if (signedContracts) return NextResponse.json({ error: 'Businessul are contracte semnate. Arhivează documentele contractuale înainte de ștergerea definitivă a contului.' }, { status: 409 })
-
-  const users = await prisma.user.findMany({ where: { businessId } })
-  const userIds = users.map((u) => u.id)
-
   try {
-    await prisma.$transaction(
+    const blocked = await prisma.$transaction(
       async (tx) => {
+        // Same lock as signing and DPA review. The Superadmin shortcut has no
+        // archival step, so financial and signed records require owner closure.
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${businessId} FOR UPDATE`
+        const business = await tx.business.findUnique({ where: {id: businessId} })
+        if (!business) return NextResponse.json({error:'Afacerea nu există.'},{status:404})
+        if (hasUnresolvedIpayPayment(business)) return NextResponse.json({error:'Plata iPay este în curs. Verifică rezultatul înainte de a șterge afacerea.'},{status:409})
+        const [history] = await tx.$queryRaw<{protected:boolean}[]>`
+          SELECT EXISTS (SELECT 1 FROM "ContractSignature" WHERE "businessId"=${businessId})
+            OR EXISTS (SELECT 1 FROM "DpaReview" WHERE "businessId"=${businessId} AND "decision"='APPROVED')
+            OR EXISTS (SELECT 1 FROM "Subscription" WHERE "businessId"=${businessId})
+            OR EXISTS (SELECT 1 FROM "LaunchBillingPeriod" p JOIN "LaunchEnrollment" e ON e.id=p."enrollmentId"
+              WHERE e."businessId"=${businessId} AND (p."paidAt" IS NOT NULL OR p."invoiceUrl" IS NOT NULL OR p."invoiceExternalId" IS NOT NULL))
+            OR EXISTS (SELECT 1 FROM "BillingModeChange" WHERE "businessId"=${businessId} AND
+              ("previousBillingStatus"='PLATIT' OR "previousInvoiceUrl" IS NOT NULL OR "previousInvoiceExternalId" IS NOT NULL)) AS "protected"`
+        if (history?.protected !== false || business.billingInvoiceUrl || business.billingInvoiceExternalId || business.billingPaidAt ||
+            business.billingStatus === 'PLATIT' || business.billingIpayPaymentState === 'DEPOSITED') {
+          return NextResponse.json({error:'Există documente, un abonament sau un istoric de facturare. Titularul trebuie să închidă contul din Setări pentru arhivarea dovezilor.'},{status:409})
+        }
+        const users = await tx.user.findMany({where:{businessId},select:{id:true}})
+        const userIds = users.map(u=>u.id)
         // token-urile de parolă trebuie șterse ÎNAINTE de useri, altfel constrângerea
         // de cheie străină blochează întreaga ștergere
         await tx.passwordResetToken.deleteMany({ where: { userId: { in: userIds } } })
@@ -203,14 +214,15 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
         await tx.workingHours.deleteMany({ where: { businessId } })
         await tx.channel.deleteMany({ where: { businessId } })
         await tx.subscription.deleteMany({ where: { businessId } })
-        await tx.user.deleteMany({ where: { businessId } })
+        await tx.user.updateMany({where:{businessId,role:'SUPER_ADMIN'},data:{businessId:null}})
+        await tx.user.deleteMany({ where: { businessId,role:{not:'SUPER_ADMIN'} } })
         await tx.business.delete({ where: { id: businessId } })
       },
       { timeout: 20000 } // implicit Prisma e 5s — insuficient pentru businessuri cu multe rezervări/recenzii
     )
-  } catch (err: any) {
-    console.error('Eroare la ștergerea business-ului:', err)
-    return NextResponse.json({ error: `Ștergerea a eșuat: ${err.message ?? 'eroare necunoscută'}` }, { status: 500 })
+    if (blocked) return blocked
+  } catch {
+    return NextResponse.json({error:'Ștergerea a eșuat. Verifică starea afacerii înainte de a reîncerca.'},{status:500})
   }
 
   return NextResponse.json({ success: true })

@@ -87,7 +87,7 @@ function validatePaymentUrl(value: unknown, merchant: IpayMerchant) {
     throw new Error('BT iPay nu a returnat un URL de plată valid.')
   }
   const expectedHost = merchant.live ? 'ecclients.btrl.ro' : 'ecclients-sandbox.btrl.ro'
-  if (parsed.protocol !== 'https:' || parsed.hostname !== expectedHost || !parsed.pathname.startsWith('/payment/')) {
+  if (parsed.protocol !== 'https:' || parsed.host !== expectedHost || parsed.username || parsed.password || !parsed.pathname.startsWith('/payment/')) {
     throw new Error('URL-ul de plată nu aparține mediului BT iPay configurat.')
   }
   return parsed.href

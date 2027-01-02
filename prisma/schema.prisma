@@ -206,6 +206,9 @@ model Business {
   subscription       Subscription?
   missedMessageAlerts MissedMessageAlert[]
   contractSignatures ContractSignature[]
+  signingChallenges  ContractSigningChallenge[]
+  signupAcceptance   SignupAcceptance?
+  dpaReviews         DpaReview[]
   fitnessClients     FitnessMember[]
   launchEnrollment   LaunchEnrollment?
   guideSeen          GuideSeen?
@@ -243,8 +246,79 @@ model ContractSignature {
   providerIp           String?
   providerUserAgent    String?
 
+  proofs               ContractSignatureProof[]
+  deliveries           ContractSignatureDelivery[]
+
+  @@index([businessId, type, providerSignedAt(sort: Desc)], map: "ContractSignature_completed_idx")
   @@index([businessId, type, customerSignedAt])
   @@unique([businessId, type, documentHash])
+}
+
+model ContractSigningChallenge {
+  scope       String   @id
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  challengeId String   @unique
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int      @default(0)
+
+  @@index([expiresAt])
+  @@index([businessId])
+}
+
+model ContractSignatureProof {
+  contractId String
+  contract   ContractSignature @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  party      String
+  evidence   Json
+  seal       String
+  recordedAt DateTime          @default(now())
+
+  @@id([contractId, party])
+}
+
+model ContractSignatureDelivery {
+  id                String            @id
+  contractId        String
+  contract          ContractSignature @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  party             String
+  providerMessageId String?
+  state             String
+  attemptedAt       DateTime          @default(now())
+
+  @@index([contractId, attemptedAt])
+}
+
+model SignupAcceptance {
+  businessId   String   @id
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  ownerId      String
+  ownerEmail   String
+  businessName String
+  source       String
+  acceptedAt   DateTime @default(now()) @db.Timestamptz(3)
+  ip           String
+  userAgent    String
+  termsVersion String
+  termsText    String
+  offer        Json
+  statement    String
+  checksum     String
+}
+
+model DpaReview {
+  id         String    @id
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorId    String
+  decision   String
+  party      String
+  reference  String
+  signedOn   DateTime? @db.Date
+  recordedAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([businessId, recordedAt(sort: Desc)], map: "DpaReview_recent_idx")
 }
 
 enum BillingStatus {

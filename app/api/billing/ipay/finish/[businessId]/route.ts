@@ -28,15 +28,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ busi
     for (const delayMs of RETRY_DELAYS_MS) {
       if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs))
       business = await loadIpayBusiness(businessId)
+      if (business?.billingIpayOrderId !== orderId) return resultPage(false, 'Încercarea de plată s-a schimbat.')
       const state = await reconcileIpayBusiness(business)
       if (state === 'confirmed') return resultPage(true, 'Factura BookEasy a fost plătită cu succes.')
       if (state === 'declined') return resultPage(false, 'Plata a fost refuzată. Poți reveni în cont și încerca din nou.')
       if (state === 'stale') return resultPage(false, 'Factura s-a modificat și plata nu poate fi asociată documentului curent.')
     }
-    return pendingPage(req.nextUrl.pathname + req.nextUrl.search)
+    return pendingPage(req)
   } catch (error) {
     console.error(`[billing-ipay:${businessId}] Verificarea plății a eșuat:`, error instanceof Error ? error.message : error)
-    return pendingPage(req.nextUrl.pathname + req.nextUrl.search)
+    return pendingPage(req)
   }
 }
 
@@ -53,6 +54,7 @@ function response(body: string, status: number, headers: Record<string, string> 
       'Cache-Control': 'private, no-store',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
       'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
       ...headers,
     },
   })
@@ -62,11 +64,18 @@ function resultPage(ok: boolean, message: string) {
   return response(html(message, ok ? '#087443' : '#b42318', ok ? '✓' : '✕'), ok ? 200 : 400)
 }
 
-function pendingPage(retryUrl: string) {
-  const safeRetryUrl = retryUrl.replace(/[\u0000-\u001f\u007f]/g, '')
+function pendingPage(req: NextRequest) {
+  // Bound browser polling. Long-running checks belong to the background queue.
+  const search = req.nextUrl.searchParams
+  if (search.has('rechecked')) {
+    return response(html('Plata este în curs de verificare. Poți închide această pagină și verifica starea în cont. Nu plăti din nou.', '#172033', '⏳'), 202)
+  }
+  const params = new URLSearchParams({
+    orderId: search.get('orderId') ?? '', token: search.get('token') ?? '', rechecked: '1',
+  })
   return response(
     html('Banca procesează confirmarea. Pagina se verifică din nou automat.', '#172033', '⏳'),
     202,
-    { Refresh: `3; url=${safeRetryUrl}` },
+    { Refresh: `5; url=${req.nextUrl.pathname}?${params}` },
   )
 }
