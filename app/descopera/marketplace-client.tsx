@@ -559,17 +559,6 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
         )}
       </section>
 
-      <section className="marketplace-container marketplace-how-it-works" aria-labelledby="marketplace-how-title">
-        <div className="marketplace-how-heading">
-          <p className="marketplace-kicker">Cum funcționează</p>
-          <h2 id="marketplace-how-title" className="marketplace-section-title">De la căutare la rezervare</h2>
-        </div>
-        <div className="marketplace-steps">
-          <div><span className="marketplace-step-number">01</span><strong>Cauți</strong><p>Scrie numele unui serviciu și alege orașul.</p></div>
-          <div><span className="marketplace-step-number">02</span><strong>Alegi</strong><p>Verifică durata, prețul și orele disponibile.</p></div>
-          <div><span className="marketplace-step-number">03</span><strong>Rezervi</strong><p>Alege ora și completează datele de contact.</p></div>
-        </div>
-      </section>
       <ClientInstallBanner />
     </main>
   )
