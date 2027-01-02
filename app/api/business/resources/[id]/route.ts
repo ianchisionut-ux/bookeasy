@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
 import { z } from 'zod'
 import { ensureVenueService, venueServiceId } from '@/lib/venue-services'
+import { roomMutation } from '../rooms'
+import type { RoomSession } from '@/lib/room-catalog'
 
 const schema = z.object({
   name: z.string().min(1).optional(),
@@ -21,6 +23,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const { id } = await params
   const businessId = (session as any).businessId
+  const stay = await roomMutation(req, session as RoomSession, 'edit', id)
+  if (stay) return stay
   const owned = await assertOwnership(id, businessId)
   if (!owned) return NextResponse.json({ error: 'not found' }, { status: 404 })
 
@@ -41,6 +45,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
   const { id } = await params
   const businessId = (session as any).businessId
+  const stay = await roomMutation(req, session as RoomSession, 'delete', id)
+  if (stay) return stay
   const owned = await assertOwnership(id, businessId)
   if (!owned) return NextResponse.json({ error: 'not found' }, { status: 404 })
 

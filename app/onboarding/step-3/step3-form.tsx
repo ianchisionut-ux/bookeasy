@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { isAccommodationCategory, isAppointmentCategory, offerLabel, type BusinessCategory } from '@/lib/business-categories'
+import { useInterfaceLanguage } from '@/lib/interface-language'
 
 type Item = { id?: string; name: string; durationMin?: string; price?: string; capacity?: string; inactive?: boolean }
 
@@ -15,6 +16,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
   category: BusinessCategory; saved: Item[]; initialShowPrices: boolean; canReactivate: boolean
 }) {
   const router = useRouter()
+  const { english } = useInterfaceLanguage()
   const isSalon = isAppointmentCategory(category)
   const offer = offerLabel(category)
   const [items, setItems] = useState<Item[]>([])
@@ -77,9 +79,16 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
     return (
       <Card>
         <OnboardingProgress step={3} />
-        <h1 className="mb-3 text-2xl font-bold tracking-tight">Cereri de cazare</h1>
-        <p className="ui-muted text-sm leading-relaxed">Oaspeții aleg data sosirii, data plecării și numărul de persoane. Îți pot trimite cererea prin SMS la numărul de contact din profil sau te pot suna.</p>
-        <p className="mt-4 text-sm leading-relaxed">Verifici disponibilitatea și confirmi direct cu oaspetele tariful și sejurul. Cererea nu blochează automat camere în calendar.</p>
+        <h1 className="mb-3 text-2xl font-bold tracking-tight">{english ? 'Stay requests' : 'Cereri de cazare'}</h1>
+        <p className="ui-muted text-sm leading-relaxed">{english
+          ? 'Guests select their dates and party size. They can call you or send their request by text.'
+          : 'Oaspeții aleg perioada și numărul de persoane. Te pot suna sau îți pot trimite cererea prin SMS.'}</p>
+        <p className="mt-4 text-sm leading-relaxed">{english
+          ? 'After setup, go to Rooms in your dashboard to add rooms, guest capacity and nightly rates.'
+          : 'După configurare, intră în Camere din panoul de administrare pentru a adăuga camere, capacități și tarife pe noapte.'}</p>
+        <p className="mt-4 text-sm leading-relaxed">{english
+          ? 'Requests do not hold a room. After confirming dates and the rate with the guest, add the stay under Front desk & stays.'
+          : 'Cererea nu blochează camera. După ce confirmi perioada și tariful cu oaspetele, adaugă sejurul în Recepție și cazare.'}</p>
         <div className="mt-6 flex flex-wrap justify-between gap-2">
           <Button variant="secondary" onClick={() => router.push('/onboarding/step-2')}>Înapoi</Button>
           <Button onClick={handleSubmit} disabled={loading}>{loading ? 'Se salvează…' : 'Continuă'}</Button>

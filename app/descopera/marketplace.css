@@ -252,6 +252,17 @@
   margin-inline: -5px;
 }
 .marketplace-when { justify-content: safe center; }
+.marketplace-stay-dates {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding-block: 8px;
+  color: var(--foreground-muted);
+  font-size: .875rem;
+}
+.marketplace-stay-dates svg { flex: none; color: var(--accent); }
 .marketplace-when-label { display: none; }
 .marketplace-when-chip, .marketplace-filter-chip, .marketplace-favorites-filter {
   flex: none;
@@ -419,6 +430,8 @@
 .marketplace-empty h3 { font-size: 1.2rem; margin-block: 12px 6px; font-weight: 650; }
 .marketplace-empty p { max-width: 26rem; margin: auto; font-size: .92rem; color: var(--foreground-muted); }
 .marketplace-reset-button { margin-top: 20px; padding-inline: 16px; }
+.marketplace-stay-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 20px; margin-top: 20px; }
+.marketplace-stay-actions .marketplace-reset-button { margin-top: 0; }
 
 @media (min-width: 35rem) {
   .marketplace-hero-art { right: 0; }

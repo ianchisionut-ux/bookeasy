@@ -445,9 +445,23 @@ async function testReschedulePage() {
       return where.id === 'old' && where.confirmationRequestToken === token ? { id: 'old' } : null
     } },
   }
+  const stay = load('lib/stay-rooms.ts', { './room-catalog': load('lib/room-catalog.ts') })
+  const room = { id: 'secret-id', name: '  Studio   verde ', capacity: 2, basePrice: { toString: () => '199.95' } }
+  const publicRoom = { title: 'Studio verde', capacity: 2, nightlyBani: 19995 }
+  const hidden = { ...publicRoom, nightlyBani: null }
+  assert.deepEqual(stay.publicStayRooms([{ ...room, get basePrice() { throw Error('private price read') } }], false), [hidden])
+  for (const basePrice of [null, 'NaN', '0', '-4', '1000000', '50.005']) {
+    assert.deepEqual(stay.publicStayRooms([{ ...room, basePrice }], true), [hidden])
+  }
+  for (const capacity of [null, 0, 1.5, 1001]) {
+    assert.deepEqual(stay.publicStayRooms([{ ...room, capacity }], true), [])
+  }
+  let roomData
   const page = load('app/[slug]/rezerva/page.tsx', {
     '@/lib/dpa-status': { dpaStatus: async () => ({ allowed: true }) },
-    './stay-inquiry': () => 'STAY_INQUIRY', '@/lib/public-booking-dates': load('lib/public-booking-dates.ts'),
+    './stay-inquiry': ({rooms}) => { roomData = rooms; return 'STAY_INQUIRY' },
+    '@/lib/public-booking-dates': load('lib/public-booking-dates.ts'),
+    '@/lib/stay-rooms': stay,
     '@/lib/cnas': { getCnasOptions: async () => null },
     '@/lib/public-booking-services': load('lib/public-booking-services.ts', { './business-categories': load('lib/business-categories.ts'), './venue-services': {} }),
     '@/lib/hero-image-position': load('lib/hero-image-position.ts'),
@@ -474,10 +488,20 @@ async function testReschedulePage() {
   assert.doesNotMatch(await render({}), /GOOGLE_AUTH/)
   for (const type of load('lib/business-categories.ts').ACCOMMODATION_CATEGORIES) {
     business.category = type
+    business.resources = []
     const inquiry = await render({})
     assert.match(inquiry, /STAY_INQUIRY/)
     assert.doesNotMatch(inquiry, /NEW_FORM|GOOGLE_AUTH|MOVE_FORM/)
+    assert.deepEqual(roomData, [])
+    business.resources = [room]
+    business.showServicePrices = false
+    await render({})
+    assert.deepEqual(roomData, [hidden])
+    business.showServicePrices = true
+    await render({})
+    assert.deepEqual(roomData, [publicRoom])
   }
+  console.log('PASS stay inquiry projects only public room details and valid nightly rates in bani')
   console.log('PASS all lodging categories open an availability request instead of a time slot')
   console.log('PASS reschedule pages never offer an account redirect or silently start a new booking')
 }

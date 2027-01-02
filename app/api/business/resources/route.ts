@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
 import { z } from 'zod'
 import { ensureVenueService } from '@/lib/venue-services'
+import { roomMutation } from './rooms'
+import type { RoomSession } from '@/lib/room-catalog'
 
 const schema = z.object({
   name: z.string().min(1),
@@ -15,6 +17,8 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
 
   const businessId = (session as any).businessId
+  const stay = await roomMutation(req, session as RoomSession, 'create')
+  if (stay) return stay
   const body = await req.json()
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })

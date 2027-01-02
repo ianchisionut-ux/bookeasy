@@ -106,15 +106,15 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
             <Image src={business.heroImageUrl} unoptimized={business.heroImageUrl.startsWith('/api/storage/public/')} alt={business.name} fill sizes="(min-width: 1200px) 1152px, 100vw" className="object-cover" style={heroImageStyle(business.heroImagePosition)} priority quality={95} />
           )}
           {business.heroImageUrl
-            ? <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,#0F2942FA_0%,#0F2942C9_58%,#0F294233_100%)] sm:bg-[linear-gradient(90deg,#0F2942F5_0%,#0F2942C9_40%,#0F29420A_90%)]" />
+            ? <div aria-hidden className="absolute inset-0 bg-[linear-gradient(0deg,#081827C9_0%,#08182791_38%,#08182747_61%,transparent_88%)] sm:bg-[radial-gradient(ellipse_72%_119%_at_0%_85%,#081827D4_0%,#08182799_39%,#08182740_69%,transparent_100%)]" />
             : <div aria-hidden className="absolute -right-20 -top-20 size-80 rotate-45 rounded-[40%] border-[52px] opacity-30 shadow-[0_0_0_24px_#0f2942,0_0_0_58px_#ffffff20] sm:-top-36 sm:size-[530px] sm:border-[78px]" style={{ borderColor: business.brandColor || 'var(--brand-teal)' }} />}
           <div className={`relative flex max-w-2xl flex-col justify-end p-4 text-white sm:p-8 lg:p-10 ${business.heroImageUrl ? 'min-h-[280px] sm:min-h-[360px]' : 'min-h-[210px] sm:min-h-[250px]'}`}>
             <div className="flex items-center gap-3">
               {!business.heroImageUrl && <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 bg-white/10 text-lg font-bold">{initials}</span>}
               <p className="rounded-full border border-white/20 bg-[#0F2942]/55 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">{CATEGORY_LABEL[business.category]}</p>
             </div>
-            <h1 translate="no" className="mt-3 text-balance text-3xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{business.name}</h1>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-white/95">
+            <h1 translate="no" className="mt-3 text-balance text-3xl font-bold leading-tight tracking-tight [text-shadow:0_1px_6px_#0009] [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{business.name}</h1>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-white [text-shadow:0_1px_4px_#000c]">
               {(business.address || business.city) && <span className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin size={16} className="shrink-0" />{business.address ?? business.city}</span>}
               {business.rating && <span className="flex items-center gap-1.5"><Star size={15} fill="#facc15" color="#facc15" />{business.rating.toString()} · {business.reviewCount ?? 0} recenzii</span>}
             </div>
@@ -122,7 +122,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               {(canBook || isStay) && <a href={isStay ? `/${slug}/rezerva` : '#rezervare'} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-bold text-[var(--brand-ink)] transition-colors hover:bg-[var(--accent-soft)] sm:w-auto">
                 <CalendarCheck2 size={17} /> {bookingLabel} <ArrowRight size={16} />
               </a>}
-              {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-medium text-white backdrop-blur transition hover:bg-white/20 sm:text-sm"><Phone size={15} /> Sună acum</a>}
+              {business.contactPhone && <a href={`tel:${business.contactPhone}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/30 bg-black/35 px-3 py-2.5 text-xs font-medium text-white backdrop-blur transition hover:bg-black/50 sm:text-sm"><Phone size={15} /> Sună acum</a>}
               {!preview && canBook && <ShareBookingLink businessName={business.name} url={`${SITE_URL}/${encodeURIComponent(business.slug)}/rezerva`} />}
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { isBookingConflict } from '@/lib/booking-conflict'
+import { isAccommodationCategory } from '@/lib/business-categories'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
@@ -32,6 +33,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json()
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+  // Old appointments can still be closed or cancelled after switching to lodging.
+  const becomesActive = parsed.data.status && ['PENDING', 'CONFIRMED'].includes(parsed.data.status) && !['PENDING', 'CONFIRMED'].includes(owned.status)
+  if (isAccommodationCategory(owned.business.category) && (
+    becomesActive ||
+    (parsed.data.resourceId !== undefined && parsed.data.resourceId !== owned.resourceId) ||
+    (parsed.data.startAt !== undefined && Date.parse(parsed.data.startAt) !== owned.startAt.getTime()) ||
+    (parsed.data.endAt !== undefined && Date.parse(parsed.data.endAt) !== owned.endAt.getTime())
+  )) return NextResponse.json({ error: 'Gestionează sejururile în Recepție și cazare.' }, { status: 409 })
 
   const [staff, resource] = await Promise.all([
     parsed.data.staffId ? prisma.staff.findFirst({ where: { id: parsed.data.staffId, businessId, active: true } }) : null,
@@ -86,7 +95,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     parsed.data.endAt = newEnd.toISOString()
   }
 
-  const becomesActive = parsed.data.status && ['PENDING', 'CONFIRMED'].includes(parsed.data.status) && !['PENDING', 'CONFIRMED'].includes(owned.status)
   if (becomesActive) {
     const activeStart = parsed.data.startAt ? new Date(parsed.data.startAt) : owned.startAt
     const activeEnd = parsed.data.endAt ? new Date(parsed.data.endAt) : owned.endAt

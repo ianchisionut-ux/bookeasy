@@ -33,6 +33,7 @@ function fixture(failure, category = 'CLINICA') {
   const prisma = {
     business: { findUnique: async ({ where }) => where.id === businessId ? { category } : null },
     service: { findFirst: async ({ where }) => ({
+      business: { category },
       id: where.id, durationMin: 30, type: where.id === 'venue-service-room1' ? 'VENUE_RENTAL' : 'APPOINTMENT',
     }) },
     resource: { findFirst: async ({ where }) => {
@@ -110,6 +111,7 @@ function fixture(failure, category = 'CLINICA') {
     },
   }
   const route = load('app/api/business/bookings/route.ts', {
+    '@/lib/business-categories': load('lib/business-categories.ts'),
     '@/lib/dpa-status': { mayTakeBooking: async () => failure !== 'no-dpa' },
     zod: require('zod'),
     'next/server': {
@@ -148,6 +150,11 @@ function fixture(failure, category = 'CLINICA') {
 }
 
 async function main() {
+  for (const repeat of [{}, { recurrence }]) {
+    const hotel = fixture(null, 'HOTEL')
+    assert.equal((await hotel.submit({ ...newContact, resourceId: 'room1', ...repeat })).status, 409)
+    assert.deepEqual(hotel.writes, [])
+  }
   const paused = fixture('no-dpa')
   const baseline = structuredClone(paused.state)
   for (const repeat of [{}, { recurrence }]) {

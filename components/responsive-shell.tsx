@@ -200,7 +200,9 @@ export function ResponsiveShell({
     .filter((item) => pathname === item.href || pathname?.startsWith(item.href + '/'))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
 
-  const dashboardMobileOrder = ['/dashboard/calendar', '/dashboard/programari', '/dashboard/clienti', '/dashboard/mesaje']
+  const dashboardMobileOrder = displayNavItems.some(item => item.href === '/dashboard/cazare')
+    ? ['/dashboard/cazare', '/dashboard/servicii', '/dashboard/mesaje', '/dashboard/setari']
+    : ['/dashboard/calendar', '/dashboard/programari', '/dashboard/clienti', '/dashboard/mesaje']
   const dashboardMobileItems = dashboardMobileOrder
     .map((href) => displayNavItems.find((item) => item.href === href))
     .filter((item): item is (typeof displayNavItems)[number] => Boolean(item))

@@ -1,3 +1,6 @@
+import { redirect } from 'next/navigation'
+import { isAccommodationCategory } from '@/lib/business-categories'
+import { canManageRooms, type RoomSession } from '@/lib/room-catalog'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { calculateAdaptiveSlotStep } from '@/lib/availability'
@@ -34,6 +37,8 @@ export default async function CalendarPage() {
       resources: { select: { id: true, name: true } },
     },
   }), isPlatformSmsReady()])
+
+  if (isAccommodationCategory(business?.category) && canManageRooms(session as RoomSession)) redirect('/dashboard/cazare')
 
   const isMultiPractitioner = business?.category !== 'FITNESS' && (business?.teamSize ?? 1) > 1
   const showCnas = business?.category === 'CLINICA' && (await clinicAccess(session))?.businessId === businessId

@@ -1,4 +1,5 @@
 import { isBookingConflict } from '@/lib/booking-conflict'
+import { isAccommodationCategory } from '@/lib/business-categories'
 import { mayTakeBooking } from '@/lib/dpa-status'
 import { after, NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
@@ -172,7 +173,7 @@ export async function POST(req: NextRequest) {
   }
 
   const [service, customer, practitioner, staff, resource] = await Promise.all([
-    prisma.service.findFirst({ where: { id: parsed.data.serviceId, businessId, active: true } }),
+    prisma.service.findFirst({ where: { id: parsed.data.serviceId, businessId, active: true }, include: { business: { select: { category: true } } } }),
     parsed.data.customerId ? prisma.customer.findFirst({ where: { id: parsed.data.customerId, businessId } }) : null,
     parsed.data.practitionerId
       ? prisma.practitioner.findFirst({ where: { id: parsed.data.practitionerId, businessId, active: true } })
@@ -181,6 +182,9 @@ export async function POST(req: NextRequest) {
     parsed.data.resourceId ? prisma.resource.findFirst({ where: { id: parsed.data.resourceId, businessId } }) : null,
   ])
   if (!service) return NextResponse.json({ error: 'Serviciul selectat nu este disponibil.' }, { status: 404 })
+  if (isAccommodationCategory(service.business.category)) {
+    return NextResponse.json({ error: 'Adaugă sejurul în Recepție și cazare.' }, { status: 409 })
+  }
   if (parsed.data.customerId && !customer) return NextResponse.json({ error: 'Clientul selectat nu a fost găsit.' }, { status: 404 })
   if (parsed.data.practitionerId && !practitioner) return NextResponse.json({ error: 'Profilul selectat nu este disponibil.' }, { status: 404 })
   if (parsed.data.staffId && !staff) return NextResponse.json({ error: 'Membrul selectat nu este disponibil.' }, { status: 404 })

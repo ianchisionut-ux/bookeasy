@@ -8,7 +8,8 @@ import { ResponsiveShell } from '@/components/responsive-shell'
 import { BusinessPublicLinksButton } from '@/components/business-public-links-button'
 import { canPreviewBusiness } from '@/lib/business-preview'
 import { ExitBusinessAccessButton } from '@/components/exit-business-access-button'
-import { bookingTerminology, isPatientCategory, practitionerLabel } from '@/lib/business-categories'
+import { bookingTerminology, isAccommodationCategory, isPatientCategory, practitionerLabel } from '@/lib/business-categories'
+import { canManageRooms, type RoomSession } from '@/lib/room-catalog'
 import { refreshLaunchIfDue } from '@/lib/launch-campaign'
 import Link from 'next/link'
 import { unreadGuideCount } from '@/lib/usage-guide'
@@ -118,12 +119,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const [guideUnread,supportUnread,agreement] = businessId ? await Promise.all([unreadGuideCount(businessId),helpUnreadCount(businessId),dpaStatus(businessId)]) : [0,0,undefined] as const
+  const host = isAccommodationCategory(category) && canManageRooms(session as RoomSession)
   const navItems = [
-    ...NAV_ITEMS.slice(0, 3),
+    ...(host ? [
+      { href: '/dashboard/cazare', label: 'Recepție și cazare', icon: 'calendar' },
+      { href: '/dashboard/servicii', label: 'Camere', icon: 'servicii' },
+      NAV_ITEMS[1],
+    ] : NAV_ITEMS.slice(0, 3)),
     ...(category === 'FITNESS' ? [{ href: '/dashboard/fitness', label: 'Fitness & coaching', icon: 'fitness' }] : []),
     ...(category === 'CLINICA' ? [{ href: '/dashboard/cnas', label: 'CNAS', icon: 'cnas' }] : []),
-    ...(category !== 'FITNESS' && teamSize > 1 ? [{ href: '/dashboard/medici', label: practitionerLabel(category).plural, icon: 'medici' }] : []),
-    ...NAV_ITEMS.slice(3),
+    ...(!host && category !== 'FITNESS' && teamSize > 1 ? [{ href: '/dashboard/medici', label: practitionerLabel(category).plural, icon: 'medici' }] : []),
+    ...NAV_ITEMS.slice(3).filter(item => !host || !['/dashboard/clienti', '/dashboard/statistici'].includes(item.href)),
   ].map((item) => ({
       ...item,
       badge:

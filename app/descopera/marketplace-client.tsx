@@ -13,7 +13,7 @@ import './marketplace.css'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
-import { canonicalCategory, isAccommodationCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
+import { ACCOMMODATION_CATEGORIES, canonicalCategory, isAccommodationCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, Car, PawPrint, Hotel, House, Building2, TentTree, Castle, GraduationCap, Heart, LayoutGrid, ListFilter, Map as MapIcon, MapPin, Menu, Navigation, Search, UserRound, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
 import { heroImageStyle } from '@/lib/hero-image-position'
 
@@ -99,11 +99,11 @@ const SEARCH_ALIASES: Record<string, string> = {
   CLINICA: 'clinic medical health doctor', PSIHOLOGIE: 'therapy psychology counselling therapist',
   FITNESS: 'gym training', SPORT_BAZE: 'sport sports court tennis football', LOC_JOACA: 'playground children play kids',
   SERVICE_AUTO: 'car repair garage mechanic', DETAILING_AUTO: 'car detailing wash',
-  HOTEL: 'hotel stay accommodation', VILA: 'villa stay accommodation', CABANA: 'cabin chalet stay accommodation',
-  PENSIUNE: 'guest house guesthouse accommodation', VETERINAR: 'vet veterinary pets', GROOMING: 'pet grooming dog',
+  HOTEL: 'hoteluri hotels stay accommodation', VILA: 'vile villas stay accommodation', CABANA: 'cabane cabins chalet stay accommodation',
+  PENSIUNE: 'pensiuni guest houses guesthouses stay accommodation', VETERINAR: 'vet veterinary pets', GROOMING: 'pet grooming dog',
   NAILS: 'manichiură pedichiură nails manicure pedicure', LASHES: 'extensii gene lashes eyelashes', MAKE_UP: 'make-up makeup make up',
   COAFURA_FRIZERIE: 'barber barbershop tuns coafor frizer hairdresser hair salon haircut',
-  EVENT_VENUE: 'sală eveniment event venue wedding', APARTAMENT: 'închiriere apartamente apartment stay accommodation', KINETOTERAPIE: 'kineto physiotherapy physical therapy',
+  EVENT_VENUE: 'sală eveniment event venue wedding', APARTAMENT: 'închiriere apartamente apartments stay accommodation', KINETOTERAPIE: 'kineto physiotherapy physical therapy',
 }
 const CATEGORY_ORDER: string[] = PUBLIC_CATEGORY_GROUPS.flatMap((group) => [...group.categories])
 function categoryRank(value: string) {
@@ -339,6 +339,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
       if (city !== 'ALL' && (!business.city || normalizeCity(business.city) !== normalizeCity(city))) return []
       if (favoritesOnly && !favorites.includes(business.slug)) return []
       const type = canonicalCategory(business.category)
+      // Stays never have hourly slots, including while availability is loading.
+      if (when !== 'ANY' && isAccommodationCategory(type)) return []
       const group = PUBLIC_CATEGORY_GROUPS.find(item => item.categories.some(value => value === type))
       const offers = matchOffers(terms, [
         group?.label ?? null, SEARCH_ALIASES[type] ?? null,
@@ -361,7 +363,13 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
     }
     return counts
   }, [baseVisible])
-  const shownGroups = PUBLIC_CATEGORY_GROUPS.filter((group) => (groupCounts[group.id] ?? 0) > 0 || group.id === activeGroup)
+  // Keep the lodging catalogue discoverable even before the first local listing.
+  // Searches, favourites and appointment times still show only real matches.
+  const browseStays = !favoritesOnly && !query.trim() && when === 'ANY'
+  const inStays = activeGroup === 'accommodation'
+  const shownGroups = PUBLIC_CATEGORY_GROUPS.filter((group) =>
+    (groupCounts[group.id] ?? 0) > 0 || group.id === activeGroup || (browseStays && group.id === 'accommodation')
+  ).sort((a, b) => Number(b.id === 'accommodation') - Number(a.id === 'accommodation'))
   const visible = useMemo(() => baseVisible.filter((business) =>
     (activeGroup === 'ALL' || groupForCategory(business.category) === activeGroup) &&
     (category === 'ALL' || canonicalCategory(business.category) === category)
@@ -386,8 +394,15 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   }, [activeGroup, category, favoritesOnly, visible])
 
   const listedCategories = new Set(baseVisible.map(item => canonicalCategory(item.category)))
-  const allCategories = PUBLIC_CATEGORY_GROUPS.flatMap(group => [...group.categories])
-    .filter(value => listedCategories.has(value) && (activeGroup === 'ALL' || groupForCategory(value) === activeGroup))
+  // Only add empty types after choosing Cazare. Keep the default rail local and lightweight.
+  const allCategories = inStays && browseStays
+    ? ACCOMMODATION_CATEGORIES
+    : PUBLIC_CATEGORY_GROUPS.flatMap(group => [...group.categories])
+      .filter(value => listedCategories.has(value) && (activeGroup === 'ALL' || groupForCategory(value) === activeGroup))
+  const addStayHref = category === 'ALL' ? '/incepe' : '/incepe?category=' + category
+  const staysElsewhere = inStays && visible.length === 0 && city !== 'ALL' && businesses.some(item =>
+    isAccommodationCategory(item.category) && (category === 'ALL' || item.category === category)
+  )
   const displayedCategories = (showAllCategories ? allCategories : allCategories.slice(0, 8)).map(value => categories.find(item => item.value === value)!)
   const selectedGroup = PUBLIC_CATEGORY_GROUPS.find((group) => group.id === activeGroup)
   const whenLabel = when === 'TODAY' ? ' liber azi' : when === 'TOMORROW' ? ' liber mâine' : when === 'WEEKEND' ? ' liber în weekend' : ''
@@ -505,17 +520,20 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
       </section>
 
       <section className="marketplace-container marketplace-dates" aria-label="Când vrei să rezervi">
-        <div className="marketplace-when" role="group" aria-label="Când vrei să rezervi">
+        {inStays ? <p className="marketplace-stay-dates">
+          <CalendarDays size={17} aria-hidden="true" />
+          Pentru cazare, alegi perioada sejurului în cererea de disponibilitate.
+        </p> : <div className="marketplace-when" role="group" aria-label="Când vrei să rezervi">
           <span className="marketplace-when-label"><CalendarDays size={16} aria-hidden="true" />Când?</span>
           {WHEN_OPTIONS.map((option) => (
             <button key={option.value} type="button" aria-pressed={when === option.value} disabled={option.value !== 'ANY' && availabilityFailed}
               onClick={() => { setWhen(option.value); if (option.value !== 'ANY') showResults() }}
               className={'marketplace-when-chip' + (when === option.value ? ' is-active' : '')}>{option.label}</button>
           ))}
-        </div>
+        </div>}
       </section>
 
-      {(allCategories.length > 0 || activeGroup !== 'ALL') && <section id="categorii" className="marketplace-container marketplace-categories" aria-labelledby="marketplace-categories-title">
+      {shownGroups.length > 0 && <section id="categorii" className="marketplace-container marketplace-categories" aria-labelledby="marketplace-categories-title">
         <div className="marketplace-categories-heading">
           <div>
             <h2 id="marketplace-categories-title" className="marketplace-section-title">Servicii</h2>
@@ -530,14 +548,16 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           <button type="button" onClick={() => selectGroup('ALL')} aria-pressed={activeGroup === 'ALL'} className={'marketplace-filter-chip' + (activeGroup === 'ALL' ? ' is-active' : '')}>Toate</button>
           {shownGroups.map(group => <button key={group.id} type="button" onClick={() => selectGroup(group.id)} aria-pressed={activeGroup === group.id} className={'marketplace-filter-chip' + (activeGroup === group.id ? ' is-active' : '')}>{group.label}</button>)}
         </div>
-        <div className={'marketplace-category-cards' + (showAllCategories ? ' is-expanded' : '')}>
+        {displayedCategories.length > 0 && <div className={'marketplace-category-cards' + (showAllCategories ? ' is-expanded' : '')}>
           {displayedCategories.map((item, index) => (
             <button key={item.value} type="button" onClick={() => chooseCategory(category === item.value ? 'ALL' : item.value)} className="marketplace-category-card" aria-pressed={category === item.value}>
-              <span className="marketplace-category-image">{isAccommodationCategory(item.value) ? <StayCover category={item.value} /> : <Image src={'/categories/cards/' + item.value.toLowerCase() + '.webp'} alt="" fill unoptimized priority={index < 2} />}</span>
+              <span className="marketplace-category-image">
+                <Image src={(isAccommodationCategory(item.value) ? '/categories/' : '/categories/cards/') + item.value.toLowerCase() + '.webp'} alt="" fill unoptimized priority={index < 2} />
+              </span>
               <span className="marketplace-category-card-label">{item.label}<ArrowRight size={15} aria-hidden="true" /></span>
             </button>
           ))}
-        </div>
+        </div>}
       </section>}
 
       <section ref={resultsRef} id="rezultate" className="marketplace-container marketplace-results" aria-labelledby="marketplace-results-title">
@@ -575,7 +595,17 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
         {when !== 'ANY' && (
           <p className="mb-4 text-sm text-gray-600">Filtrul de timp verifică un serviciu per afacere. Pentru toate serviciile și orele, <button type="button" className="font-semibold underline" onClick={() => setWhen('ANY')}>alege orice zi</button>.</p>
         )}
-        {visible.length === 0 ? (
+        {visible.length === 0 && inStays && browseStays ? (
+          <div className="marketplace-empty">
+            <span className="marketplace-empty-icon"><Hotel size={27} aria-hidden="true" /></span>
+            <h3>Nu sunt încă unități de cazare pentru această selecție.</h3>
+            <p>Administrezi o unitate de cazare? Prezintă camerele pe BookEasy și primește cereri de disponibilitate.</p>
+            <div className="marketplace-stay-actions">
+              <Link href={addStayHref} className="marketplace-reset-button">Înscrie proprietatea <ArrowUpRight size={17} aria-hidden="true" /></Link>
+              {staysElsewhere && <button type="button" className="marketplace-categories-toggle" onClick={() => chooseCity('ALL')}>Caută în toate orașele <ArrowRight size={16} aria-hidden="true" /></button>}
+            </div>
+          </div>
+        ) : visible.length === 0 ? (
           <div className="marketplace-empty">
             <span className="marketplace-empty-icon"><Search size={27} aria-hidden="true" /></span>
             <h3>{businesses.length === 0 ? 'Locuri noi în curând' : favoritesOnly && favorites.length === 0 ? 'Nu ai încă locuri favorite' : 'Nu am găsit rezultate'}</h3>
@@ -627,7 +657,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                             <strong translate="no">{offer.name}</strong>{offerDetails(offer) && <span className="block text-xs text-gray-600">{offerDetails(offer)}</span>}
                           </p>}
                           <div className="marketplace-business-actions">
-                            {stay ? (
+                            {stay && canBook ? (
                               <Link href={'/' + business.slug + '/rezerva'} className="marketplace-book-button">Cere disponibilitatea <ArrowRight size={17} aria-hidden="true" /></Link>
                             ) : offer && availability === null ? (
                               <div className="marketplace-slots-loading" aria-hidden="true"><span /><span /><span /></div>
@@ -655,10 +685,10 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                     )
                   })}
                   {section.id === resultSections[resultSections.length - 1].id && !favoritesOnly && !query.trim() && (
-                    <Link href="/pentru-afaceri" className="marketplace-owner-card">
-                      <strong>{city !== 'ALL' ? 'Ai o afacere în ' + city + '?' : 'Ai o afacere?'}</strong>
-                      <span>Lasă clienții să aleagă o oră liberă, chiar și când ești ocupat.</span>
-                      <span className="marketplace-owner-card-link">Vezi cum funcționează <ArrowRight size={16} aria-hidden="true" /></span>
+                    <Link href={inStays ? addStayHref : '/pentru-afaceri'} className="marketplace-owner-card">
+                      <strong>{inStays ? 'Administrezi o unitate de cazare?' : city !== 'ALL' ? 'Ai o afacere în ' + city + '?' : 'Ai o afacere?'}</strong>
+                      <span>{inStays ? 'Prezintă camerele pe BookEasy și primește cereri de disponibilitate.' : 'Lasă clienții să aleagă o oră liberă, chiar și când ești ocupat.'}</span>
+                      <span className="marketplace-owner-card-link">{inStays ? 'Înscrie proprietatea' : 'Vezi cum funcționează'} <ArrowRight size={16} aria-hidden="true" /></span>
                     </Link>
                   )}
                 </div>

@@ -5,6 +5,7 @@ import { PublicHeader } from '@/components/ui/public-header'
 import { BackLink } from '@/components/ui/back-link'
 import BookingFlow from './booking-flow'
 import StayInquiry from './stay-inquiry'
+import { publicStayRooms } from '@/lib/stay-rooms'
 import { bucharestDateKey } from '@/lib/public-booking-dates'
 import { firstQueryValue, publicBookingServices } from '@/lib/public-booking-services'
 import { CalendarCheck2, Check, Clock3, ShieldCheck } from 'lucide-react'
@@ -150,7 +151,12 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
           ) : reschedule ? (
             <p role="alert" className="card p-5">Pentru modificarea unui sejur, contactează direct unitatea de cazare.</p>
           ) : (
-            <StayInquiry name={business.name} phone={business.contactPhone} today={bucharestDateKey()} />
+            <StayInquiry
+              name={business.name}
+              phone={business.contactPhone}
+              today={bucharestDateKey()}
+              rooms={publicStayRooms(business.resources, business.showServicePrices)}
+            />
           )}
         </main>
       ) : (

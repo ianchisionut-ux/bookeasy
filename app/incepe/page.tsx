@@ -1,4 +1,5 @@
 import { getPlanPrices } from '@/lib/plan-pricing'
+import { ACCOMMODATION_CATEGORIES } from '@/lib/business-categories'
 import CampaignWizard from './campaign-wizard'
 
 export const dynamic = 'force-dynamic'
@@ -9,7 +10,7 @@ export const metadata = {
 }
 
 export default async function CampaignPage({ searchParams }: {
-  searchParams: Promise<{ promo?: string | string[]; plan?: string | string[] }>
+  searchParams: Promise<{ promo?: string | string[]; plan?: string | string[]; category?: string | string[] }>
 }) {
   const [query, prices] = await Promise.all([searchParams, getPlanPrices()])
   const promo = typeof query.promo === 'string' && /^[A-Za-z0-9_-]{3,64}$/.test(query.promo)
@@ -17,5 +18,6 @@ export default async function CampaignPage({ searchParams }: {
     : undefined
   const plan = query.plan === 'PRO' && prices.proMinor != null ? 'PRO' : 'STANDARD'
 
-  return <CampaignWizard key={promo ?? plan} prices={prices} initialPlan={plan} lockedPromoCode={promo} />
+  const initialCategory = ACCOMMODATION_CATEGORIES.find(key => key === query.category)
+  return <CampaignWizard key={(promo ?? plan) + (initialCategory ?? '')} initialCategory={initialCategory} prices={prices} initialPlan={plan} lockedPromoCode={promo} />
 }

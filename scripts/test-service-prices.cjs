@@ -5,7 +5,7 @@ function load(file,mocks={}){const m={exports:{}};new Function('require','module
  const db=new PGlite();await db.exec(`CREATE TABLE "Business" (id TEXT PRIMARY KEY,"billingAmount" INTEGER);CREATE TABLE "Service" ("price" INTEGER);INSERT INTO "Business" VALUES ('existing',5500);INSERT INTO "Service" VALUES (160);`);
  const sql=fs.readFileSync(path.join(__dirname,'../prisma/migrations/20261111190000_optional_service_prices/migration.sql'),'utf8');await db.exec(sql);await db.exec(sql);
  assert.equal((await db.query('SELECT * FROM "Business"')).rows[0].showServicePrices,false);assert.equal((await db.query('SELECT * FROM "Business"')).rows[0].billingAmount,5500);assert.equal((await db.query('SELECT * FROM "Service"')).rows[0].price,160);await db.close();
- let session={businessId:'owned'},updates=[];const route=load('app/api/business/service-prices/route.ts',{'@/lib/business-auth':{auth:async()=>session},'@/lib/prisma':{prisma:{business:{update:async q=>updates.push(q)}}}});
+ let session={businessId:'owned'},updates=[];const route=load('app/api/business/service-prices/route.ts',{'../resources/rooms':{roomMutation:async()=>null},'@/lib/business-auth':{auth:async()=>session},'@/lib/prisma':{prisma:{business:{update:async q=>updates.push(q)}}}});
  const req=(body,origin='https://bookeasy.ro')=>new NextRequest('https://bookeasy.ro/api/business/service-prices',{method:'PATCH',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
  assert.equal((await route.PATCH(req({showServicePrices:true}))).status,200);assert.deepEqual(updates[0],{where:{id:'owned'},data:{showServicePrices:true}});
  assert.equal((await route.PATCH(req({showServicePrices:false,businessId:'another'}))).status,400);

@@ -81,6 +81,7 @@ function setup(overrides = {}, connected = false) {
     },
   }
   const mocks = {
+    '@/lib/business-categories': load('lib/business-categories.ts', {}),
     'next/server': { NextResponse: Response },
     '@/lib/business-auth': { auth: async () => ({ businessId: 'company' }) },
     '@/lib/booking-conflict': { isBookingConflict: () => false },
@@ -115,6 +116,14 @@ function setup(overrides = {}, connected = false) {
   state.cron = () => load('lib/scheduled-reconfirmation.ts', mocks).sendScheduledReconfirmations(new Date('2040-01-03T07:05:00Z'))
   return state
 }
+
+test('historical lodging appointments allow cancellation but no room changes, moves or reactivation', async () => {
+  const s = setup({ business: { category: 'PENSIUNE' } })
+  assert.equal((await s.patch(moved)).status, 409)
+  assert.equal((await s.patch({ resourceId: 'new-room' })).status, 409)
+  assert.equal((await s.patch({ status: 'CANCELLED' })).status, 200)
+  assert.equal((await s.patch({ status: 'PENDING' })).status, 409)
+})
 
 test('clinic review applies only to the same appointment time, not moves or reactivation', async () => {
   const s = setup({ business: { category: 'CLINICA' } })

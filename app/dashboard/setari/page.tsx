@@ -12,7 +12,8 @@ import IntegrationsCard from './integrations-card'
 import { buildContractDocument, contractMissingFields, documentHash } from '@/lib/business-contracts'
 import { LegalDetailsForm } from './legal-details-form'
 import { ContractCenter } from './contract-center'
-import { isPatientCategory } from '@/lib/business-categories';
+import { isAccommodationCategory, isPatientCategory } from '@/lib/business-categories'
+import { canManageRooms, type RoomSession } from '@/lib/room-catalog'
 import { instagramLoginConfigured } from '@/lib/instagram-login'
 import { getLaunchDetails, refreshLaunchIfDue } from '@/lib/launch-campaign'
 import { LaunchBusinessCard } from '@/components/launch-campaign-card'
@@ -97,7 +98,9 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
           </section>
         )}
         <div id="servicii" className="mb-5 break-inside-avoid scroll-mt-6">
-          <ServicesManager showServicePrices={business.showServicePrices} category={business.category} services={business.services.map(service => ({ id: service.id, name: service.name, durationMin: service.durationMin, price: service.price ? Number(service.price) : null, active: service.active }))} resources={business.resources.map(resource => ({ id: resource.id, name: resource.name, capacity: resource.capacity, basePrice: resource.basePrice ? Number(resource.basePrice) : null }))} />
+          {isAccommodationCategory(business.category)
+            ? canManageRooms(session as RoomSession) && <Link className="btn-secondary w-full" href="/dashboard/servicii">Camere</Link>
+            : <ServicesManager showServicePrices={business.showServicePrices} category={business.category} services={business.services.map(service => ({ id: service.id, name: service.name, durationMin: service.durationMin, price: service.price ? Number(service.price) : null, active: service.active }))} resources={business.resources.map(resource => ({ id: resource.id, name: resource.name, capacity: resource.capacity, basePrice: resource.basePrice ? Number(resource.basePrice) : null }))} />}
         </div>
         <div className="mb-5 break-inside-avoid">
           <BusinessPhotosUploader heroImageUrl={business.heroImageUrl} heroImagePosition={business.heroImagePosition} gallery={business.photos.map(photo => ({ id: photo.id, url: photo.url }))} />

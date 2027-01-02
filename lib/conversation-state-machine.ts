@@ -1,7 +1,7 @@
 import { prisma } from './prisma'
 import { getAvailableSlots, isSlotStillAvailable, getPractitionerDaySlotsWithStatus, isPractitionerSlotStillAvailable } from './availability'
 import { syncBookingToGoogle } from './google-calendar'
-import { practitionerLabel } from './business-categories'
+import { isAccommodationCategory, practitionerLabel } from './business-categories'
 import { canonicalCustomerPhone } from './customer-phone'
 import { findCustomerByPhone } from './customer-lookup'
 
@@ -140,12 +140,17 @@ export async function runBotStep({
   // Existing confirmation/cancellation commands are handled upstream. Keep
   // access to the operator and existing appointment even while intake is paused.
   const command = incomingText.trim()
-  if (command !== 'OPERATOR' && !(await (await import('./dpa-status')).dpaStatus(businessId))?.allowed) {
+  const stay = isAccommodationCategory(business.category)
+  if (command !== 'OPERATOR' && (stay || !(await (await import('./dpa-status')).dpaStatus(businessId))?.allowed)) {
     const existing = command === 'VIEW_ACTIVE_BOOKING'
       ? await findUpcomingBooking(businessId, channel, externalUserId) : null
     const details = existing ? `Ai programare pentru ${existing.service.name}, ${formatDate(existing.startAt.toISOString())}. ` : ''
+    const message = stay
+      ? 'Pentru cazare, confirmă perioada și tariful direct cu gazda.' +
+        (business.publicListed && business.accountActive ? ` Cere disponibilitatea la ${process.env.APP_URL || 'https://bookeasy.ro'}/${business.slug}/rezerva` : '')
+      : 'Programările noi sunt momentan oprite. Pentru detalii, alege Operator.'
     return {
-      reply: { kind: 'buttons', text: details + 'Programările noi sunt momentan oprite. Pentru detalii, alege Operator.',
+      reply: { kind: 'buttons', text: details + message,
         options: [{ id: 'OPERATOR', title: 'Operator' }] },
       newState: { step: 'IDLE' },
     }
@@ -626,8 +631,11 @@ async function createBooking({
   const { mayTakeBooking } = await import('./dpa-status')
   if (!(await mayTakeBooking(businessId))) return { success: false, reason: 'slot_unavailable' }
   customerPhone = canonicalCustomerPhone(customerPhone)
-  const service = await prisma.service.findUnique({ where: { id: serviceId } })
-  if (!service) return { success: false, reason: 'slot_unavailable' }
+  const service = await prisma.service.findFirst({
+    where: { id: serviceId, businessId, active: true, type: 'APPOINTMENT' },
+    include: { business: { select: { category: true } } },
+  })
+  if (!service || isAccommodationCategory(service.business.category)) return { success: false, reason: 'slot_unavailable' }
 
   const startDate = new Date(startAt)
   const endDate = new Date(startDate.getTime() + (service.durationMin ?? 30) * 60000)

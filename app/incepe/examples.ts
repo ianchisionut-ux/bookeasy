@@ -1,4 +1,4 @@
-import { BUSINESS_CATEGORIES, isAccommodationCategory } from '@/lib/business-categories'
+import { BUSINESS_CATEGORIES } from '@/lib/business-categories'
 
 export type Category = typeof BUSINESS_CATEGORIES[number]
 // Hairdressing and barbers share a BookEasy profile type but use different preview photos.
@@ -9,6 +9,7 @@ export const featured = [
   'COAFURA_FRIZERIE', 'BARBER_SHOP', 'NAILS',
   'MASAJ', 'CLINICA', 'FITNESS',
   'GROOMING', 'COSMETICA', 'DETAILING_AUTO',
+  'HOTEL', 'PENSIUNE', 'CABANA',
 ] as const satisfies readonly Example[]
 export const otherCategories = BUSINESS_CATEGORIES.filter(category => !featured.some(key => categoryFor(key) === category))
 
@@ -68,5 +69,5 @@ export const examples: Record<Example, Demo> = {
 }
 
 export function previewImage(key: Example) {
-  return '/categories/' + (isAccommodationCategory(key) ? 'spa_wellness' : key.toLowerCase()) + '.webp'
+  return '/categories/' + key.toLowerCase() + '.webp'
 }

@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import {
-  ArrowRight, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, Dumbbell,
+  ArrowRight, Hotel, Home, TentTree, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, Dumbbell,
   Flower2, Hand, PawPrint, Scissors, ScissorsLineDashed, Smartphone, Sparkles, Stethoscope, X,
 } from 'lucide-react'
 import BrandLogo from '@/components/ui/brand-logo'
@@ -21,18 +21,19 @@ import BookingPreview from './booking-preview'
 import styles from './wizard.module.css'
 
 const icons = {
+  HOTEL: Hotel, PENSIUNE: Home, CABANA: TentTree,
   COAFURA_FRIZERIE: Scissors, BARBER_SHOP: ScissorsLineDashed, NAILS: Hand, MASAJ: Flower2,
   CLINICA: Stethoscope, FITNESS: Dumbbell, GROOMING: PawPrint, COSMETICA: Sparkles, DETAILING_AUTO: CarFront,
 }
 type Plan = 'STANDARD' | 'PRO'
-type Props = { prices: PlanPrices; lockedPromoCode?: string; initialPlan: Plan }
+type Props = { prices: PlanPrices; lockedPromoCode?: string; initialPlan: Plan; initialCategory?: Example }
 
-export default function CampaignWizard({ prices, lockedPromoCode, initialPlan }: Props) {
+export default function CampaignWizard({ prices, lockedPromoCode, initialPlan, initialCategory }: Props) {
   const { english } = useInterfaceLanguage()
   const lang = english ? 1 : 0
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState(initialCategory ? 2 : 1)
   useCampaignFunnel(step, lockedPromoCode ?? '')
-  const [example, setExample] = useState<Example>('COAFURA_FRIZERIE')
+  const [example, setExample] = useState<Example>(initialCategory ?? 'COAFURA_FRIZERIE')
   const [hovered, setHovered] = useState<Example | null>(null)
   const [name, setName] = useState('')
   const [city, setCity] = useState('')
@@ -120,7 +121,7 @@ export default function CampaignWizard({ prices, lockedPromoCode, initialPlan }:
 
           <header className={styles.heading} translate="no">
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
-            <p>{intro}</p>
+            <p>{step === 2 && <strong>{examples[example].title[lang]} · </strong>}{intro}</p>
           </header>
 
           {step === 1 && <div translate="no">
