@@ -737,7 +737,7 @@
   .app-shell-theme .mobile-bottom-nav--five { grid-template-columns:repeat(5,minmax(0,1fr)); }
   .app-shell-theme .mobile-bottom-nav-item { width:100%; min-width:0; padding:5px 2px; text-align:center; }
   .app-shell-theme .mobile-bottom-nav-item > span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .app-shell-theme .dashboard-page { min-width:0; padding:12px; }
+  .app-shell-theme .calendar-modern.dashboard-page { padding:12px; }
   .app-shell-theme :is(input,select,textarea) { max-width:100%; }
   .app-shell-theme :is(button,a,input,select,textarea) { touch-action:manipulation; }
 }

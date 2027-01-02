@@ -1,7 +1,7 @@
 'use client'
 
 import { LanguageSwitch } from '@/components/interface-language'
-import { useState, useEffect, useId, useRef } from 'react'
+import { Fragment, useState, useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
 import BrandLogo from '@/components/ui/brand-logo'
 import styles from './responsive-shell.module.css'
@@ -10,6 +10,8 @@ import { User, PanelLeftClose, PanelLeftOpen, Menu, X, ImageIcon } from 'lucide-
 import type { LucideIcon } from 'lucide-react'
 import {
   Calendar,
+  LayoutDashboard,
+  MailPlus,
   MessagesSquare,
   ClipboardList,
   Users,
@@ -32,6 +34,8 @@ import { CookiePreferencesButton } from './cookie-preferences-button'
 import type { BusinessPlan } from '@/lib/business-plans'
 
 const NAV_ICONS: Record<string, LucideIcon> = {
+  home: LayoutDashboard,
+  invite: MailPlus,
   calendar: Calendar,
   fitness: Dumbbell,
   cnas: ShieldCheck,
@@ -73,7 +77,7 @@ export function ResponsiveShell({
   logoLabel: string
   profileName?: string // numele afacerii/profilului, afișat sus, deasupra ceasului
   publicLinks?: React.ReactNode
-  navItems: { href: string; label: string; badge?: number; icon?: string; lockedTo?: BusinessPlan }[]
+  navItems: { href: string; label: string; group?: string; shortLabel?: string; badge?: number; icon?: string; lockedTo?: BusinessPlan }[]
   currentPlan?: BusinessPlan
   accentColor?: string // culoarea aleasă de business în Setări — dacă lipsește, folosim culoarea implicită bookeasy
   accountContent: React.ReactNode // blocul de cont/ieșire — separat, ca să nu intre în carusel
@@ -238,7 +242,7 @@ export function ResponsiveShell({
           const Icon = item.icon ? NAV_ICONS[item.icon] : null
           return <Link key={item.href} href={item.href} prefetch={false} aria-current={item.href === activeHref ? 'page' : undefined} className={'mobile-bottom-nav-item' + (item.href === activeHref ? ' is-active' : '')}>
             <span className="relative">{Icon && <Icon size={21} aria-hidden="true" />}{!!item.badge && <span className="mobile-bottom-nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>}</span>
-            <span>{item.href === '/superadmin/cereri' ? 'Cereri' : item.href === '/superadmin/tichete' ? 'Suport' : item.label}</span>
+            <span>{item.shortLabel ?? item.label}</span>
             {item.lockedTo && <span className="text-[9px] font-bold text-[var(--accent-hover)]">{item.lockedTo}</span>}
           </Link>
         })}
@@ -252,11 +256,14 @@ export function ResponsiveShell({
         <div ref={drawer} id={morePanelId} role="dialog" aria-modal="true" aria-label="Mai mult" className="mobile-more-sheet absolute inset-x-0 bottom-0 overflow-y-auto overscroll-contain bg-[var(--surface,#fff)] px-[var(--layout-gutter,1rem)] pt-3">
           <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Mai mult</h2><button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Închide meniul" className="grid size-[var(--control-min-height,44px)] shrink-0 place-items-center rounded-[var(--radius-control,12px)] hover:bg-[var(--surface-muted)]"><X size={20} aria-hidden="true" /></button></div>
           <div className="grid grid-cols-2 gap-2">
-            {otherMobileItems.map((item) => {
+            {otherMobileItems.map((item, index) => {
               const Icon = item.icon ? NAV_ICONS[item.icon] : null
-              return <Link key={item.href} href={item.href} prefetch={false} onClick={() => setMobileMenuOpen(false)} aria-current={item.href === activeHref ? 'page' : undefined} className="flex min-h-[max(3rem,var(--control-min-height,44px))] min-w-0 flex-wrap items-center gap-2 rounded-[var(--radius-control,12px)] bg-[var(--surface-muted)] px-3 py-2 text-sm font-medium leading-snug aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--accent-hover)]">
+              return <Fragment key={item.href}>
+                {item.group && item.group !== otherMobileItems[index - 1]?.group && <div className={styles.navGroup}>{item.group}</div>}
+                <Link href={item.href} prefetch={false} onClick={() => setMobileMenuOpen(false)} aria-current={item.href === activeHref ? 'page' : undefined} className="flex min-h-[max(3rem,var(--control-min-height,44px))] min-w-0 flex-wrap items-center gap-2 rounded-[var(--radius-control,12px)] bg-[var(--surface-muted)] px-3 py-2 text-sm font-medium leading-snug aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--accent-hover)]">
                 {Icon && <Icon size={18} className="shrink-0" aria-hidden="true" />}<span className="min-w-0 flex-[1_1_3rem] break-words">{item.label}</span>{item.lockedTo && <span className="ml-auto rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-hover)]">{item.lockedTo}</span>}{!!item.badge && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-xs text-white">{item.badge}</span>}
-              </Link>
+                </Link>
+              </Fragment>
             })}
             <CookiePreferencesButton onOpen={() => setMobileMenuOpen(false)} className="flex min-h-[max(3rem,var(--control-min-height,44px))] min-w-0 items-center rounded-[var(--radius-control,12px)] bg-[var(--surface-muted)] px-3 py-2 text-left text-sm font-medium leading-snug break-words" />
           </div>
@@ -281,7 +288,7 @@ export function ResponsiveShell({
       )}
 
       {/* sidebar fix, doar de la lg in sus */}
-      <aside className={`app-shell-sidebar ${styles.sidebar} hidden lg:flex flex-col gap-1 p-3`} data-collapsed={sidebarCollapsed}>
+      <aside className={`app-shell-sidebar ${styles.sidebar} hidden lg:flex flex-col gap-1 p-3`} data-collapsed={sidebarCollapsed} data-admin={notificationScope === 'superadmin'}>
         <div className={`flex items-center justify-between gap-1 ${sidebarCollapsed ? 'flex-col' : 'pl-2'}`}>
           <Link href={logoHref} prefetch={false} aria-label={logoLabel} className="grid min-h-11 min-w-0 place-items-center rounded-lg">
             <BrandLogo variant={sidebarCollapsed ? 'mark' : undefined} className="h-9 w-auto" />
@@ -296,12 +303,13 @@ export function ResponsiveShell({
           {publicLinks}
         </div>
         <nav className="flex flex-col gap-1" aria-label="Navigare principală">
-          {displayNavItems.map((item) => {
+          {displayNavItems.map((item, index) => {
             const active = item.href === activeHref
             const Icon = item.icon ? NAV_ICONS[item.icon] : null
             return (
-              <Link
-                key={item.href}
+              <Fragment key={item.href}>
+                {!sidebarCollapsed && item.group && item.group !== displayNavItems[index - 1]?.group && <div className={styles.navGroup}>{item.group}</div>}
+                <Link
                 href={item.href}
                 prefetch={false}
                 aria-current={active ? 'page' : undefined}
@@ -319,7 +327,8 @@ export function ResponsiveShell({
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
-              </Link>
+                </Link>
+              </Fragment>
             )
           })}
         </nav>

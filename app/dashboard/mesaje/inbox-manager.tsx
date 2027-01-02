@@ -198,7 +198,7 @@ export default function InboxManager({ businessId, category, isClinic, isAppoint
   const anyNeedsOperator = conversations.some((c) => c.needsOperator)
 
   return (
-    <div className="dashboard-page !p-2 h-[calc(100dvh-132px)] lg:!p-8 lg:h-screen min-h-0 flex flex-col">
+    <div className="dashboard-page h-[calc(100dvh-132px)] lg:h-screen min-h-0 flex flex-col">
       <div className="mb-2 lg:mb-4 shrink-0">
         <h1 className="text-lg lg:text-2xl font-semibold">Mesaje</h1>
         <p className="mt-1 hidden lg:block text-sm text-gray-500">Conversațiile Messenger și Instagram apar aici după ce clientul cere un operator.</p>

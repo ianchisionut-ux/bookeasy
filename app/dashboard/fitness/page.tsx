@@ -13,5 +13,9 @@ export default async function FitnessPage({ searchParams }: { searchParams: Prom
   const day = fitnessDate(new Date(), owner.timezone)
   const [data, query] = await Promise.all([fitnessData(owner.id, undefined, day), searchParams])
   const selected = data.members.find(m => m.id === query.client || m.customerId === query.client)?.id || ''
-  return <CoachWorkspace initial={data} initialDay={day} initialMember={selected} />
+  return (
+    <div className="dashboard-page">
+      <CoachWorkspace initial={data} initialDay={day} initialMember={selected} />
+    </div>
+  )
 }

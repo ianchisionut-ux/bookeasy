@@ -1,4 +1,5 @@
 'use client'
+import { WorkspaceHeader } from '@/components/ui/workspace-header'
 
 import { useCallback, useEffect, useState } from 'react'
 import EmailHtmlView from './email-html-view'
@@ -129,11 +130,10 @@ export default function EmailInbox() {
   }
 
   return <div className="dashboard-page">
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-      <div><h1 className="text-2xl font-semibold">Email · contact@bookeasy.ro</h1>
-        <p className="text-sm text-gray-500">Inboxul platformei, vizibil doar pentru Super Admin.</p></div>
-      <button className="btn-primary" onClick={() => { setCompose(true); setSelected(null) }}>Scrie email</button>
-    </div>
+    <WorkspaceHeader title="Email · contact@bookeasy.ro"
+      description="Inboxul platformei, vizibil doar pentru Super Admin."
+      actions={<button className="btn-primary" onClick={() => { setCompose(true); setSelected(null) }}>Scrie email</button>}
+    />
     {list && !list.configured && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 mb-4">Configurarea emailului nu este completă. Verifică Resend și conexiunea Cloudflare R2.</p>}
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 mb-4">{error}</p>}
     {syncNotice && <p role={syncNotice.warning ? 'alert' : 'status'} className={`rounded-xl p-3 text-sm mb-4 ${syncNotice.warning ? 'bg-amber-50 text-amber-800' : 'bg-teal-50 text-teal-800'}`}>{syncNotice.message}</p>}

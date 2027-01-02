@@ -220,11 +220,51 @@ body {
 }
 
 .dashboard-page {
+  min-width: 0;
   width: 100%;
   max-width: none;
   padding: var(--layout-gutter);
 }
 
+/* Shared workspace geometry, including compact pages and async views. */
+.dashboard-page > .fitness-workspace { margin: 0; max-width: none; padding: 0; }
+.workspace-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--layout-gap);
+  margin-bottom: var(--space-6);
+  flex-shrink: 0;
+}
+.workspace-heading { min-width: 0; flex: 1 1 20rem; overflow-wrap: anywhere; }
+.workspace-heading h1 {
+  margin: 0;
+  color: var(--brand-ink);
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 2rem;
+}
+.workspace-description {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-small);
+  line-height: 1.25rem;
+  color: var(--foreground-muted);
+}
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+@media (max-width: 40rem) {
+  .workspace-header { margin-bottom: var(--space-4); }
+  .workspace-actions { width: 100%; }
+  .workspace-actions > :is(a,button) { flex: 1 1 auto; }
+}
 .dashboard-card-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

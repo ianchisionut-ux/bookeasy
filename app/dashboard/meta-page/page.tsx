@@ -9,7 +9,7 @@ export default async function MetaPageSelection({ searchParams }: { searchParams
   if (!session || (!actor.isSuperAdmin && actor.role !== 'OWNER') || (!actor.isSuperAdmin && !actor.businessId)) redirect('/login')
   const query = await searchParams
   const pending = await pendingMetaPageChoices(query.connection ?? '', actor.userId, actor.isSuperAdmin ? undefined : actor.businessId)
-  return <main className="mx-auto max-w-2xl p-6">
+  return <div className="dashboard-page">
     <h1 className="text-2xl font-semibold">Alege Pagina Facebook a afacerii</h1>
     <p className="my-3 text-sm text-gray-600">Ai autorizat mai multe Pagini. Alege-o pe cea pe care vrei să o conectezi la această afacere BookEasy.</p>
     {query.error && <p role="alert" className="my-3 text-red-600">{query.error}</p>}
@@ -25,5 +25,5 @@ export default async function MetaPageSelection({ searchParams }: { searchParams
       <button className="min-h-11 rounded-lg bg-[var(--action-primary)] px-6 py-3 text-white" type="submit">Conectează Pagina aleasă</button>
     </form> : <p>Alegerea a expirat sau conectarea este deja în curs. Revino în Setări pentru a verifica rezultatul ori pentru a relua conectarea.</p>}
     <Link className="mt-5 inline-block min-h-11 py-3 underline" href={pending?.redirectTo ?? '/dashboard/setari'}>Înapoi la integrări</Link>
-  </main>
+  </div>
 }

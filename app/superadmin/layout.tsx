@@ -9,17 +9,16 @@ import type { Metadata } from 'next'
 export const metadata: Metadata = { robots: { index: false, follow: false } }
 
 const NAV_ITEMS = [
-  { href: '/superadmin/afaceri', label: 'Afaceri', icon: 'afaceri' },
-  { href: '/superadmin/inscrieri', label: 'Înscrieri și statistici', icon: 'statistici' },
-  { href: '/superadmin/invitatii', label: 'Invitații afaceri', icon: 'email' },
-  { href: '/superadmin/planuri', label: 'Planuri și prețuri', icon: 'servicii' },
-  { href: '/superadmin/coduri-promotionale', label: 'Coduri promoționale', icon: 'servicii' },
-  { href: '/superadmin/cereri', label: 'Cereri de acces', icon: 'cereri' },
-  { href: '/superadmin/tichete', label: 'Suport tehnic', icon: 'tichete' },
-  { href: '/superadmin/sms', label: 'SMS', icon: 'mesaje' },
-  { href: '/superadmin/email', label: 'Email', icon: 'email' },
-  { href: '/superadmin/poze', label: 'Poze', icon: 'poze' },
-  { href: '/superadmin/ghid-utilizare', label: 'Ghid de utilizare', icon: 'ghid' },
+  { href: '/superadmin', label: 'Prezentare generală', shortLabel: 'Acasă', icon: 'home', group: 'Administrare' },
+  { href: '/superadmin/afaceri', label: 'Afaceri', icon: 'afaceri', group: 'Administrare' },
+  { href: '/superadmin/cereri', label: 'Cereri de la afaceri', shortLabel: 'Cereri', icon: 'cereri', group: 'Administrare' },
+  { href: '/superadmin/inscrieri', label: 'Înscrieri și statistici', icon: 'statistici', group: 'Promovare' },
+  { href: '/superadmin/invitatii', label: 'Invitații afaceri', icon: 'invite', group: 'Promovare' },
+  { href: '/superadmin/coduri-promotionale', label: 'Coduri promoționale', icon: 'servicii', group: 'Promovare' },
+  { href: '/superadmin/email', label: 'Email', icon: 'email', group: 'Platformă' },
+  { href: '/superadmin/tichete', label: 'Suport tehnic', icon: 'tichete', group: 'Platformă' },
+  { href: '/superadmin/ghid-utilizare', label: 'Ghid de utilizare', icon: 'ghid', group: 'Platformă' },
+  { href: '/superadmin/setari', label: 'Setări platformă', icon: 'setari', group: 'Platformă' },
 ]
 
 export default async function SuperAdminLayout({ children }: { children: React.ReactNode }) {
@@ -29,14 +28,11 @@ export default async function SuperAdminLayout({ children }: { children: React.R
   }
 
   const userEmail = (session as any)?.user?.email ?? 'admin'
-  const badgeRows = await prisma.$queryRaw<Array<{ newRequestsCount: bigint }>>`
-    SELECT
-      (SELECT COUNT(*) FROM "AccessRequest" WHERE status = 'NEW') AS "newRequestsCount",
-      (SELECT COUNT(*) FROM "SupportTicket" WHERE status = 'NEW') AS "newTicketsCount"
-  `
-  const newRequestsCount = Number(badgeRows[0]?.newRequestsCount ?? 0)
-  const newTicketsCount = await helpUnreadCount()
-  const newEmailsCount = await prisma.platformEmail.count({ where: { folder: 'inbox', isRead: false } }).catch(() => 0)
+  const [newRequestsCount, newTicketsCount, newEmailsCount] = await Promise.all([
+    prisma.accessRequest.count({ where: { status: 'NEW' } }),
+    helpUnreadCount(),
+    prisma.platformEmail.count({ where: { folder: 'inbox', isRead: false } }).catch(() => 0),
+  ])
 
   const navItems = NAV_ITEMS.map((item) => ({
     ...item,
@@ -51,7 +47,7 @@ export default async function SuperAdminLayout({ children }: { children: React.R
   }))
 
   return (
-    <ResponsiveShell logoHref="/superadmin/afaceri" logoLabel="bookeasy.ro" profileName="Super Admin" navItems={navItems} accountContent={<SidebarUserBlock label={userEmail} />} enableLiveBadges notificationScope="superadmin">
+    <ResponsiveShell logoHref="/superadmin" logoLabel="bookeasy.ro" profileName="Super Admin" navItems={navItems} accountContent={<SidebarUserBlock label={userEmail} />} enableLiveBadges notificationScope="superadmin">
       {children}
     </ResponsiveShell>
   )

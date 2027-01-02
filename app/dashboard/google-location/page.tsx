@@ -9,7 +9,7 @@ export default async function GoogleLocationPage({ searchParams }: { searchParam
   if (!session || (!(session as any).isSuperAdmin && (session as any).role !== 'OWNER')) redirect('/login')
   const query = await searchParams
   const pending = await prisma.pendingGoogleConnection.findFirst({ where: { id: query.connection ?? '', userId: (session as any).userId, ...(!(session as any).isSuperAdmin ? { businessId: (session as any).businessId } : {}), expiresAt: { gt: new Date() } }, select: { id: true, locations: true, redirectTo: true } })
-  return <main className="mx-auto max-w-2xl p-6">
+  return <div className="dashboard-page">
     <h1 className="text-2xl font-semibold">Alege locația Google a afacerii</h1>
     <p className="my-3 text-sm text-gray-600">Recenziile vor fi sincronizate pentru locația pe care o selectezi.</p>
     {query.error && <p role="alert" className="my-3 text-red-600">{query.error}</p>}
@@ -22,5 +22,5 @@ export default async function GoogleLocationPage({ searchParams }: { searchParam
       <button className="min-h-11 rounded-lg bg-[var(--action-primary)] px-6 py-3 text-white" type="submit">Conectează locația aleasă</button>
     </form> : <p>Alegerea a expirat. Reia conectarea din Setări.</p>}
     <Link className="mt-5 inline-block min-h-11 py-3 underline" href={pending?.redirectTo ?? '/dashboard/setari'}>Înapoi la integrări</Link>
-  </main>
+  </div>
 }

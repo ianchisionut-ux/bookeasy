@@ -2,18 +2,16 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 1rem;
+  gap: var(--layout-gap);
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
 }
 
-.header, .headerActions, .filterActions, .rowActions, .pagination {
+.headerActions, .filterActions, .rowActions, .pagination {
   display: flex;
   align-items: center;
   gap: .625rem;
 }
-.header { justify-content: space-between; flex-wrap: wrap; }
-.header h1 { font-size: 1.65rem; line-height: 1.2; font-weight: 700; letter-spacing: -.035em; }
 .hint, .mobileLabel {
   display: block;
   color: var(--foreground-muted);
@@ -21,7 +19,6 @@
   line-height: 1.4;
   font-weight: 400;
 }
-.header .hint { margin-top: .25rem; font-size: .8125rem; }
 .headerActions > :is(a, button), .filterActions button {
   gap: .5rem;
   padding-inline: 1rem;
@@ -166,7 +163,6 @@
   .overview > div { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 48rem) {
-  .directory { gap: .75rem; }
   .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
   .overview > div { padding: .75rem; }
   .overview > div:nth-child(odd) { border-left: 0; }

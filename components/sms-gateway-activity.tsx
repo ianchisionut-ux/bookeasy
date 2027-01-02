@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Snapshot = { online: boolean; lastError: string | null; jobs: { id: string; recipient: string; status: string; provider: string | null; message: string; kind: string; createdAt: string }[] }
 const failedStatuses = ['FAILED', 'UNKNOWN', 'EXPIRED', 'RETIRED']
@@ -12,13 +12,15 @@ function jobLabel(job: Snapshot['jobs'][number]) {
 }
 
 export default function SmsGatewayActivity() {
+  const panel = useRef<HTMLDivElement>(null)
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     let pending = false
+    let visible = false
     async function refresh() {
-      if (pending || document.visibilityState !== 'visible') return
+      if (!visible || pending || document.visibilityState !== 'visible') return
       pending = true
       try {
         const response = await fetch('/api/superadmin/sms', { cache: 'no-store', signal: controller.signal })
@@ -28,17 +30,23 @@ export default function SmsGatewayActivity() {
       } catch (failure) { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Verificarea a eșuat.') }
       finally { pending = false }
     }
-    void refresh()
-    const timer = setInterval(refresh, 5000)
+    // The SMS panel now shares a page with pricing and media settings.
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      if (visible) void refresh()
+    })
+    if (observer && panel.current) observer.observe(panel.current)
+    else { visible = true; void refresh() }
+    const timer = setInterval(refresh, 30000)
     document.addEventListener('visibilitychange', refresh)
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
+    return () => { visible = false; observer?.disconnect(); controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [])
   const latest = snapshot?.jobs[0]
   const connected = Boolean(snapshot?.online && !error)
   const time = (value: string) => new Date(value).toLocaleString('ro-RO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })
   const badge = (status: string) => failedStatuses.includes(status) ? 'bg-red-50 text-red-700' : status === 'SENT' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'
 
-  return <div className="border-t border-[var(--border-soft)] pt-4">
+  return <div ref={panel} className="border-t border-[var(--border-soft)] pt-4">
     <div className="flex items-center justify-between gap-2">
       <h4 className="text-sm font-medium">Stare SMS</h4>
       {snapshot && <span role="status" className={`inline-flex items-center gap-1.5 text-xs ${connected ? 'text-emerald-700' : 'text-amber-800'}`}><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`} />{error ? 'Stare neverificată' : connected ? 'SMSAPI activ' : 'SMSAPI indisponibil'}</span>}
