@@ -1,5 +1,6 @@
 'use client'
 
+import { LanguageSwitch } from '@/components/interface-language'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -11,7 +12,6 @@ import { OfferComparison } from './offer-comparison'
 import './marketplace.css'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
-import { ROMANIAN_CITY_COORDINATES } from '@/lib/romanian-city-coordinates'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
 import { canonicalCategory, isAccommodationCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, Car, PawPrint, Hotel, House, Building2, TentTree, Castle, GraduationCap, Heart, LayoutGrid, MapPin, Menu, Navigation, Search, UserRound, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
@@ -95,9 +95,15 @@ function groupForCategory(value: string): CategoryGroup {
 }
 const GROUP_ICON: Record<string, LucideIcon> = { auto: Car, services: PawPrint, accommodation: Hotel, beauty: Sparkles, health: Stethoscope, sport: Dumbbell, education: GraduationCap, legacy: Wrench }
 const SEARCH_ALIASES: Record<string, string> = {
-  NAILS: 'manichiură pedichiură nail', LASHES: 'extensii gene lashes', MAKE_UP: 'make-up makeup',
-  COAFURA_FRIZERIE: 'barber barbershop tuns coafor frizer', MASAJ: 'spa wellness',
-  EVENT_VENUE: 'sală eveniment', APARTAMENT: 'închiriere apartamente', KINETOTERAPIE: 'kineto',
+  SALON: 'beauty salon hairdresser', COSMETICA: 'beauty cosmetics facial skincare', MASAJ: 'spa wellness massage',
+  CLINICA: 'clinic medical health doctor', PSIHOLOGIE: 'therapy psychology counselling therapist',
+  FITNESS: 'gym training', SPORT_BAZE: 'sport sports court tennis football', LOC_JOACA: 'playground children play kids',
+  SERVICE_AUTO: 'car repair garage mechanic', DETAILING_AUTO: 'car detailing wash',
+  HOTEL: 'hotel stay accommodation', VILA: 'villa stay accommodation', CABANA: 'cabin chalet stay accommodation',
+  PENSIUNE: 'guest house guesthouse accommodation', VETERINAR: 'vet veterinary pets', GROOMING: 'pet grooming dog',
+  NAILS: 'manichiură pedichiură nails manicure pedicure', LASHES: 'extensii gene lashes eyelashes', MAKE_UP: 'make-up makeup make up',
+  COAFURA_FRIZERIE: 'barber barbershop tuns coafor frizer hairdresser hair salon haircut',
+  EVENT_VENUE: 'sală eveniment event venue wedding', APARTAMENT: 'închiriere apartamente apartment stay accommodation', KINETOTERAPIE: 'kineto physiotherapy physical therapy',
 }
 const CATEGORY_ORDER: string[] = PUBLIC_CATEGORY_GROUPS.flatMap((group) => [...group.categories])
 function categoryRank(value: string) {
@@ -141,7 +147,6 @@ function bookingHref(slug: string, availability: Availability | undefined, time?
   if (!availability || !time) return '/' + slug + '#rezervare'
   return '/' + slug + '?serviciu=' + encodeURIComponent(availability.serviceId) + '&ora=' + encodeURIComponent(time) + '#rezervare'
 }
-const ALL_CITY_NAMES = ROMANIAN_CITY_COORDINATES.map(([name]) => name)
 const favoritesKey = 'bookeasy-client-favorites-v1'
 const preferredCityKey = 'bookeasy-client-preferred-city-v1'
 
@@ -160,9 +165,6 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const [availability, setAvailability] = useState<Record<string, Availability> | null>(null)
   const [availabilityFailed, setAvailabilityFailed] = useState(false)
   const [when, setWhen] = useState<When>('ANY')
-  // The visitor's real city, even where BookEasy has no places yet; used to
-  // invite local businesses ("Ai o afacere în Cluj-Napoca?").
-  const [deviceCity, setDeviceCity] = useState<string | null>(null)
   const [today, setToday] = useState(() => bucharestDayFormatter.format(new Date()))
   const resultsRef = useRef<HTMLElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -207,7 +209,6 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
     setLocating(true)
     try {
       const position = await getClientLocation(userInitiated)
-      if (position) setDeviceCity(cityNearLocation(position.latitude, position.longitude, ALL_CITY_NAMES))
       if (!position || cityChoiceRef.current) return
       const nearbyCity = cityNearLocation(position.latitude, position.longitude, cities)
       if (nearbyCity) {
@@ -349,6 +350,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           </nav>
 
           <div className="ml-auto hidden items-center gap-3 sm:flex lg:ml-0">
+            <LanguageSwitch />
             <Link prefetch={false} href="/cont" className="marketplace-nav-link marketplace-login-link"><UserRound size={17} aria-hidden="true" />Intră în cont</Link>
             <Link href="/pentru-afaceri#creare-cont" className="marketplace-header-cta inline-flex min-h-11 items-center gap-2 px-5 text-[13px] font-bold">
               Adaugă afacerea <ArrowUpRight size={16} aria-hidden="true" />
@@ -356,6 +358,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           </div>
 
           <div className="flex items-center gap-1 lg:hidden">
+            <div className="sm:hidden"><LanguageSwitch /></div>
             <Link href="/pentru-afaceri" className="marketplace-pro-link flex sm:hidden">Pentru afaceri <ArrowUpRight size={15} aria-hidden="true" /></Link>
             <button type="button" aria-label={menuOpen ? 'Închide meniul' : 'Deschide meniul'} aria-expanded={menuOpen} aria-controls="marketplace-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} className="marketplace-icon-button">
               {menuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -512,12 +515,12 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                         <div className="marketplace-business-body">
                           <p className="marketplace-business-tag">{categoryLabels[business.category] || business.category}</p>
                           <div className="flex items-start justify-between gap-3">
-                            <h4 className="marketplace-business-name">{business.name}</h4>
+                            <h4 translate="no" className="marketplace-business-name">{business.name}</h4>
                             {business.rating !== null && Boolean(business.reviewCount) && <span className="marketplace-rating"><Star size={15} fill="currentColor" aria-hidden="true" />{business.rating.toFixed(1)}</span>}
                           </div>
                           <p className="marketplace-business-address"><MapPin size={16} className="shrink-0" aria-hidden="true" /><span>{business.city || business.address || 'România'}</span></p>
                           {offer && <p className="mt-2 break-words text-sm text-gray-700">
-                            <strong>{offer.name}</strong>{offerDetails(offer) && <span className="block text-xs text-gray-600">{offerDetails(offer)}</span>}
+                            <strong translate="no">{offer.name}</strong>{offerDetails(offer) && <span className="block text-xs text-gray-600">{offerDetails(offer)}</span>}
                           </p>}
                           <div className="marketplace-business-actions">
                             {stay ? (
@@ -549,7 +552,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
                   })}
                   {section.id === resultSections[resultSections.length - 1].id && !favoritesOnly && !query.trim() && (
                     <Link href="/pentru-afaceri" className="marketplace-owner-card">
-                      <strong>Ai o afacere{(city !== 'ALL' ? city : deviceCity) ? ' în ' + (city !== 'ALL' ? city : deviceCity) : ''}?</strong>
+                      <strong>{city !== 'ALL' ? 'Ai o afacere în ' + city + '?' : 'Ai o afacere?'}</strong>
                       <span>Lasă clienții să aleagă o oră liberă, chiar și când ești ocupat.</span>
                       <span className="marketplace-owner-card-link">Vezi cum funcționează <ArrowRight size={16} aria-hidden="true" /></span>
                     </Link>

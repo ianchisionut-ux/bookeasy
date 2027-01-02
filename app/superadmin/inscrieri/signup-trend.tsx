@@ -1,5 +1,6 @@
 'use client'
 
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import { useId, useState, type KeyboardEvent } from 'react'
 import type { SignupReport, SignupTotals } from '@/lib/signup-report'
 
@@ -12,11 +13,14 @@ const labels: Record<keyof SignupTotals, string> = {
   rejected: 'Înscrieri respinse',
   connection_error: 'Erori de conexiune',
 }
-const date = new Intl.DateTimeFormat('ro-RO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const dateFor = (locale: string) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const numbers = new Intl.NumberFormat('ro-RO')
-const formatDay = (day: string) => date.format(new Date(day))
+
 
 export default function SignupTrend({ daily }: { daily: SignupReport['daily'] }) {
+  const { t, english } = useInterfaceLanguage()
+  const date = dateFor(english ? 'en-GB' : 'ro-RO')
+  const formatDay = (day: string) => date.format(new Date(day))
   const titleId = useId()
   const [metric, setMetric] = useState<keyof SignupTotals>('created')
   const [selection, setSelection] = useState('')
@@ -59,7 +63,7 @@ export default function SignupTrend({ daily }: { daily: SignupReport['daily'] })
       {selected ? (
         <>
           <p role="status" aria-atomic="true" className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm tabular-nums">
-            <strong className="text-[var(--brand-ink)]">{labels[metric]} · {numbers.format(selected.value)}</strong>
+            <strong className="text-[var(--brand-ink)]">{t(labels[metric])} · {numbers.format(selected.value)}</strong>
             <span className="text-[var(--foreground-muted)]">{selected.label}</span>
           </p>
           <div className="mt-5 flex min-w-0 gap-2 text-xs tabular-nums">
@@ -68,10 +72,10 @@ export default function SignupTrend({ daily }: { daily: SignupReport['daily'] })
               <span>0</span>
             </div>
             <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain pb-2">
-              <div role="group" aria-label={labels[metric]} className="flex min-w-full">
+              <div role="group" aria-label={t(labels[metric])} className="flex min-w-full">
                 {points.map(({ start, label, value }, i) => {
                   const active = selected.start === start
-                  const description = `${label} · ${labels[metric]} · ${numbers.format(value)}`
+                  const description = `${label} · ${t(labels[metric])} · ${numbers.format(value)}`
                   return (
                     <button
                       key={start}

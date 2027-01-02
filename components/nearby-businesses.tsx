@@ -40,7 +40,7 @@ export default async function NearbyBusinesses({ businessId }: { businessId: str
             href={`/${b.slug}`}
             className="border rounded-lg p-3 hover:bg-gray-50 flex flex-col gap-1"
           >
-            <p className="text-sm font-medium">{b.name}</p>
+            <p translate="no" className="text-sm font-medium">{b.name}</p>
             <p className="text-xs text-gray-500">
               {CATEGORY_LABEL[b.category]} · {b.distanceKm.toFixed(1)} km
             </p>

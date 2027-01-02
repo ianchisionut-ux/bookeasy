@@ -1,5 +1,6 @@
 'use client'
 
+import { LanguageSwitch } from '@/components/interface-language'
 import { useState, useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
 import BrandLogo from '@/components/ui/brand-logo'
@@ -212,9 +213,10 @@ export function ResponsiveShell({
             <BrandLogo variant="mark" alt="" className="h-8 w-auto shrink-0" />
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-xs font-semibold text-[var(--foreground-muted)]">{logoLabel}</span>
-              {profileName && <span className="block truncate text-sm font-bold text-[var(--brand-ink)]">{profileName}</span>}
+              {profileName && <span className="block truncate text-sm font-bold text-[var(--brand-ink)]" translate="no">{profileName}</span>}
             </span>
           </Link>
+          <LanguageSwitch />
           {publicLinks && <div className="ml-auto shrink-0">{publicLinks}</div>}
           <button
             type="button"
@@ -288,11 +290,12 @@ export function ResponsiveShell({
         </div>
         <div className={`group/sidebar-controls ${styles.identity}`} data-collapsed={sidebarCollapsed}>
           {!sidebarCollapsed && <div className="min-w-0 flex-1">
-            {profileName && <p className="truncate text-sm font-bold" title={profileName}>{profileName}</p>}
+            {profileName && <p className="truncate text-sm font-bold" title={profileName} translate="no">{profileName}</p>}
             <SidebarClock />
           </div>}
           {publicLinks}
         </div>
+        <LanguageSwitch />
         <nav className="flex flex-col gap-1" aria-label="Navigare principală">
           {displayNavItems.map((item) => {
             const active = item.href === activeHref

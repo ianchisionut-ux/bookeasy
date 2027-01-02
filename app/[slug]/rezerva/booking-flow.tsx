@@ -359,7 +359,7 @@ export default function BookingFlow({
                   background: active ? accentSoftColor : 'white',
                 }}
               >
-                <p className="break-words text-sm font-semibold sm:text-base">{s.name}</p>
+                <p translate="no" className="break-words text-sm font-semibold sm:text-base">{s.name}</p>
                 <p className="text-sm ui-muted mt-0.5">
                   {isAppointment && s.durationMin ? `${s.durationMin} min` : ''}
                   {isAppointment && s.durationMin && showPrice ? ' · ' : ''}

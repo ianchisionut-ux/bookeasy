@@ -1,5 +1,6 @@
 'use client'
 
+import { LanguageSwitch } from '@/components/interface-language'
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
 import { ArrowRight, Menu, Search, X } from 'lucide-react'
@@ -32,9 +33,10 @@ export default function BusinessNavigation() {
         {links.map(([href, label]) => <a key={href} className="business-nav-link" href={href}>{label}</a>)}
       </nav>
       <div className="flex items-center gap-2">
+        <LanguageSwitch />
         <Link href="/descopera" className="business-visitor-link" aria-label="Descoperă afaceri și rezervă online">
           <Search size={16} aria-hidden="true" />
-          Rezervă online
+          <span>Rezervă online</span>
         </Link>
         <Link href="/login" className="business-nav-link hidden sm:inline-flex">Intră în cont</Link>
         <div className="hidden sm:flex">

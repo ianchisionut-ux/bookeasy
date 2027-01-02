@@ -1,5 +1,6 @@
 'use client'
 
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import Link from 'next/link'
 import { useState } from 'react'
 import { Download } from 'lucide-react'
@@ -29,13 +30,14 @@ function saveCsv(name: string, rows: (string | number)[][]) {
 }
 
 export default function ReportTables({daily, pairs, pairCount, from, to}: Props) {
+  const { t } = useInterfaceLanguage()
   const [byDay, setByDay] = useState(false)
   const [page, setPage] = useState(0)
   const data = byDay ? [...daily].reverse() : pairs
   const headers = byDay ? ['Data'] : ['Cod', 'Campanie UTM']
   const pages = Math.ceil(data.length / pageSize)
   const exportRows = () => saveCsv('inscrieri-' + (byDay ? 'zile' : 'campanii') + '-' + from + '-' + to + '.csv', [
-    [...headers, ...columns.map(([,label]) => label)],
+    [...headers, ...columns.map(([,label]) => label)].map(t),
     ...data.map(row => [...('day' in row ? [row.day] : [row.promoCode,row.utmCampaign]), ...values(row)]),
   ])
   return (
@@ -56,8 +58,8 @@ export default function ReportTables({daily, pairs, pairCount, from, to}: Props)
             <tr key={'day' in row ? row.day : row.promoCode + ':' + row.utmCampaign}>
               <th scope="row">{'day' in row ? row.day.split('-').reverse().join('.') :
                 <Link prefetch={false} href={'/superadmin/inscrieri?' + new URLSearchParams({from, to, promo: row.promoCode, campaign: row.utmCampaign})}>
-                  <span>{row.promoCode === 'DIRECT' ? 'Fără cod' : row.promoCode}</span>
-                  <span className="ui-muted block text-xs font-normal">{row.utmCampaign === 'NONE' ? 'Fără campanie' : row.utmCampaign}</span>
+                  <span translate={row.promoCode === 'DIRECT' ? 'yes' : 'no'}>{row.promoCode === 'DIRECT' ? 'Fără cod' : row.promoCode}</span>
+                  <span translate={row.utmCampaign === 'NONE' ? 'yes' : 'no'} className="ui-muted block text-xs font-normal">{row.utmCampaign === 'NONE' ? 'Fără campanie' : row.utmCampaign}</span>
                 </Link>}
               </th>
               {columns.map(([id]) => <td key={id} className={id === 'created' ? 'font-bold text-[var(--accent)]' : ''}>{row[id].toLocaleString('ro-RO')}</td>)}

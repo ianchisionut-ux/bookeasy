@@ -314,7 +314,7 @@ export default function DentalChart({ customerId, patientName, initialChart }: {
                   <div key={`${item.at}-${index}`} className="rounded-xl bg-gray-50 p-3 text-xs">
                     <div className="flex justify-between gap-2"><strong>{STATUS[item.status].label}</strong><span className="text-gray-500">{new Date(item.at).toLocaleString('ro-RO')}</span></div>
                     {item.treatment && <p className="mt-1">{item.treatment}</p>}
-                    {item.note && <p className="mt-1 text-gray-600">{item.note}</p>}
+                    {item.note && <p translate="no" className="mt-1 text-gray-600">{item.note}</p>}
                   </div>
                 ))}
               </div>

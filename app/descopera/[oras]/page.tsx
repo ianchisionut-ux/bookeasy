@@ -146,7 +146,7 @@ export default async function CityPage({ params }: CityPageProps) {
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <div className="card p-4 sm:p-5">
               <h3 className="font-semibold">Ce afaceri gasesc in {city.name}?</h3>
-              <p className="mt-2 text-sm leading-relaxed ui-muted">Aici sunt {businesses.length} {businesses.length === 1 ? 'afacere publicata' : 'afaceri publicate'} in {city.name}. Categorii disponibile: {categories.join(', ')}. Deschide profilul unei afaceri pentru adresa, servicii si detalii.</p>
+              <p className="mt-2 text-sm leading-relaxed ui-muted">Aici sunt {businesses.length} {businesses.length === 1 ? 'afacere publicata' : 'afaceri publicate'} in {city.name}. Categorii disponibile: {categories.map((name, i) => <span key={name}>{i ? ', ' : ''}{name}</span>)}. Deschide profilul unei afaceri pentru adresa, servicii si detalii.</p>
             </div>
             {serviceNames.length > 0 && <div className="card p-4 sm:p-5">
               <h3 className="font-semibold">Ce servicii pot alege?</h3>

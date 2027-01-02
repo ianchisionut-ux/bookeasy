@@ -94,7 +94,7 @@ export default function ReviewForm({ slug, googleEmail, googleAvailable }: { slu
         <p className="mb-3 text-sm ui-muted">Pentru care programare lași recenzia?</p>
         <div className="flex flex-col gap-2">
           {bookings.map((b) => <button key={b.id} type="button" onClick={() => { setSelected(b); setStep('RATE') }} className="card card-interactive min-h-14 break-words p-3 text-left">
-            <p className="font-medium">{b.serviceName}</p>
+            <p translate="no" className="font-medium">{b.serviceName}</p>
             <p className="text-xs ui-muted">{new Date(b.date).toLocaleDateString('ro-RO', { dateStyle: 'medium', timeZone: 'Europe/Bucharest' })}</p>
           </button>)}
         </div>

@@ -73,7 +73,7 @@ export default async function BusinessOutcomes({ from, to }: { from: string; to:
               <li key={business.id}>
                 <Link prefetch={false} href={`/superadmin/afaceri/${business.id}`} className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg py-3 hover:bg-[var(--surface-muted)] sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold [overflow-wrap:anywhere]">{business.name}</p>
+                    <p translate="no" className="text-sm font-semibold [overflow-wrap:anywhere]">{business.name}</p>
                     <p className="ui-muted mt-0.5 text-xs">{CATEGORY_LABEL[business.category]} · <time dateTime={business.createdAt.toISOString()}>{date.format(business.createdAt)}</time></p>
                   </div>
                   <div className="col-start-1 row-start-2 text-xs sm:col-start-2 sm:row-start-1 sm:text-right">

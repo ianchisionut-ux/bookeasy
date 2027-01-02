@@ -548,19 +548,19 @@ export default function CalendarClient({
         <select value={practitionerFilter} onChange={(event) => changePractitionerFilter(event.target.value)}
           className="input-field" aria-label="Filtrează după persoană">
           <option value="all">{allPractitionersLabel(category)}</option>
-          {practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+          {practitioners.map((person) => <option translate="no" key={person.id} value={person.id}>{person.name}</option>)}
         </select>
       )}
       <select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}
         className="input-field" aria-label="Filtrează după serviciu">
         <option value="all">Toate {offerLabel(category).plural}</option>
-        {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+        {services.map((service) => <option translate="no" key={service.id} value={service.id}>{service.name}</option>)}
       </select>
       {resources.length > 0 && (
         <select value={resourceFilter} onChange={(event) => setResourceFilter(event.target.value)}
           className="input-field" aria-label="Filtrează după sală">
           <option value="all">Toate sălile</option>
-          {resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}
+          {resources.map((resource) => <option translate="no" key={resource.id} value={resource.id}>{resource.name}</option>)}
         </select>
       )}
     </>
@@ -655,15 +655,15 @@ export default function CalendarClient({
             <button type="button" onClick={() => setShowBookingModal(true)} className="btn-primary shrink-0 whitespace-nowrap">+ Adaugă {bookingSingular}</button>
             {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după persoană">
               <option value="all">{allPractitionersLabel(category)}</option>
-              {practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+              {practitioners.map((person) => <option translate="no" key={person.id} value={person.id}>{person.name}</option>)}
             </select>}
             <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după serviciu">
               <option value="all">Toate {offerLabel(category).plural}</option>
-              {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+              {services.map((service) => <option translate="no" key={service.id} value={service.id}>{service.name}</option>)}
             </select>
             {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Filtrează după sală">
               <option value="all">Toate sălile</option>
-              {resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}
+              {resources.map((resource) => <option translate="no" key={resource.id} value={resource.id}>{resource.name}</option>)}
             </select>}
             <input type="date" value={dateValue} onChange={(e) => chooseDate(e.target.value)} className="input-field shrink-0 text-sm" aria-label="Alege data" />
             <button type="button" onClick={() => setCurrentDate(new Date())} className="btn-secondary shrink-0 text-sm">Astăzi</button>
@@ -684,9 +684,9 @@ export default function CalendarClient({
             <details className="calendar-filter-details">
               <summary className="calendar-icon-button cursor-pointer" aria-label="Deschide filtrele"><SlidersHorizontal size={18}/></summary>
               <div className="calendar-filter-popover">
-                {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după persoană"><option value="all">{allPractitionersLabel(category)}</option>{practitioners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>}
-                <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după serviciu"><option value="all">Toate {offerLabel(category).plural}</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select>
-                {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după sală"><option value="all">Toate sălile</option>{resources.map((resource) => <option key={resource.id} value={resource.id}>{resource.name}</option>)}</select>}
+                {practitioners.length > 0 && <select value={practitionerFilter} onChange={(e) => changePractitionerFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după persoană"><option value="all">{allPractitionersLabel(category)}</option>{practitioners.map((person) => <option translate="no" key={person.id} value={person.id}>{person.name}</option>)}</select>}
+                <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după serviciu"><option value="all">Toate {offerLabel(category).plural}</option>{services.map((service) => <option translate="no" key={service.id} value={service.id}>{service.name}</option>)}</select>
+                {resources.length > 0 && <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="input-field w-full text-sm" aria-label="Filtrează după sală"><option value="all">Toate sălile</option>{resources.map((resource) => <option translate="no" key={resource.id} value={resource.id}>{resource.name}</option>)}</select>}
                 <div className="grid gap-2 md:hidden">
                   <button type="button" onClick={() => setCurrentDate(new Date())} className="btn-secondary">Astăzi</button>
                   <PrintButton />
@@ -715,11 +715,11 @@ export default function CalendarClient({
           {practitioners.length > 0 && <div className="calendar-sidebar-card">
             <h2>{practitionerLabel(category).plural}</h2>
             <label className="calendar-filter-check"><input type="checkbox" checked={hiddenPractitionerIds.length === 0} onChange={(e) => setHiddenPractitionerIds(e.target.checked ? [] : practitioners.map((person) => person.id))} />{allPractitionersLabel(category)}</label>
-            {practitioners.map((person, index) => <label key={person.id} className="calendar-filter-check"><input type="checkbox" checked={!hiddenPractitionerIds.includes(person.id)} onChange={(e) => setHiddenPractitionerIds((current) => e.target.checked ? current.filter((id) => id !== person.id) : [...current, person.id])} /><span className="calendar-avatar" style={{ background: SERVICE_COLORS[index % SERVICE_COLORS.length].background, color: SERVICE_COLORS[index % SERVICE_COLORS.length].ink }}>{person.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</span><span className="truncate">{person.name}</span></label>)}
+            {practitioners.map((person, index) => <label key={person.id} className="calendar-filter-check"><input type="checkbox" checked={!hiddenPractitionerIds.includes(person.id)} onChange={(e) => setHiddenPractitionerIds((current) => e.target.checked ? current.filter((id) => id !== person.id) : [...current, person.id])} /><span className="calendar-avatar" style={{ background: SERVICE_COLORS[index % SERVICE_COLORS.length].background, color: SERVICE_COLORS[index % SERVICE_COLORS.length].ink }}>{person.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</span><span translate="no" className="truncate">{person.name}</span></label>)}
           </div>}
           {services.length > 0 && <div className="calendar-sidebar-card">
             <h2>{offerLabel(category).heading}</h2>
-            {services.map((service, index) => <label key={service.id} className="calendar-filter-check"><input type="checkbox" checked={!hiddenServiceIds.includes(service.id)} onChange={(e) => setHiddenServiceIds((current) => e.target.checked ? current.filter((id) => id !== service.id) : [...current, service.id])} style={{ accentColor: SERVICE_COLORS[index % SERVICE_COLORS.length].border }} /><span className="truncate">{service.name}</span></label>)}
+            {services.map((service, index) => <label key={service.id} className="calendar-filter-check"><input type="checkbox" checked={!hiddenServiceIds.includes(service.id)} onChange={(e) => setHiddenServiceIds((current) => e.target.checked ? current.filter((id) => id !== service.id) : [...current, service.id])} style={{ accentColor: SERVICE_COLORS[index % SERVICE_COLORS.length].border }} /><span translate="no" className="truncate">{service.name}</span></label>)}
           </div>}
         </aside>
         <div className={`calendar-print-sheet card printable min-h-0 min-w-0 flex-1 overflow-x-auto p-2 lg:p-3 ${view === Views.DAY ? 'calendar-single-day' : ''}`}>
@@ -1116,7 +1116,7 @@ function CalendarQuickBookingModal({ category, cnasOptions, onClose, onCreated, 
             <select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setCnas(false) }} className="input-field w-full">
               <option value="">Alege serviciul</option>
               {services.map((s) => (
-                <option key={s.id} value={s.id}>
+                <option translate="no" key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}

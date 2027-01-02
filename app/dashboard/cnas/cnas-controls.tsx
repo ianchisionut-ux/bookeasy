@@ -106,7 +106,7 @@ export function CnasSettings({ initial, services }: {
                     <input type="checkbox" className="h-5 w-5 shrink-0 accent-teal-700" checked={selected}
                       onChange={e => update(e.target.checked ? { serviceIds: [...form.serviceIds, id] }
                         : { serviceIds: form.serviceIds.filter(item => item !== id), referralServiceIds: removeReferral })} />
-                    <span className="min-w-0">{service.name}</span>
+                    <span translate="no" className="min-w-0">{service.name}</span>
                   </label>
                   {selected && <label className="ml-8 flex min-h-10 cursor-pointer items-center gap-2 text-sm text-slate-600">
                     <input className="h-4 w-4 shrink-0 accent-teal-700" type="checkbox" checked={form.referralServiceIds.includes(id)}

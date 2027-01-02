@@ -119,7 +119,7 @@ export default async function RezervaPage({ params, searchParams }: { params: Pr
             </div>
             <div className="min-w-0">
               <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7FE7EA] sm:text-xs">{isStay ? 'Cerere de cazare' : `${booking.heading} online`}</p>
-              <h1 className="text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{business.name}</h1>
+              <h1 translate="no" className="text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{business.name}</h1>
               <p className="mt-1 text-xs leading-relaxed text-white/90 sm:text-sm">{CATEGORY_LABEL[business.category]}{openSummary ? ` · ${openSummary}` : ''}</p>
             </div>
           </div>

@@ -40,7 +40,7 @@ export function OfferComparison({ listings }: { listings: Listing[] }) {
           {rows.map(({ slug, name, city, offer }) => (
             <li key={slug + '/' + offer.id} className="border-t border-gray-100">
               <Link href={offerHref(slug, offer.id)} prefetch={false} className="flex min-h-12 items-center gap-2 py-3 text-sm hover:bg-[var(--brand-teal-soft)]">
-                <span className="min-w-0 flex-1 break-words"><strong>{offer.name}</strong><span className="block text-xs text-gray-600">{name}{city && ' · ' + city}</span></span>
+                <span className="min-w-0 flex-1 break-words"><strong translate="no">{offer.name}</strong><span className="block text-xs text-gray-600">{name}{city && ' · ' + city}</span></span>
                 <span className="max-w-[40%] text-right font-semibold text-[var(--brand-teal-dark)]">{offerDetails(offer)}</span>
                 <ArrowRight size={16} aria-hidden="true" className="shrink-0" />
               </Link>

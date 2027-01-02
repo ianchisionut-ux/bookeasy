@@ -223,7 +223,7 @@ export default function BookingEditModal({
     <div className="fixed inset-0 bg-black/25 flex justify-end z-50" onClick={onClose}>
       <Card className="calendar-drawer w-full max-w-md h-full max-h-none overflow-y-auto rounded-none p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between mb-6">
-          <div><p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">Detalii {isAppointmentBased ? 'programare' : 'rezervare'}</p><h2 className="text-xl font-semibold">{booking.serviceName}</h2></div>
+          <div><p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">Detalii {isAppointmentBased ? 'programare' : 'rezervare'}</p><h2 translate="no" className="text-xl font-semibold">{booking.serviceName}</h2></div>
           <button onClick={onClose} className="w-9 h-9 rounded-full border border-[var(--border-soft)] flex items-center justify-center" aria-label="Închide"><X size={18}/></button>
         </div>
         <div className="mb-5 rounded-2xl bg-[var(--surface-muted)] p-4">
@@ -245,7 +245,7 @@ export default function BookingEditModal({
           ) : (
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-700 font-medium">{booking.customerName}</p>
+                <p translate="no" className="text-sm text-gray-700 font-medium">{booking.customerName}</p>
                 <p className="text-xs text-gray-500 flex items-center gap-1">
                   <Phone size={12} /> {booking.customerPhone || 'Telefon necompletat'}
                   {booking.practitionerName && (

@@ -159,7 +159,7 @@ export default function ReviewsManager({
                 ))}
               </p>
             </div>
-            {r.comment && <p className="text-sm text-gray-600 mb-1">{r.comment}</p>}
+            {r.comment && <p translate="no" className="text-sm text-gray-600 mb-1">{r.comment}</p>}
             <p className="text-xs text-gray-400">
               {new Date(r.createdAt).toLocaleDateString('ro-RO', { dateStyle: 'medium', timeZone: 'Europe/Bucharest' })}
             </p>

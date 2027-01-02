@@ -25,6 +25,7 @@ export function LegalPage({
           <header className="legal-document-header px-5 py-8 sm:px-10 sm:py-11">
             <Link href="/legal" className="mb-6 inline-flex text-xs font-semibold text-[var(--brand-teal-dark)] hover:underline">← Informații legale</Link>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-green-dark)]">{eyebrow}</p>
+            <p className="be-legal-en mt-3 text-xs" lang="en" translate="no">English translation for information. Select RO to read the original Romanian text.</p>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em] text-[var(--brand-ink)] sm:text-4xl">{title}</h1>
             {description && <p className="mt-3 max-w-2xl text-sm leading-relaxed text-gray-600 sm:text-base">{description}</p>}
             <div className="mt-6 flex flex-wrap gap-2 text-xs text-gray-600">

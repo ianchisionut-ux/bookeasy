@@ -73,8 +73,8 @@ export default async function ClientiPage({
             <div className="flex min-w-0 items-start justify-between gap-3">
               <div className="min-w-0">
                 {showingArchived ? <h2 className="break-words font-semibold">{customer.name ?? 'Fără nume'}</h2> : <Link href={`/dashboard/clienti/${customer.id}`} className="block min-h-11 break-words py-2 font-semibold text-[var(--accent)]">{customer.name ?? 'Fără nume'}</Link>}
-                <a href={`tel:${customer.phone}`} className="inline-flex min-h-10 items-center text-sm text-gray-700">{customer.phone}</a>
-                {customer.email && <p className="break-all text-xs text-gray-500">{customer.email}</p>}
+                <a translate="no" href={`tel:${customer.phone}`} className="inline-flex min-h-10 items-center text-sm text-gray-700">{customer.phone}</a>
+                {customer.email && <p translate="no" className="break-all text-xs text-gray-500">{customer.email}</p>}
               </div>
               <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium text-gray-600">{customer._count.bookings} {visitLabel.toLowerCase()}</span>
             </div>
@@ -103,7 +103,7 @@ export default async function ClientiPage({
                 <td className="py-3 px-5">
                   {showingArchived ? <span className="font-medium">{c.name ?? 'Fără nume'}</span> : <Link href={`/dashboard/clienti/${c.id}`} className="text-[var(--accent)] font-medium">{c.name ?? 'Fără nume'}</Link>}
                 </td>
-                <td>{c.phone}</td>
+                <td translate="no">{c.phone}</td>
                 <td>{c.email ?? '—'}</td>
                 <td>{c._count.bookings}</td>
                 <td>{showingArchived ? <RestoreCustomerButton id={c.id} /> : <Link href={`/dashboard/clienti/${c.id}`} className="text-[var(--accent)]">Editează</Link>}</td>

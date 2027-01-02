@@ -1,3 +1,4 @@
+import InterfaceLanguage from '@/components/interface-language'
 import { company } from '@/lib/company'
 import './globals.css'
 import CustomerSession from '@/components/customer-session'
@@ -79,6 +80,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteSchema) }} />
         <CustomerSession>
+        <InterfaceLanguage />
         {children}
         <AdPrivacyFooter />
         <PwaManager />

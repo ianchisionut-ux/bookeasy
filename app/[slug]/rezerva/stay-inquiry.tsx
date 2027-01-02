@@ -1,5 +1,6 @@
 'use client'
 
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, MessageSquare, Minus, Moon, Phone, Plus, Users } from 'lucide-react'
 import { bookingDateKey, bucharestDateKey } from '@/lib/public-booking-dates'
@@ -46,7 +47,10 @@ export default function StayInquiry({ name, phone, today }: { name: string; phon
   const number = contactNumber(phone)
   const mobile = number && /^\+407\d{8}$/.test(number)
   const people = count === 1 ? 'o persoana' : plural(count, 'persoane')
-  const message = error ? '' : `Buna ziua! Aveti cazare la ${name} pentru ${people}, cu sosire pe ${displayDate(arrival)} si plecare pe ${displayDate(departure)}? Care este pretul total?`
+  const { english } = useInterfaceLanguage()
+  const message = error ? '' : english
+    ? `Hello! Is there availability at ${name} for ${count} ${count === 1 ? 'guest' : 'guests'} from ${displayDate(arrival)} to ${displayDate(departure)}? What is the total price?`
+    : `Buna ziua! Aveti cazare la ${name} pentru ${people}, cu sosire pe ${displayDate(arrival)} si plecare pe ${displayDate(departure)}? Care este pretul total?`
 
   useEffect(() => setCopyStatus(''), [message])
 

@@ -150,7 +150,7 @@ export default function EmailInbox() {
           className={`block w-full text-left p-4 border-b border-[var(--border-soft)] hover:bg-gray-50 ${selected?.id === email.id ? 'bg-teal-50' : ''}`}>
           <div className="flex justify-between gap-2"><span className={email.isRead ? 'text-sm' : 'text-sm font-semibold'}>{email.direction === 'outbound' ? String((email.toAddresses as string[])?.join(', ') || '') : email.fromAddress}</span>
             {!email.isRead && <span className="text-teal-600">●</span>}</div>
-          <div className={email.isRead ? 'text-sm mt-1' : 'text-sm font-semibold mt-1'}>{email.subject}</div>
+          <div translate="no" className={email.isRead ? 'text-sm mt-1' : 'text-sm font-semibold mt-1'}>{email.subject}</div>
           <div className="text-xs text-gray-500 mt-1 line-clamp-2">{email.bodyText}</div>
           <div className="text-xs text-gray-400 mt-2">{displayDate(email)}</div>
         </button>)}

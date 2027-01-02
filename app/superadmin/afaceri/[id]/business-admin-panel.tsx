@@ -200,7 +200,7 @@ export default function BusinessAdminPanel({ business, channels, practitioners, 
               {editing ? (
                 <Input aria-label="Nume afișat public (brand)" value={name} onChange={(e) => setName(e.target.value)} className="w-56" />
               ) : (
-                <h1 className="text-xl font-semibold">{business.name}</h1>
+                <h1 translate="no" className="text-xl font-semibold">{business.name}</h1>
               )}
               <Pill tone="accent">{CATEGORY_LABEL[business.category] ?? business.category}</Pill>
               <Pill tone={business.category !== 'FITNESS' && business.teamSize > 1 ? 'accent' : 'neutral'}>

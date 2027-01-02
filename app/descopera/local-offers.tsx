@@ -8,7 +8,7 @@ export function LocalOffers({ slug, offers }: { slug: string; offers: Offer[] })
       {offers.slice(0, 4).map(offer => (
         <li key={offer.id}>
           <Link href={offerHref(slug, offer.id)} prefetch={false} className="flex min-h-11 items-center justify-between gap-2 py-2 hover:underline">
-            <span className="min-w-0 flex-1 break-words font-medium text-[var(--brand-teal-dark)]">{offer.name}</span>
+            <span translate="no" className="min-w-0 flex-1 break-words font-medium text-[var(--brand-teal-dark)]">{offer.name}</span>
             <span className="max-w-[45%] text-right text-xs text-gray-600">{offerDetails(offer)}</span>
           </Link>
         </li>

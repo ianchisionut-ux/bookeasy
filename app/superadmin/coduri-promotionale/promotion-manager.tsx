@@ -256,7 +256,7 @@ export default function PromotionManager() {
       {currentCampaigns.map(c => <article key={c.id} className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold">{c.name}</h2>
+            <h2 translate="no" className="text-lg font-semibold">{c.name}</h2>
             <p className="mt-1 font-mono font-semibold text-teal-700">{c.code}</p>
             <p className="mt-3 text-sm">{c.freeUntilNotice ? 'Gratuit · fără termen stabilit' : `${c.freeMonths} ${c.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'}, apoi ${c.regularMinor / 100} lei/lună`}</p>
             <div className="flex flex-wrap items-center gap-x-3">

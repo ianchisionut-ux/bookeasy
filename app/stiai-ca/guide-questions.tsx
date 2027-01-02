@@ -1,12 +1,14 @@
 'use client'
 
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
 export function GuideQuestions({ questions }: { questions: string[] }) {
   const [selected, setSelected] = useState<string[]>([])
   const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
-  const message = ['Bună ziua! Aș dori câteva detalii înainte de programare.', ...selected, 'Mulțumesc!'].join('\n')
+  const { t } = useInterfaceLanguage()
+  const message = ['Bună ziua! Aș dori câteva detalii înainte de programare.', ...selected, 'Mulțumesc!'].map(t).join('\n')
 
   async function copy() {
     try {

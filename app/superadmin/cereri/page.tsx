@@ -43,8 +43,8 @@ export default async function AccessRequestsPage() {
               <Pill tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
             </div>
             <p className="text-sm text-gray-600 mb-1 flex items-center gap-1 flex-wrap">
-              <Mail size={13} /> <a href={`mailto:${r.email}`} className="text-[var(--accent)]">{r.email}</a> ·
-              <Phone size={13} /> <a href={`tel:${r.phone}`} className="text-[var(--accent)]">{r.phone}</a>
+              <Mail size={13} /> <a translate="no" href={`mailto:${r.email}`} className="text-[var(--accent)]">{r.email}</a> ·
+              <Phone size={13} /> <a translate="no" href={`tel:${r.phone}`} className="text-[var(--accent)]">{r.phone}</a>
             </p>
             {r.message && <p className="text-sm text-gray-500 italic mb-2">&quot;{r.message}&quot;</p>}
             <RequestActions id={r.id} status={r.status} />

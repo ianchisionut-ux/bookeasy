@@ -106,7 +106,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
           {[...saved, ...items].map((item, i) => (
             <div key={item.id ?? i} className="border border-[var(--border-soft)] flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm">
               <div>
-                <p className="break-words font-semibold">{item.name}</p>
+                <p translate="no" className="break-words font-semibold">{item.name}</p>
                 <p className="text-xs ui-muted">
                   {isSalon
                     ? `${item.durationMin || '—'} min${showServicePrices && item.price ? ` · ${item.price} lei` : ''}`
@@ -126,7 +126,7 @@ export default function Step3Form({ category, saved, initialShowPrices, canReact
                           setReactivateRoomIds(ids => enabled ? [...ids, id] : ids.filter(value => value !== id))
                           setError('')
                         }} />
-                      Reactivează la salvare<span className="sr-only"> {item.name}</span>
+                      Reactivează la salvare<span translate="no" className="sr-only"> {item.name}</span>
                     </label>
                   )}
                 </div>

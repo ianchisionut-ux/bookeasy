@@ -7,7 +7,7 @@ export function ContractDocumentView({ document, customerSignature, providerSign
   customerSignature?: Signature
   providerSignature?: Signature
 }) {
-  return <article className="contract-document mx-auto max-w-4xl bg-white p-6 text-sm leading-relaxed text-gray-900 sm:p-10 print:max-w-none print:p-0">
+  return <article lang="ro" translate="no" className="contract-document mx-auto max-w-4xl bg-white p-6 text-sm leading-relaxed text-gray-900 sm:p-10 print:max-w-none print:p-0">
     <header className="contract-header mb-8 border-b border-gray-300 pb-5">
       <div className="flex items-start justify-between gap-5">
         <div>

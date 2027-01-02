@@ -610,7 +610,7 @@ async function testDiscovery() {
   for (const change of [{ city: 'Zalau' }, { query: 'tuns' }, { favoritesOnly: true }, { when: 'TODAY' }, { group: 'beauty' }, { category: 'NAILS' }]) {
     assert.ok(!showDiscoveryAd({ ...filters, ...change }, 'beauty', 5))
   }
-  const { GuideQuestions } = load('app/stiai-ca/guide-questions.tsx')
+  const { GuideQuestions } = load('app/stiai-ca/guide-questions.tsx', { '@/lib/interface-language': load('lib/interface-language.ts') })
   assert.deepEqual(Object.keys(BOOKING_GUIDES).sort(), [...category.PUBLIC_CATEGORIES].sort())
   for (const key of category.PUBLIC_CATEGORIES) {
     assert.ok(CURIOSITIES.some(entry => entry.category === key))
@@ -630,6 +630,7 @@ async function testDiscovery() {
     '@/components/discover-ad': load('components/discover-ad.tsx', { '@/lib/adsense': load('lib/adsense.ts') }),
   }
   const client = load('app/descopera/marketplace-client.tsx', {
+    '@/components/interface-language': { LanguageSwitch: () => 'EN' },
     ...common, './offer-comparison': load('app/descopera/offer-comparison.tsx', common),
   })
   const marketplace = load('lib/public-marketplace.ts', { './business-categories': category, './romanian-cities': cities })

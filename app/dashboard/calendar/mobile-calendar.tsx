@@ -117,7 +117,7 @@ export default function MobileCalendar({
           </button>
         </div>
         <div className="calendar-mobile-weekdays" aria-hidden="true">
-          {weekdays.map(([short, full]) => <span key={full} title={full}>{short}</span>)}
+          {weekdays.map(([short, full], index) => <span key={full} title={full}><span className="be-day-ro">{short}</span><span className="be-day-en" translate="no">{['M', 'T', 'W', 'T', 'F', 'S', 'S'][index]}</span></span>)}
         </div>
         <div className="calendar-mobile-grid" role="group" aria-label="Zilele lunii">
           {monthDays.map((day, index) => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import { getClientLocation } from '@/lib/client-geolocation'
 import { loadOsmMap, addOsmTiles } from '@/lib/osm-map'
 
@@ -47,6 +48,7 @@ function escapeHtml(value: string) {
 }
 
 export default function MapClient() {
+  const { t } = useInterfaceLanguage()
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstance = useRef<any>(null)
@@ -153,10 +155,10 @@ export default function MapClient() {
       marker.bindPopup(`
           <div style="font-family:var(--font-sans); color:var(--brand-ink); overflow-wrap:anywhere; padding:4px;">
             <p style="font-weight:700; font-size:15px; margin:0 0 5px;">${escapeHtml(b.name)}</p>
-            <p style="font-size:12px; color:var(--accent); font-weight:600; margin:0 0 4px;">${escapeHtml(CATEGORY_LABEL[b.category])}</p>
+            <p style="font-size:12px; color:var(--accent); font-weight:600; margin:0 0 4px;">${escapeHtml(t(CATEGORY_LABEL[b.category]))}</p>
             <p style="font-size:13px; color:var(--foreground-muted); margin:0 0 4px;">${escapeHtml(b.address ?? b.city ?? '')}</p>
-            ${b.rating ? `<p style="font-size:12px; margin:0 0 6px;">★ ${b.rating} (${b.reviewCount ?? 0} recenzii)</p>` : ''}
-            <a href="/${encodeURIComponent(b.slug)}" style="display:inline-flex; align-items:center; min-height:44px; font-size:14px; font-weight:600; color:var(--brand-ink);">Vezi profil →</a>
+            ${b.rating ? `<p style="font-size:12px; margin:0 0 6px;">★ ${b.rating} (${b.reviewCount ?? 0} ${escapeHtml(t('recenzii'))})</p>` : ''}
+            <a href="/${encodeURIComponent(b.slug)}" style="display:inline-flex; align-items:center; min-height:44px; font-size:14px; font-weight:600; color:var(--brand-ink);">${escapeHtml(t('Vezi profil →'))}</a>
           </div>
         `)
 
@@ -176,7 +178,7 @@ export default function MapClient() {
       mapInstance.current.panTo([45.9432,24.9668])
       mapInstance.current.setZoom(6)
     }
-  }, [businesses, loaded])
+  }, [businesses, loaded, t])
 
   return (
     <div ref={containerRef} className="mx-auto flex w-full max-w-7xl flex-col px-4 py-5 sm:px-6">
@@ -207,7 +209,7 @@ export default function MapClient() {
               <div className="w-full max-w-md flex flex-col gap-2 text-left">
                 {businesses.map((b) => (
                   <div key={b.id} className="rounded-xl border border-[var(--border-soft)] px-4 py-3">
-                    <p className="break-words font-semibold text-[var(--brand-ink)]">{b.name}</p>
+                    <p translate="no" className="break-words font-semibold text-[var(--brand-ink)]">{b.name}</p>
                     <p className="text-xs ui-muted">
                       {b.address ?? b.city} {b.rating ? `· ★ ${b.rating}` : ''}
                     </p>

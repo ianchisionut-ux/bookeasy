@@ -176,7 +176,7 @@ export default function StatisticiCharts({ analytics, category }: { analytics: A
 
 function RankingCard({ title, rows, empty }: { title: string; rows: { name: string; count: number }[]; empty: string }) {
   const max = Math.max(1, ...rows.map((row) => row.count))
-  return <Card><h2 className="font-medium mb-3">{title}</h2>{rows.length ? <div className="space-y-3">{rows.map((row) => <div key={row.name}><div className="flex justify-between gap-3 text-xs mb-1"><span className="truncate text-gray-600">{row.name}</span><strong className="whitespace-nowrap">{row.count}</strong></div><div className="h-1.5 rounded-full bg-gray-100 overflow-hidden"><div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${(row.count / max) * 100}%` }} /></div></div>)}</div> : <p className="text-sm text-gray-400">{empty}</p>}</Card>
+  return <Card><h2 className="font-medium mb-3">{title}</h2>{rows.length ? <div className="space-y-3">{rows.map((row) => <div key={row.name}><div className="flex justify-between gap-3 text-xs mb-1"><span translate="no" className="truncate text-gray-600">{row.name}</span><strong className="whitespace-nowrap">{row.count}</strong></div><div className="h-1.5 rounded-full bg-gray-100 overflow-hidden"><div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${(row.count / max) * 100}%` }} /></div></div>)}</div> : <p className="text-sm text-gray-400">{empty}</p>}</Card>
 }
 
 function MetricRow({ label, value, good = false }: { label: string; value: number; good?: boolean }) {

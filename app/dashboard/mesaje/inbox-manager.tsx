@@ -267,7 +267,7 @@ export default function InboxManager({ businessId, category, isClinic, isAppoint
                   <p className="text-sm font-medium truncate">{c.customerName ?? c.externalUserId}</p>
                   {c.needsOperator && <span className="w-2 h-2 rounded-full bg-red-500 shrink-0 ml-2 animate-pulse" />}
                 </div>
-                <p className="text-xs text-gray-500 truncate pr-5">
+                <p translate="no" className="text-xs text-gray-500 truncate pr-5">
                   {c.lastMessage ? (() => {
                     const parsed = splitOperatorPrefix(c.lastMessage.text)
                     return `${c.lastMessage.direction === 'OUT' ? `${parsed.operator ?? 'BookEasy'}: ` : ''}${parsed.text}`
@@ -340,7 +340,7 @@ export default function InboxManager({ businessId, category, isClinic, isAppoint
                   <div key={m.id} className={`max-w-[88%] sm:max-w-[72%] ${m.direction === 'OUT' ? 'self-end' : 'self-start'}`}>
                     <p className={`mb-1 px-1 text-[10px] font-semibold ${m.direction === 'OUT' ? 'text-right text-[var(--accent-hover)]' : 'text-gray-500'}`}>{sender}</p>
                     <div
-                      className="rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap border"
+                      translate="no" className="rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap border"
                       style={
                         m.direction === 'OUT'
                           ? { background: 'var(--accent)', color: 'white', borderColor: 'var(--accent)' }
@@ -603,7 +603,7 @@ function QuickBookingModal({
             <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="input-field w-full">
               <option value="">Alege serviciul</option>
               {services.map((s) => (
-                <option key={s.id} value={s.id}>
+                <option translate="no" key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}

@@ -187,7 +187,7 @@ export default function ServicesManager({
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium">{item.name}</span>
+                <span translate="no" className="font-medium">{item.name}</span>
                 <div className="flex items-center gap-4">
                   <div className="text-right text-sm text-gray-500">
                     {isSalon ? (

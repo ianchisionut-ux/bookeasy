@@ -55,7 +55,7 @@ function CopyableLink({ path, label, compact }: { path: string; label: string; c
             className="ui-touch-target flex flex-1 flex-col justify-center rounded-lg px-2 py-1 text-[var(--foreground)] hover:bg-[var(--accent-soft)]"
           >
             <span className="truncate text-xs font-semibold sm:text-sm">{label}</span>
-            <span className="ui-muted truncate text-xs">{address}</span>
+            <span translate="no" className="ui-muted truncate text-xs">{address}</span>
           </a>
           {copyButton}
         </div>
@@ -63,7 +63,7 @@ function CopyableLink({ path, label, compact }: { path: string; label: string; c
         <>
           <p className="text-xs text-gray-500 mb-1">{label}</p>
           <div className="flex items-center gap-2">
-            <a href={path} target="_blank" rel="noopener noreferrer" className="input-field flex-1 truncate text-[var(--accent)]">
+            <a translate="no" href={path} target="_blank" rel="noopener noreferrer" className="input-field flex-1 truncate text-[var(--accent)]">
               {address}
             </a>
             {copyButton}

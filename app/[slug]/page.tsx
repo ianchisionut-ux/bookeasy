@@ -111,7 +111,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
               {!business.heroImageUrl && <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 bg-white/10 text-lg font-bold">{initials}</span>}
               <p className="rounded-full border border-white/20 bg-[#0F2942]/55 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm">{CATEGORY_LABEL[business.category]}</p>
             </div>
-            <h1 className="mt-3 text-balance text-3xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{business.name}</h1>
+            <h1 translate="no" className="mt-3 text-balance text-3xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{business.name}</h1>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-white/95">
               {(business.address || business.city) && <span className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin size={16} className="shrink-0" />{business.address ?? business.city}</span>}
               {business.rating && <span className="flex items-center gap-1.5"><Star size={15} fill="#facc15" color="#facc15" />{business.rating.toString()} · {business.reviewCount ?? 0} recenzii</span>}
@@ -142,7 +142,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
                   <SelectServiceButton key={service.id} serviceId={service.id} className="group flex min-w-0 flex-col rounded-xl border border-[var(--border-soft)] bg-white p-4 text-left transition hover:border-[var(--brand-teal)] hover:bg-[var(--surface-muted)]">
                     <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="font-semibold [overflow-wrap:anywhere]">{service.name}</h3>
+                        <h3 translate="no" className="font-semibold [overflow-wrap:anywhere]">{service.name}</h3>
                         <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 size={13} />{service.durationMin ? `${service.durationMin} minute` : 'Durată flexibilă'}</p>
                       </div>
                       {business.showServicePrices && service.price !== null && <span className="shrink-0 text-right text-sm font-semibold">{service.price.toString()} lei{cnasOptions?.serviceIds.includes(service.id) && <span className="block text-xs font-normal text-gray-500">tarif privat</span>}</span>}
@@ -180,7 +180,7 @@ export default async function PublicBusinessPage({ params, searchParams }: { par
                       <p className="min-w-0 truncate font-medium">{review.source === 'bookeasy' ? publicReviewName(review.authorName) : review.authorName}</p>
                       <p className="flex shrink-0 gap-0.5">{Array.from({ length: 5 }).map((_, index) => <Star key={index} size={13} fill={index < review.rating ? '#eab308' : 'none'} color={index < review.rating ? '#eab308' : '#d1d5db'} />)}</p>
                     </div>
-                    {review.comment && <p className="break-words text-sm leading-relaxed text-gray-600">{review.comment}</p>}
+                    {review.comment && <p translate="no" className="break-words text-sm leading-relaxed text-gray-600">{review.comment}</p>}
                     {review.verifiedByGoogle && <p className="mt-2 flex items-center gap-1 text-xs font-medium text-teal-700"><CheckCircle2 size={13} /> Recenzie verificată prin rezervare</p>}
                     <p className="mt-2 text-xs text-gray-400">{review.createdAt.toLocaleDateString('ro-RO', { dateStyle: 'medium', timeZone: 'Europe/Bucharest' })}</p>
                     {review.reply && <div className="mt-3 rounded-xl p-3" style={{ background: accentSoft }}><p className="mb-1 text-xs font-medium" style={{ color: accent }}>Răspunsul afacerii</p><p className="break-words text-sm text-gray-600">{review.reply}</p></div>}

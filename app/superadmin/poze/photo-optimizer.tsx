@@ -95,7 +95,7 @@ export default function PhotoOptimizer() {
         <div className="divide-y divide-[var(--border-soft)]">
           {perBusiness.map((business) => (
             <div key={business.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <span className="min-w-0 truncate font-medium">{business.name}</span>
+              <span translate="no" className="min-w-0 truncate font-medium">{business.name}</span>
               <span className="shrink-0 text-gray-500">
                 {business.count} în galerie{business.count > MAX_GALLERY_PHOTOS ? ` (peste limita de ${MAX_GALLERY_PHOTOS})` : ''} · {mb(business.bytes)}
               </span>

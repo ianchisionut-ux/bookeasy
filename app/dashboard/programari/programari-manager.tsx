@@ -246,7 +246,7 @@ export default function ProgramariManager({
           {b.sequenceNumber ? `#${String(b.sequenceNumber).padStart(3, '0')}` : '—'}
         </td>
         <td className="font-medium">
-          <a href={`/dashboard/clienti/${b.customerId}`} className="text-[var(--accent)] hover:underline">
+          <a translate="no" href={`/dashboard/clienti/${b.customerId}`} className="text-[var(--accent)] hover:underline">
             {b.customerName}
           </a>
         </td>
@@ -334,7 +334,7 @@ export default function ProgramariManager({
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
               {date.toLocaleDateString('ro-RO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Bucharest' })} · {date.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Bucharest' })}
             </p>
-            <a href={'/dashboard/clienti/' + b.customerId} className="mt-1 block truncate text-lg font-semibold text-[var(--accent)]">
+            <a translate="no" href={'/dashboard/clienti/' + b.customerId} className="mt-1 block truncate text-lg font-semibold text-[var(--accent)]">
               {b.customerName}
             </a>
           </div>
@@ -716,7 +716,7 @@ function NewBookingForm({
             <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); setCnas(false) }} className="input-field w-full">
               <option value="">{isClinic ? 'Alege pacient' : 'Alege client'}</option>
               {customers.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option translate="no" key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
@@ -728,7 +728,7 @@ function NewBookingForm({
           <select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setCnas(false) }} className="input-field w-full">
             <option value="">Alege serviciu</option>
             {services.map((s) => (
-              <option key={s.id} value={s.id}>
+              <option translate="no" key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
