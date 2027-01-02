@@ -74,6 +74,11 @@
   border-radius: var(--radius-control);
 }
 
+@media (max-width: 399px) {
+  .customerNav a { margin-inline: 0; padding-inline: 0; font-size: 11px; }
+  .customerNav a span { white-space: nowrap; letter-spacing: -.025em; }
+}
+
 .shell :global(.mobile-bottom-nav-item.is-active),
 .customerNav a[aria-current="page"] {
   color: var(--brand-ink);

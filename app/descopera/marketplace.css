@@ -32,7 +32,10 @@
   font-size: .875rem;
   font-weight: 550;
 }
-:where(.marketplace-icon-button), .marketplace-location-button { display: grid; min-width: 44px; }
+.marketplace-icon-button, .marketplace-location-button { display: grid; min-width: 44px; }
+@media (min-width: 40rem) {
+  .marketplace-header .marketplace-icon-button, .marketplace-mobile-menu { display: none; }
+}
 .marketplace-map-link {
   display: grid;
   place-items: center;
