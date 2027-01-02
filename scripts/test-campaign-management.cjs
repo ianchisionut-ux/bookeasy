@@ -76,6 +76,60 @@ const request=(url,method,body)=>new NextRequest('https://bookeasy.ro'+url,{meth
  assert.equal((await pricesRoute.PATCH(request('/api/superadmin/plan-prices','PATCH',{standardMinor:6900,proMinor:12900,version:initial.version}))).status,200);
  assert.equal((await launch.launchSignupData(undefined,prisma)).billingAmount,69);
  assert.equal((await pricesRoute.PATCH(request('/api/superadmin/plan-prices','PATCH',{standardMinor:7900,proMinor:null,version:initial.version}))).status,409);
+
+ const current = await pricing.getPlanPrices()
+ assert.equal((await pricesRoute.PATCH(request('/api/superadmin/plan-prices','PATCH',{standardMinor:7900,proMinor:14900,version:current.version}))).status,200)
+ await assert.rejects(launch.launchSignupData(undefined,prisma,undefined,current.version,'PRO'),e=>e.status===409)
+ const setup = new Date('2027-01-31T12:15:00Z')
+ const ends = new Date('2027-03-02T12:15:00Z')
+ const version = (await pricing.getPlanPrices()).version
+ for(const [plan,price,limit] of [['STANDARD',79,3],['PRO',149,10]]) {
+   const signup = await launch.launchSignupData(undefined,prisma,undefined,version,plan)
+   assert.equal(signup.billingAmount,price)
+   assert.equal(signup.professionalLimit,limit)
+   assert.equal(signup.planName,plan==='PRO'?'Pro':'Standard')
+   for(const category of ['CLINICA','MEDICAL','SALON']) {
+     let changes = 0
+     const state = {...signup,category}
+     const tx = {
+       launchEnrollment:{findUnique:async()=>null},
+       business:{
+         findUniqueOrThrow:async()=>state,
+         updateMany:async({where,data})=>{
+           assert.equal(where.id,'demo')
+           assert.equal(where.billingDueAt,null)
+           assert.equal(where.subscriptionTrialEndsAt,null)
+           assert.equal(where.billingStatus,'NEPLATIT')
+           assert.ok(where.planName.in.includes(signup.planName))
+           if (state.subscriptionTrialEndsAt || state.billingDueAt || !where.planName.in.includes(state.planName)) return {count:0}
+           changes++
+           Object.assign(state,data)
+           return {count:1}
+         }
+       }
+     }
+     await launch.activateStandardSubscription(tx,'demo',setup)
+     await launch.activateStandardSubscription(tx,'demo',new Date(setup.getTime()+86400000))
+     assert.equal(changes,1)
+     assert.deepEqual(state.subscriptionTrialEndsAt,ends)
+     if(category==='SALON'){
+       assert.deepEqual(state.billingDueAt,ends)
+       assert.equal(state.billingAmount,price)
+     } else {
+       assert.equal(state.planName,'Personalizat')
+       assert.equal(state.billingDueAt,null)
+       assert.equal(state.billingAmount,null)
+       assert.equal(state.professionalLimit,null)
+     }
+   }
+ }
+ await launch.activateStandardSubscription({launchEnrollment:{findUnique:async()=>({cancelledAt:null})}},'offer',setup)
+ let legacyChange
+ await launch.activateStandardSubscription({launchEnrollment:{findUnique:async()=>null},business:{findUniqueOrThrow:async()=>({category:'SALON',professionalLimit:null}),updateMany:async({data})=>{legacyChange=data}}},'old',setup)
+ assert.deepEqual(legacyChange,{billingDueAt:setup})
+ assert.equal(offer.professionalLimit,null)
+ assert.equal(offer.subscriptionTrialEndsAt,null)
+ console.log('PASS 30-day trials, clinic quotes, price snapshots, unchanged promotional and existing terms')
  const id='00000000-0000-4000-8000-000000000001';await db.query('INSERT INTO "BusinessInvitation" ("id","email","acceptedAt","businessId") VALUES ($1,$2,CURRENT_TIMESTAMP,$3)',[id,'fixture@example.invalid','business-kept']);
  const invites=load('app/api/superadmin/invitations/route.ts',{'@/lib/admin-action':{adminAction},'@/lib/prisma':{prisma},'@/lib/plan-pricing':pricing,'@/lib/launch-campaign':launch,'@/lib/promotion-campaigns':promotions,'@/lib/business-invitations':{InvitationError:class extends Error{},listInvitations:async()=>[],sendBusinessInvitation:async()=>{throw Error('No test email may be sent')}}});
  assert.equal((await invites.POST(request('/api/superadmin/invitations','POST',{action:'delete',id}))).status,200);

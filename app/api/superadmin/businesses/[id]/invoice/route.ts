@@ -14,8 +14,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!(session as any)?.isSuperAdmin) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const { id } = await params
   await refreshLaunchIfDue(id)
-  const business = await prisma.business.findUnique({ where: { id }, select: { billingInvoiceUrl: true, billingDueAt: true, billingAmount: true, billingIpayOrderId: true, billingIpayPaymentState: true } })
+  const business = await prisma.business.findUnique({ where: { id }, select: { subscriptionTrialEndsAt: true, professionalLimit: true, onboardingDone: true, billingInvoiceUrl: true, billingDueAt: true, billingAmount: true, billingIpayOrderId: true, billingIpayPaymentState: true } })
   if (!business) return NextResponse.json({ error: 'Business-ul nu există.' }, { status: 404 })
+  if ((business.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt > new Date()) || (business.professionalLimit && !business.onboardingDone)) return NextResponse.json({ error: 'Abonamentul nu poate fi facturat înainte de încheierea perioadei gratuite.' }, { status: 409 })
   if (hasUnresolvedIpayPayment(business)) return NextResponse.json({ error: 'Plata iPay este în curs. Verifică rezultatul înainte de a înlocui factura.' }, { status: 409 })
   const enrollment = await prisma.launchEnrollment.findUnique({ where: { businessId: id } })
   const managed = Boolean(enrollment && !enrollment.cancelledAt)

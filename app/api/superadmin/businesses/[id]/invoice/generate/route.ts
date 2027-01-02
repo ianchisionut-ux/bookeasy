@@ -33,6 +33,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const business = snapshot.business
     const period = snapshot.period
     if (!business) return NextResponse.json({ error: 'Business-ul nu există.' }, { status: 404 })
+    if ((business.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt > new Date()) || (business.professionalLimit && !business.onboardingDone)) return NextResponse.json({ error: 'Abonamentul nu poate fi facturat înainte de încheierea perioadei gratuite.' }, { status: 409 })
     if (business.billingInvoiceUrl)
       return NextResponse.json({ error: 'Există deja o factură pentru ciclul curent.' }, { status: 409 })
     if (hasUnresolvedIpayPayment(business))

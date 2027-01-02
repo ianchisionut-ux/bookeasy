@@ -22,6 +22,7 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> 
 type Props = {
   businessId: string
   planName: string | null
+  activeTrialEndsAt: string | null
   billingStatus: string
   amount: number | null
   currency: string
@@ -35,14 +36,15 @@ type Props = {
   canInitiatePayment: boolean
 }
 
-export function SubscriptionCard({ businessId, planName, billingStatus, amount, currency, dueAt, invoiceName, paidAt, paymentState, paymentError, paymentResult, paymentAvailable, canInitiatePayment }: Props) {
+export function SubscriptionCard({ businessId, planName, activeTrialEndsAt, billingStatus, amount, currency, dueAt, invoiceName, paidAt, paymentState, paymentError, paymentResult, paymentAvailable, canInitiatePayment }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const dueLabel = dueAt ? new Date(dueAt).toLocaleDateString('ro-RO', { timeZone: 'Europe/Bucharest' }) : null
   const paidLabel = paidAt ? new Date(paidAt).toLocaleDateString('ro-RO', { timeZone: 'Europe/Bucharest' }) : null
   const paymentPending = ['REGISTERING', 'REGISTERED', 'VERIFYING'].includes(paymentState || '')
-  const proAwaitingBilling = planName?.trim().toUpperCase() === 'PRO' && amount === null && !dueAt
-  const unpaidInvoice = !proAwaitingBilling && Boolean(invoiceName) && amount !== null && amount > 0 && ['NEPLATIT', 'RESTANT'].includes(billingStatus)
+  const custom = planName?.trim().toUpperCase() === 'PERSONALIZAT'
+  const awaitingQuote = amount === null && (custom || (planName?.trim().toUpperCase() === 'PRO' && !dueAt))
+  const unpaidInvoice = !activeTrialEndsAt && !awaitingQuote && Boolean(invoiceName) && amount !== null && amount > 0 && ['NEPLATIT', 'RESTANT'].includes(billingStatus)
   const canPay = unpaidInvoice && paymentAvailable && canInitiatePayment && !paymentPending && !['REVIEW_REQUIRED', 'DEPOSITED'].includes(paymentState || '')
 
   async function pay() {
@@ -59,14 +61,31 @@ export function SubscriptionCard({ businessId, planName, billingStatus, amount, 
     }
   }
 
+  if (activeTrialEndsAt || awaitingQuote) {
+    const trialDate = activeTrialEndsAt ? new Date(activeTrialEndsAt).toLocaleDateString('ro-RO', { timeZone: 'Europe/Bucharest' }) : null
+    return (
+      <Card className="mb-5 break-inside-avoid">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-medium">Abonament și factură</h2>
+          <Pill tone={trialDate ? 'success' : 'neutral'}>{trialDate ? 'Perioadă de probă' : 'Ofertă personalizată'}</Pill>
+        </div>
+        {planName && <p className="text-sm font-semibold text-[var(--brand-ink)]">{planName}</p>}
+        {trialDate && <p className="mt-1 text-sm text-gray-600">{`Perioada gratuită se încheie pe ${trialDate}.`}</p>}
+        {amount !== null && amount > 0 && <p className="mt-2 text-sm text-gray-600">
+          <span>Tarif lunar după perioada de probă</span> · <strong>{amount.toLocaleString('ro-RO', { maximumFractionDigits: 2 })} {currency}</strong>
+        </p>}
+        {awaitingQuote && <p className="mt-2 text-sm text-gray-600">Echipa BookEasy îți va confirma tariful și condițiile de plată înainte de facturare.</p>}
+      </Card>
+    )
+  }
+
   return (
     <Card className="mb-5 break-inside-avoid">
-      <div className="flex items-center justify-between mb-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <h2 className="font-medium">Abonament și factură</h2>
-        <Pill tone={proAwaitingBilling ? 'neutral' : STATUS_TONE[billingStatus] ?? 'neutral'}>{proAwaitingBilling ? 'Facturare în configurare' : STATUS_LABEL[billingStatus] ?? billingStatus}</Pill>
+        <Pill tone={STATUS_TONE[billingStatus] ?? 'neutral'}>{STATUS_LABEL[billingStatus] ?? billingStatus}</Pill>
       </div>
-      <p className="text-sm text-gray-500">{planName ? `Plan: ${planName}` : 'Niciun plan asociat momentan.'}</p>
-      {proAwaitingBilling && <p className="mt-2 text-xs text-gray-600">Tariful și facturarea planului PRO sunt stabilite separat cu echipa BookEasy.</p>}
+      <p className="text-sm text-gray-500">{planName || 'Niciun plan asociat momentan.'}</p>
       {(amount !== null || dueLabel) && <p className="text-sm text-gray-600 mt-2">{amount !== null ? `${amount.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}` : ''}{amount !== null && dueLabel ? ' · ' : ''}{dueLabel ? `Scadență: ${dueLabel}` : ''}</p>}
       {paidLabel && billingStatus === 'PLATIT' && <p className="text-xs text-green-700 mt-2">Plată înregistrată la {paidLabel}.</p>}
       {paymentResult === 'success' && <p className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Verificăm plata cu banca. Factura va apărea achitată după confirmare.</p>}

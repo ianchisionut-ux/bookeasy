@@ -62,6 +62,9 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
   const hasStoredLocation = business.latitude !== null && business.longitude !== null
   const currentPlan = effectiveBusinessPlan(business, Boolean((session as any).isSuperAdmin))
   const launch = await getLaunchDetails(businessId)
+  const activeTrial = !launch?.managed && business.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt.getTime() > Date.now()
+    ? business.subscriptionTrialEndsAt.toISOString()
+    : null
   const freePeriod = launch?.managed && (launch.stage === 'FREE' || launch.stage === 'ONBOARDING') || business.billingStatus === 'GRATUIT'
 
   const workingHours = WEEKDAYS_DISPLAY_ORDER.map((weekday) => {
@@ -104,6 +107,7 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
         <SubscriptionCard
           businessId={business.id}
           planName={business.planName}
+          activeTrialEndsAt={activeTrial}
           billingStatus={business.billingStatus}
           amount={business.billingAmount === null ? null : Number(business.billingAmount)}
           currency={business.billingCurrency}
@@ -114,7 +118,7 @@ export default async function SetariPage({ searchParams }: { searchParams: Promi
           paymentError={business.billingIpayPaymentError}
           paymentResult={query.payment}
           paymentAvailable={isPlatformIpayConfigured()}
-          canInitiatePayment={(session as any).role === 'OWNER' && !(session as any).isSuperAdmin}
+          canInitiatePayment={!activeTrial && (session as any).role === 'OWNER' && !(session as any).isSuperAdmin}
         />
 
         <SettingsForm

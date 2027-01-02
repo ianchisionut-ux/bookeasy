@@ -33,6 +33,7 @@ export async function POST(req: NextRequest) {
   await refreshLaunchIfDue(businessId)
   const business = await prisma.business.findUnique({ where: { id: businessId } })
   if (!business) return failure('Afacerea nu a fost găsită.', 404)
+  if (business.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt > new Date()) return failure('Perioada de probă gratuită este activă.', 409)
   if (blockedStates.has(business.billingIpayPaymentState || '') || (business.billingIpayOrderId && business.billingIpayPaymentState !== 'DECLINED')) {
     return failure('Există deja o încercare de plată pentru această factură. Verificăm rezultatul cu banca; dacă nu se actualizează, contactează echipa BookEasy.', 409)
   }

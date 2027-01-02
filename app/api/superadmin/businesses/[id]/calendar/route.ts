@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { decrypt, encrypt } from '@/lib/crypto'
 import { integrationRequest } from '@/lib/manual-integrations'
+import { soloCalendarProfile } from '@/lib/professional-capacity'
 
 const schema = z.object({
   practitionerId: z.string().optional(),
@@ -40,7 +41,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const refreshToken = input.refreshToken ? encrypt(input.refreshToken) : sameAccount ? existing?.refreshToken : null
     if (!refreshToken) throw new Error('Refresh token este obligatoriu pentru sincronizare de durată.')
     const expiresAt = input.accessToken ? new Date(Date.now() + input.expiresInMinutes * 60000) : existing?.expiresAt ?? new Date(Date.now() + input.expiresInMinutes * 60000)
-    if (!practitioner) practitioner = await prisma.practitioner.create({ data: { businessId, name: business.name } })
+    if (!practitioner) practitioner = await prisma.$transaction(tx => soloCalendarProfile(tx, businessId, true))
+    if (!practitioner) return NextResponse.json({ error: 'Echipa s-a modificat. Reîncarcă pagina înainte de conectare.' }, { status: 409 })
     const practitionerId = practitioner.id
     await prisma.$transaction(async tx => {
       const credentials = { googleEmail: input.displayName, calendarId: String(calendar.id), calendarName: String(calendar.summary || business.name), accessToken: encrypt(token), refreshToken, expiresAt, syncEnabled: input.syncEnabled, lastError: null }

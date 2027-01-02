@@ -12,22 +12,33 @@ export class LaunchSignupError extends Error {
   constructor(message: string, public status = 400) { super(message) }
 }
 
-export function standardSignupData(regularMinor: number) {
-  return { planName: 'Standard', billingStatus: regularMinor===0?'GRATUIT' as const:'NEPLATIT' as const, billingAmount: regularMinor / 100, billingSubtotal: Number((regularMinor / 100 / 1.21).toFixed(6)), billingCurrency: 'RON' }
+export type SignupPlan = 'STANDARD' | 'PRO'
+
+export function standardSignupData(regularMinor: number, plan: SignupPlan = 'STANDARD') {
+  return {
+    planName: plan === 'PRO' ? 'Pro' : 'Standard',
+    professionalLimit: plan === 'PRO' ? 10 : 3,
+    billingStatus: regularMinor === 0 ? 'GRATUIT' as const : 'NEPLATIT' as const,
+    billingAmount: regularMinor / 100,
+    billingSubtotal: Number((regularMinor / 100 / 1.21).toFixed(6)),
+    billingCurrency: 'RON',
+  }
 }
 
-export async function launchSignupData(promoCode?: string, db: Pick<Tx, '$queryRaw'> = prisma, offerVersion?:string, planPriceVersion?:string) {
+export async function launchSignupData(promoCode?: string, db: Pick<Tx, '$queryRaw'> = prisma, offerVersion?:string, planPriceVersion?:string, plan: SignupPlan = 'STANDARD') {
   if (!promoCode?.trim()) {
     const prices=await getPlanPrices(db)
     if(planPriceVersion!==undefined&&planPriceVersion!==prices.version)throw new LaunchSignupError('Tarifele s-au actualizat. Reîncarcă pagina și verifică oferta.',409)
-    return { ...standardSignupData(prices.standardMinor), launchEnrollment: undefined }
+    const price = plan === 'PRO' ? prices.proMinor : prices.standardMinor
+    if (price == null) throw new LaunchSignupError('Planul PRO necesită o ofertă personalizată.', 409)
+    return { ...standardSignupData(price, plan), launchEnrollment: undefined }
   }
   const campaign = await findPromotion(promoCode,db)
   if (!campaign) throw new LaunchSignupError('Codul promoțional nu este valid. Verifică-l sau continuă fără cod.')
   if (!promotionIsOpen(campaign)) throw new LaunchSignupError('Codul promoțional nu este disponibil în acest moment. Poți continua fără cod, cu planul Standard.',409)
   if(offerVersion!==undefined&&offerVersion!==promotionVersion(campaign))throw new LaunchSignupError('Verifică din nou codul și acceptă condițiile actuale ale ofertei.',409)
   return {
-    planName: 'Lansare · Gratuit', billingStatus: 'GRATUIT' as const, billingAmount: 0, billingSubtotal: 0,
+    planName: 'Lansare · Gratuit', professionalLimit: null, subscriptionTrialEndsAt: null, billingStatus: 'GRATUIT' as const, billingAmount: 0, billingSubtotal: 0,
     launchEnrollment: { create: { campaignId: campaign.id, ...LAUNCH_OFFER,freeMonths:campaign.freeMonths,freeUntilNotice:campaign.freeUntilNotice,regularMinor:campaign.freeUntilNotice?0:campaign.regularMinor,termsVersion:campaign.freeUntilNotice?FREE_CAMPAIGN_TERMS_VERSION:promotionVersion(campaign) } },
   }
 }
@@ -35,8 +46,25 @@ export async function launchSignupData(promoCode?: string, db: Pick<Tx, '$queryR
 export async function activateStandardSubscription(tx: Tx, businessId: string, now: Date) {
   const enrollment = await tx.launchEnrollment.findUnique({ where: { businessId }, select: { cancelledAt: true } })
   if (enrollment && !enrollment.cancelledAt) return
-  // Start normal billing only once, when onboarding finishes; preserve manual billing settings.
-  await tx.business.updateMany({ where: { id: businessId, planName: {in:['Standard','Pro']}, billingStatus: 'NEPLATIT', billingDueAt: null, billingAmount:{gt:0} }, data: { billingDueAt: now } })
+  const record = await tx.business.findUniqueOrThrow({
+    where: { id: businessId }, select: { category: true, professionalLimit: true },
+  })
+  // Only new commercial signups carry a limit. Keep the accepted terms of older accounts.
+  const where = {
+    id: businessId, planName: { in: ['Standard','Pro'] }, billingStatus: 'NEPLATIT' as const,
+    billingDueAt: null, subscriptionTrialEndsAt: null, billingAmount: { gt: 0 },
+    billingInvoiceUrl: null, billingPaidAt: null,
+  }
+  if (record.professionalLimit == null) {
+    await tx.business.updateMany({ where, data: { billingDueAt: now } })
+    return
+  }
+  const subscriptionTrialEndsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+  // Clinics are quoted individually. No charge or deadline is derived from the signup price.
+  const terms = record.category === 'CLINICA' || record.category === 'MEDICAL'
+    ? { planName: 'Personalizat', billingAmount: null, billingSubtotal: null, professionalLimit: null, billingDueAt: null }
+    : { billingDueAt: subscriptionTrialEndsAt }
+  await tx.business.updateMany({ where, data: { ...terms, subscriptionTrialEndsAt } })
 }
 
 export async function lockLaunchBusiness(tx: Tx, businessId: string) {

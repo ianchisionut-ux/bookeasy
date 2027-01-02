@@ -1,4 +1,5 @@
 'use client'
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import AccountShell from '../../login/account-shell'
 
 import { useEffect, useState, type FormEvent } from 'react'
@@ -18,6 +19,7 @@ const description = {
 }
 
 export default function AcceptInvitation({ token }: { token: string }) {
+  const { english } = useInterfaceLanguage()
   const router = useRouter()
   const [info, setInfo] = useState<InvitationInfo | null>(null)
   const [error, setError] = useState('')
@@ -67,7 +69,13 @@ export default function AcceptInvitation({ token }: { token: string }) {
     <h1 className="ui-page-title">Continuă înrolarea afacerii</h1>
     {done ? <><p className="my-5 text-sm text-gray-600">Adresa de email a fost confirmată. Intră în cont pentru a continua configurarea afacerii tale.</p><Link className="btn-primary inline-flex" href="/login">Intră în cont și continuă</Link></> : info ? <form onSubmit={accept} className="mt-5 space-y-4 text-left">
       <p className="ui-muted text-sm [overflow-wrap:anywhere]">{info.name || 'Afacerea ta'} · {info.email}</p>
-      {!info.existing && <p className="rounded-xl bg-[var(--accent-soft)] p-3 text-sm font-medium">{info.offeredPlan==='STANDARD'?`Plan STANDARD · ${formatPlanPrice(info.prices.standardMinor)} după configurare.`:info.offeredPlan==='PRO'?`Plan PRO · ${formatPlanPrice(info.prices.proMinor)}`:description[info.offeredPlan]}</p>}
+      {!info.existing && <p className="rounded-xl bg-[var(--accent-soft)] p-3 text-sm font-medium">
+        {info.offeredPlan === 'STANDARD' || (info.offeredPlan === 'PRO' && info.prices.proMinor != null)
+          ? <span translate="no">{info.offeredPlan} · {info.offeredPlan === 'PRO' ? (english ? 'up to 10' : 'până la 10') : '1–3'} {english
+              ? 'professionals. 30 days free after setup, then ' + ((info.offeredPlan === 'PRO' ? info.prices.proMinor! : info.prices.standardMinor) / 100) + ' RON/month. No card required. Additional SMS messages are billed separately. Clinics receive a separate quote.'
+              : 'profesioniști. 30 de zile gratuite după configurare, apoi ' + formatPlanPrice(info.offeredPlan === 'PRO' ? info.prices.proMinor : info.prices.standardMinor) + '. Fără card. SMS-urile suplimentare se plătesc separat. Clinicile primesc o ofertă separată.'}</span>
+          : description[info.offeredPlan]}
+      </p>}
       {info.existing ? <p className="text-sm text-gray-600">Ai deja un cont de afacere. Confirmă invitația, apoi conectează-te cu parola existentă. Parola ta rămâne neschimbată.</p> : <>
         <label className="block text-sm">Alege parola<input type="password" autoComplete="new-password" minLength={8} maxLength={72} required className="input-field mt-1 w-full" value={password} onChange={event => setPassword(event.target.value)} /></label>
         {info.offeredPlan === 'CAMPAIGN' && <PromoCodeField value={promo} onChange={setPromo} onValidated={setOffer} locked />}

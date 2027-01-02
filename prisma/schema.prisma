@@ -142,6 +142,8 @@ model Business {
   billingVatRate     Decimal       @default(21)
   billingCurrency    String        @default("RON")
   billingDueAt       DateTime?
+  professionalLimit  Int?
+  subscriptionTrialEndsAt DateTime?
   billingInvoiceUrl  String?
   billingInvoiceName String?
   billingInvoiceUploadedAt DateTime?

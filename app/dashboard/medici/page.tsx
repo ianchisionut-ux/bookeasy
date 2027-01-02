@@ -9,7 +9,7 @@ export default async function MediciPage() {
   const businessId = (session as any)?.businessId
   if (!businessId) redirect('/login')
 
-  const business = await prisma.business.findUnique({ where: { id: businessId }, select: { teamSize: true, category: true } })
+  const business = await prisma.business.findUnique({ where: { id: businessId }, select: { teamSize: true, category: true, professionalLimit: true } })
   if (!business || business.category === 'FITNESS' || business.teamSize <= 1) redirect('/dashboard')
 
   const staffLabel = practitionerLabel(business.category)
@@ -26,6 +26,7 @@ export default async function MediciPage() {
   return (
     <PractitionersManager
       staffLabel={staffLabel}
+      professionalLimit={business.category === 'CLINICA' || business.category === 'MEDICAL' ? null : business.professionalLimit}
       usesAppointments={isAppointmentCategory(business.category)}
       usesPatientProfile={isPatientCategory(business.category)}
       practitioners={practitioners.map((p) => ({

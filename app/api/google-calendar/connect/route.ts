@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { signCalendarState } from '@/lib/google-calendar-oauth'
 import crypto from 'crypto'
 import { businessHasPlan } from '@/lib/business-plan-access'
+import { soloCalendarProfile } from '@/lib/professional-capacity'
 
 export async function GET(req: NextRequest) {
   const session = await auth()
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
       orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
     })
     if (!practitioner) {
-      practitioner = await prisma.practitioner.create({ data: { businessId, name: business.name } })
+      practitioner = await prisma.$transaction(tx => soloCalendarProfile(tx, businessId))
     }
   }
   if (!practitioner) return NextResponse.redirect(new URL(`${backPath}?google=not_found`, req.url))

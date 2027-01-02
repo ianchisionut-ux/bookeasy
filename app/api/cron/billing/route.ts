@@ -14,6 +14,9 @@ const ownerInclude = { users: { where: { role: 'OWNER' as const }, select: { ema
 function unpaidInvoice(business: Business): Prisma.BusinessWhereInput {
   return {
     id: business.id,
+    onboardingDone: business.onboardingDone,
+    professionalLimit: business.professionalLimit,
+    subscriptionTrialEndsAt: business.subscriptionTrialEndsAt,
     billingDueAt: business.billingDueAt,
     billingInvoiceUrl: business.billingInvoiceUrl,
     billingInvoiceExternalId: business.billingInvoiceExternalId,
@@ -118,6 +121,12 @@ export async function GET(req: NextRequest) {
   const now = new Date()
   const due = await prisma.business.findMany({
     where: { billingStatus: { in: ['NEPLATIT', 'RESTANT'] }, billingDueAt: { not: null, lte: now },
+      // A stale due date cannot override the trial. New trial accounts also
+      // need an invoice to be able to pay once their free period expires.
+      AND: [
+        { OR: [{ professionalLimit: null }, { onboardingDone: true }] },
+        { OR: [{ subscriptionTrialEndsAt: null }, { subscriptionTrialEndsAt: { lte: now }, billingInvoiceUrl: { not: null } }] },
+      ],
       OR: [{ billingIpayPaymentState: null }, { billingIpayPaymentState: { not: 'DEPOSITED' } }] },
   })
   let notified = 0, suspended = 0

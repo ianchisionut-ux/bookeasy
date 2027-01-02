@@ -66,6 +66,10 @@ export async function GET() {
     freeUntilNotice: Boolean(enrollment && !enrollment.cancelledAt && enrollment.freeUntilNotice),
     billingAmount: business.billingAmount === null ? null : Number(business.billingAmount),
     billingStatus: business.billingStatus,
+    startsTrial: business.professionalLimit != null && !business.onboardingDone &&
+      business.billingStatus === 'NEPLATIT' && !business.billingDueAt && !business.subscriptionTrialEndsAt &&
+      !business.billingInvoiceUrl && !business.billingPaidAt && Number(business.billingAmount) > 0 &&
+      (business.planName === 'Standard' || business.planName === 'Pro') && (!enrollment || !!enrollment.cancelledAt),
     launchOpen: campaign,
   })
 }

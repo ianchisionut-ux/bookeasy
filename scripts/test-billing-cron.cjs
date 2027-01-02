@@ -16,6 +16,7 @@ const DAY = 86400000
 function fixture(overrides = {}) {
   const business = {
     id: 'synthetic-business', name: 'Fictitious BookEasy business',
+    onboardingDone: true, professionalLimit: null, subscriptionTrialEndsAt: null,
     billingStatus: 'NEPLATIT', billingDueAt: new Date(Date.now() - 16 * DAY),
     billingInvoiceUrl: 'signal:test-invoice', billingInvoiceExternalId: 'test-invoice',
     billingInvoiceUploadedAt: null, billingAmount: 119, billingCurrency: 'RON',
@@ -28,6 +29,7 @@ function fixture(overrides = {}) {
   function match(row, where) {
     return Object.entries(where).every(([key, value]) => {
       if (key === 'OR') return value.some(w => match(row, w))
+      if (key === 'AND') return value.every(w => match(row, w))
       if (value && typeof value === 'object' && !(value instanceof Date)) {
         if ('in' in value) return value.in.includes(row[key])
         if ('not' in value || 'lte' in value) return           (!('not' in value) || !dateeq(row[key], value.not)) &&
@@ -88,6 +90,28 @@ async function main() {
   assert.equal((await unauthorized.run(false)).status, 401)
   assert.equal(unauthorized.reads, 0)
   assert.equal(unauthorized.emails.length, 0)
+
+  for (const fields of [
+    { professionalLimit: 3, onboardingDone: false },
+    { professionalLimit: 10, subscriptionTrialEndsAt: new Date(Date.now() + DAY) },
+    { professionalLimit: null, subscriptionTrialEndsAt: new Date(Date.now() + DAY) },
+    { professionalLimit: 3, subscriptionTrialEndsAt: new Date(Date.now() - DAY), billingInvoiceUrl: null },
+  ]) {
+    const trial = fixture(fields)
+    assert.equal((await trial.run()).body.checked, 0)
+    assert.equal(trial.emails.length, 0)
+    assert.equal(trial.writes.length, 0)
+  }
+  const completed = fixture({ professionalLimit: 10, subscriptionTrialEndsAt: new Date(Date.now() - 16 * DAY) })
+  assert.equal((await completed.run()).body.notified, 1)
+  const legacy = fixture({ billingInvoiceUrl: null, onboardingDone: false })
+  assert.equal((await legacy.run()).body.notified, 1)
+  const trialRace = fixture()
+  trialRace.afterClaim = () => { trialRace.business.subscriptionTrialEndsAt = new Date(Date.now() + DAY) }
+  assert.equal((await trialRace.run()).body.suspended, 0)
+  assert.equal(trialRace.emails.length, 0)
+  assert.equal(trialRace.writes.length, 0)
+  console.log('PASS pending, running and newly activated trials skip billing, expired invoiced trials and legacy accounts remain billable')
 
   const overlap = fixture()
   let enter, finish

@@ -47,8 +47,31 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const parsed = patchSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
-  const current = await prisma.business.findUnique({ where: { id }, select: { category: true, billingSuspendedAt: true, billingDueAt: true, billingInvoiceUrl: true, billingAmount: true, billingSubtotal: true, billingVatRate: true, billingStatus: true, billingIpayOrderId: true, billingIpayPaymentState: true } })
+  const current = await prisma.business.findUnique({ where: { id }, select: { category: true, planName: true, professionalLimit: true, subscriptionTrialEndsAt: true, onboardingDone: true, billingSuspendedAt: true, billingDueAt: true, billingInvoiceUrl: true, billingAmount: true, billingSubtotal: true, billingVatRate: true, billingStatus: true, billingIpayOrderId: true, billingIpayPaymentState: true } })
   if (!current) return NextResponse.json({ error: 'Business-ul nu există.' }, { status: 404 })
+  // Only the dedicated transition can validate team capacity and trial terms.
+  if (parsed.data.planName !== undefined && parsed.data.planName !== current.planName) {
+    return NextResponse.json({ error: 'Schimbă tipul contului din cardul „Tipul contului”.' }, { status: 409 })
+  }
+  const trialProtected = (current.professionalLimit != null && !current.onboardingDone)
+    || (current.subscriptionTrialEndsAt && current.subscriptionTrialEndsAt > new Date())
+  if (trialProtected) {
+    // Saving billing contact details also submits the entire form. Its date-only
+    // field serializes at noon UTC, so preserve the exact trial expiry instant.
+    const form = parsed.data
+    if (
+      (form.billingStatus !== undefined && form.billingStatus !== current.billingStatus) ||
+      (form.billingAmount !== undefined && form.billingAmount !== (current.billingAmount === null ? null : Number(current.billingAmount))) ||
+      (form.billingSubtotal !== undefined && form.billingSubtotal !== (current.billingSubtotal === null ? null : Number(current.billingSubtotal))) ||
+      (form.billingVatRate !== undefined && form.billingVatRate !== Number(current.billingVatRate)) ||
+      (form.billingDueAt !== undefined && form.billingDueAt?.slice(0, 10) !== current.billingDueAt?.toISOString().slice(0, 10))
+    ) return NextResponse.json({ error: 'Poți modifica suma, scadența și starea plății după cele 30 de zile gratuite.' }, { status: 409 })
+    delete form.billingStatus
+    delete form.billingAmount
+    delete form.billingSubtotal
+    delete form.billingVatRate
+    delete form.billingDueAt
+  }
   if (hasUnresolvedIpayPayment(current) && ['planName', 'billingStatus', 'billingAmount', 'billingSubtotal', 'billingVatRate', 'billingDueAt'].some(key => key in parsed.data)) {
     return NextResponse.json({ error: 'Plata iPay este în curs. Verifică rezultatul înainte de a modifica facturarea.' }, { status: 409 })
   }
@@ -63,6 +86,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const { billingDueAt, ...input } = parsed.data
+  delete input.planName
   const data: any = {
     ...input,
     ...(billingDueAt !== undefined ? { billingDueAt: billingDueAt ? new Date(billingDueAt) : null } : {}),
@@ -117,7 +141,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const updated = await prisma.business.updateMany({
-    where: { id, billingIpayOrderId: current.billingIpayOrderId, billingIpayPaymentState: current.billingIpayPaymentState },
+    where: {
+      id, billingIpayOrderId: current.billingIpayOrderId, billingIpayPaymentState: current.billingIpayPaymentState,
+      // Avoid applying stale billing data if a trial began during this request.
+      professionalLimit: current.professionalLimit, subscriptionTrialEndsAt: current.subscriptionTrialEndsAt,
+    },
     data,
   })
   if (updated.count !== 1) return NextResponse.json({ error: 'Starea plății s-a modificat. Reîncarcă pagina.' }, { status: 409 })

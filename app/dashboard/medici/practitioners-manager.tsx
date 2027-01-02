@@ -6,6 +6,7 @@ import { Card, CardInteractive } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import { Time10Select } from '@/components/working-date-time-picker'
 
 type WorkingHour = { weekday: number; startTime: string; endTime: string }
@@ -36,20 +37,33 @@ type Practitioner = {
 const WEEKDAY_LABELS = ['Duminică', 'Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă']
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
+async function saveError(response: Response, english: boolean) {
+  const data = await response.json().catch(() => null)
+  if (english && data?.code === 'PROFESSIONAL_LIMIT') {
+    return `Your plan allows up to ${data.limit} active professionals. Deactivate a profile or change your plan.`
+  }
+  return typeof data?.error === 'string' ? data.error : english ? 'Unable to save the profile.' : 'Profilul nu a putut fi salvat.'
+}
+
 export default function PractitionersManager({
   staffLabel,
+  professionalLimit,
   usesAppointments,
   usesPatientProfile,
   practitioners,
   services,
 }: {
   staffLabel: { singular: string; plural: string; definite: string }
+  professionalLimit: number | null
   usesAppointments: boolean
   usesPatientProfile: boolean
   practitioners: Practitioner[]
   services: { id: string; name: string }[]
 }) {
   const router = useRouter()
+  const { english } = useInterfaceLanguage()
+  const activeCount = practitioners.filter(p => p.active).length
+  const atCapacity = professionalLimit != null && activeCount >= professionalLimit
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [newSpecialization, setNewSpecialization] = useState('')
@@ -62,11 +76,16 @@ export default function PractitionersManager({
     if (!newName.trim()) return
     setSaving(true)
     try {
-      await fetchWithTimeout('/api/business/practitioners', {
+      const response = await fetchWithTimeout('/api/business/practitioners', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newName, specialization: newSpecialization || undefined }),
       })
+      if (!response.ok) {
+        alert(await saveError(response, english))
+        router.refresh()
+        return
+      }
       setNewName('')
       setNewSpecialization('')
       setAdding(false)
@@ -97,8 +116,14 @@ export default function PractitionersManager({
     <div className="dashboard-page">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1">
         <h1 className="text-2xl font-semibold">{labelPlural}</h1>
-        <Button onClick={() => setAdding((v) => !v)}>{adding ? 'Anulează' : `+ Adaugă ${label}`}</Button>
+        <Button onClick={() => setAdding((v) => !v)} disabled={!adding && atCapacity}>{adding ? 'Anulează' : `+ Adaugă ${label}`}</Button>
       </div>
+      {professionalLimit != null && (
+        <p className="mb-2 text-sm font-medium text-[var(--accent)]" translate="no" role="status">
+          {english ? `${activeCount} of ${professionalLimit} active professionals` : `${activeCount} din ${professionalLimit} profesioniști activi`}
+          {atCapacity && (english ? '. Deactivate a profile or change your plan to add someone.' : '. Pentru a adăuga o persoană, dezactivează un profil sau schimbă planul.')}
+        </p>
+      )}
       <p className="text-sm text-gray-500 mb-6">
         Fiecare {label} are propriul program și, opțional, serviciile pe care le oferă. Clienții pot
         alege un {label} anume la {usesAppointments ? 'programare' : 'rezervare'}.
@@ -110,7 +135,7 @@ export default function PractitionersManager({
             <Input placeholder="Nume" value={newName} onChange={(e) => setNewName(e.target.value)} />
             <Input placeholder="Specializare (opțional)" value={newSpecialization} onChange={(e) => setNewSpecialization(e.target.value)} />
           </div>
-          <Button onClick={createPractitioner} disabled={saving || !newName.trim()}>
+          <Button onClick={createPractitioner} disabled={saving || atCapacity || !newName.trim()}>
             {saving ? 'Se salvează...' : 'Salvează'}
           </Button>
         </Card>
@@ -147,7 +172,7 @@ export default function PractitionersManager({
 
             {expandedId === p.id && (
               <div onClick={(e) => e.stopPropagation()} className="mt-4 pt-4 border-t border-[var(--border-soft)]">
-                <PractitionerDetail practitioner={p} services={services} usesPatientProfile={usesPatientProfile} onSaved={() => router.refresh()} />
+                <PractitionerDetail practitioner={p} services={services} atCapacity={atCapacity} usesPatientProfile={usesPatientProfile} onSaved={() => router.refresh()} />
               </div>
             )}
           </CardInteractive>
@@ -162,15 +187,18 @@ export default function PractitionersManager({
 
 function PractitionerDetail({
   practitioner,
+  atCapacity,
   services,
   usesPatientProfile,
   onSaved,
 }: {
   practitioner: Practitioner
+  atCapacity: boolean
   services: { id: string; name: string }[]
   usesPatientProfile: boolean
   onSaved: () => void
 }) {
+  const { english } = useInterfaceLanguage()
   const [hours, setHours] = useState<WorkingHour[]>(practitioner.workingHours)
   const [serviceIds, setServiceIds] = useState<string[]>(practitioner.serviceIds)
   const [active, setActive] = useState(practitioner.active)
@@ -238,7 +266,7 @@ function PractitionerDetail({
   async function save() {
     setSaving(true)
     try {
-      await fetchWithTimeout(`/api/business/practitioners/${practitioner.id}`, {
+      const response = await fetchWithTimeout(`/api/business/practitioners/${practitioner.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -253,6 +281,11 @@ function PractitionerDetail({
           break3End: break3Enabled ? break3End : null,
         }),
       })
+      if (!response.ok) {
+        alert(await saveError(response, english))
+        setActive(practitioner.active)
+        return
+      }
       onSaved()
     } catch {
       alert('Conexiune eșuată. Încearcă din nou.')
@@ -264,7 +297,7 @@ function PractitionerDetail({
   return (
     <div className="flex flex-col gap-4">
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+        <input type="checkbox" checked={active} disabled={atCapacity && !practitioner.active && !active} onChange={(e) => setActive(e.target.checked)} />
         Activ (poate primi programări)
       </label>
 

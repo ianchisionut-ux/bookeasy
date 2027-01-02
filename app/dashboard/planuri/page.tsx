@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import {getPlanPrices,formatPlanPrice} from '@/lib/plan-pricing'
+import { getPlanPrices } from '@/lib/plan-pricing'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { effectiveBusinessPlan, type BusinessPlan } from '@/lib/business-plans'
@@ -13,26 +13,23 @@ import {
   WalletCards,
 } from 'lucide-react'
 
-const planCards: { name: BusinessPlan; price: string; description: string; highlights: string[]; note: string }[] = [
+const planCards = [
   {
-    name: 'FREE', price: '0 lei / lună',
-    description: 'Baza de care ai nevoie pentru ca oamenii să te găsească și să se programeze online.',
-    highlights: ['Pagină publică și link de rezervare', 'Calendar, servicii și program de lucru', 'Programări și evidența clienților'],
-    note: 'Accesul gratuit se acordă după aprobarea cererii.',
+    name: 'STANDARD',
+    description: '1–3 profesioniști',
+    highlights: ['Pagină publică și rezervări online', 'Calendar și fișe de clienți', 'Confirmări și reamintiri automate', 'Conectare Google Calendar'],
   },
   {
-    name: 'STANDARD', price: '',
-    description: 'Mai mult control pentru echipă, comunicarea cu clienții și rezultatele afacerii.',
-    highlights: ['Tot ce include Free', 'Echipă, mesaje, recenzii și statistici', 'Google Calendar și alte integrări configurabile'],
-    note: 'Unele canale necesită conectarea conturilor proprii.',
+    name: 'PRO',
+    description: 'Până la 10 profesioniști',
+    highlights: ['Tot ce include Standard', 'Program individual pentru fiecare coleg', 'Servicii alocate pe profesioniști', 'Statistici despre programările echipei'],
   },
   {
-    name: 'PRO', price: 'Ofertă personalizată',
-    description: 'Toate funcțiile Standard, cu opțiuni speciale stabilite împreună pentru afacerea ta.',
-    highlights: ['Tot ce include Standard', 'Configurare asistată pentru nevoi speciale', 'Integrări suplimentare evaluate la cerere'],
-    note: 'Prețul și funcțiile suplimentare se confirmă prin ofertă.',
+    name: 'Personalizat',
+    description: 'Clinici și integrări speciale',
+    highlights: ['Analiza fluxului de programări', 'Planificarea configurării pe cabinete', 'Verificarea integrărilor solicitate', 'Ofertă adaptată cerințelor tale'],
   },
-]
+] as const
 
 const featureGroups = [
   {
@@ -49,7 +46,7 @@ const featureGroups = [
   },
   {
     plan: 'STANDARD' as const, eyebrow: 'Crești și lucrezi mai organizat',
-    intro: 'Include toate funcțiile Free și instrumente pentru echipă, conversații și analiză.',
+    intro: 'Organizezi echipa, gestionezi conversațiile și urmărești rezultatele.',
     features: [
       { icon: Users, title: 'Echipă și resurse', detail: 'Organizezi mai mulți membri ai echipei sau resurse rezervabile, acolo unde categoria afacerii folosește acest mod de lucru.', points: ['Calendar separat pe persoană', 'Disponibilitate corelată cu echipa și resursele'] },
       { icon: MessageCircle, title: 'Mesaje și conversații', detail: 'Primești și gestionezi conversațiile din canalele Meta conectate. Un operator poate prelua discuția atunci când este nevoie.', points: ['Facebook Messenger și Instagram, după conectare', 'Preluare de către operator și istoric conversații'] },
@@ -68,7 +65,7 @@ function FeatureSection({ group, current }: { group: (typeof featureGroups)[numb
   return <section className="mt-10" aria-labelledby={`features-${group.plan.toLowerCase()}`}>
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#168d8d]">{group.plan} · {group.eyebrow}</p>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent)]">{group.eyebrow}</p>
         <h2 id={`features-${group.plan.toLowerCase()}`} className="mt-1 text-2xl font-bold tracking-tight text-[#193c3e]">{group.plan === 'FREE' ? 'Tot ce îți trebuie pentru început' : 'Instrumente pentru următorul pas'}</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">{group.intro}</p>
       </div>
@@ -87,37 +84,54 @@ function FeatureSection({ group, current }: { group: (typeof featureGroups)[numb
 }
 
 export default async function PlansPage() {
-  const prices=await getPlanPrices()
+  const prices = await getPlanPrices()
   const session = await auth()
   const businessId = (session as any)?.businessId
   const business = businessId ? await prisma.business.findUnique({
     where: { id: businessId },
-    select: { planName: true, billingStatus: true, category: true, launchEnrollment: { select: { cancelledAt: true } } },
+    select: { planName: true, billingStatus: true, category: true, subscriptionTrialEndsAt: true, launchEnrollment: { select: { cancelledAt: true } } },
   }) : null
   const current = business ? effectiveBusinessPlan(business, Boolean((session as any)?.isSuperAdmin)) : 'FREE'
+  const inCampaign = Boolean(business?.launchEnrollment && !business.launchEnrollment.cancelledAt)
+  const activePlan = business?.planName?.trim() || (business ? current : null)
+  const trialDate = !inCampaign && business?.subscriptionTrialEndsAt && business.subscriptionTrialEndsAt.getTime() > Date.now()
+    ? business.subscriptionTrialEndsAt.toLocaleDateString('ro-RO', { timeZone: 'Europe/Bucharest' })
+    : null
+  const amounts = { STANDARD: prices.standardMinor, PRO: prices.proMinor, Personalizat: null }
   const patientCategory = isPatientCategory(business?.category)
   const showWallet = walletAvailable() && isWalletEligibleCategory(business?.category)
 
   return <div className="dashboard-page">
     <div className="w-full min-w-0">
-      <header className="rounded-[28px] bg-[#193c3e] px-6 py-8 text-white sm:px-9 sm:py-10">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#9ce2d0]">Planurile BookEasy</p>
-        <h1 className="mt-3 max-w-4xl text-3xl font-bold tracking-tight sm:text-4xl">Tot ce poate face BookEasy pentru afacerea ta</h1>
-        <p className="mt-4 max-w-4xl text-sm leading-7 text-white/80 sm:text-base">De la prima rezervare online până la organizarea echipei și analiza rezultatelor: vezi concret ce primești în fiecare plan și ce integrări se pot configura pentru afacerea ta.</p>
-        <span className="mt-6 inline-flex rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold">Planul tău actual: {current}</span>
+      <header className="rounded-2xl bg-[var(--brand-ink)] p-6 text-white sm:p-8">
+        <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Planurile BookEasy</h1>
+        {activePlan && <p className="mt-3 text-white/85"><span>Planul tău actual</span> · <strong className="text-white">{activePlan}</strong></p>}
+        {trialDate && <p className="mt-2 text-sm text-[#9ce2d0]">{`Perioada gratuită se încheie pe ${trialDate}.`}</p>}
+        {inCampaign && <p className="mt-2 text-sm text-white/85">Oferta acceptată la înscriere rămâne valabilă conform condițiilor campaniei.</p>}
+        {business && <Link href="/dashboard/setari" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#7cebee] hover:underline">Abonament și factură <ArrowRight size={16} aria-hidden /></Link>}
       </header>
 
       <section className="mt-8" aria-labelledby="plans-heading">
-        <div className="mb-5"><h2 id="plans-heading" className="text-2xl font-bold tracking-tight text-[#193c3e]">Alege ritmul potrivit</h2><p className="mt-2 text-sm text-gray-600">Fiecare plan include funcțiile planului precedent. PRO este cel mai înalt plan.</p></div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {planCards.map(plan => <article key={plan.name} className={`flex flex-col rounded-2xl border p-6 shadow-[0_8px_28px_#163b3310] ${plan.name === current ? 'border-[#4eb5a8] bg-[#f1faf7]' : 'border-[#e1eae7] bg-white'}`}>
-            <div className="flex items-center justify-between gap-3"><h3 className="text-lg font-bold text-[#193c3e]">{plan.name}</h3>{plan.name === current && <span className="rounded-full bg-[#d9f1e9] px-3 py-1 text-xs font-bold text-[#107973]">Planul tău</span>}</div>
-            <p className="mt-4 text-2xl font-bold tracking-tight text-[#193c3e]">{plan.name==='STANDARD'?formatPlanPrice(prices.standardMinor):plan.name==='PRO'?formatPlanPrice(prices.proMinor):plan.price}</p>
-            <p className="mt-3 min-h-12 text-sm leading-6 text-gray-600">{plan.description}</p>
-            <ul className="mt-5 space-y-2.5 border-t border-[#e5eeeb] pt-5 text-sm text-[#375450]">{plan.highlights.map(highlight => <li key={highlight} className="flex gap-2.5"><Check size={17} className="mt-0.5 shrink-0 text-[#168d8d]" aria-hidden="true" />{highlight}</li>)}</ul>
-            <p className="mt-auto pt-5 text-xs leading-5 text-gray-500">{plan.note}</p>
-          </article>)}
+        <div className="mb-5">
+          <h2 id="plans-heading" className="text-2xl font-bold tracking-tight text-[var(--brand-ink)]">Tarife pentru înscrieri noi</h2>
+          <p className="mt-2 text-sm text-gray-600">Standard și PRO includ 30 de zile gratuite, fără card, cu asistență la configurare.</p>
         </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {planCards.map(plan => {
+            const minor = amounts[plan.name]
+            return <article key={plan.name} className="card flex min-w-0 flex-col p-5 sm:p-6">
+              <h3 className="text-lg font-bold text-[var(--brand-ink)]">{plan.name}</h3>
+              <p className="mt-1 text-sm text-gray-600">{plan.description}</p>
+              <p className="mt-4 text-2xl font-bold tracking-tight text-[var(--brand-ink)]">
+                {minor === null ? 'La cerere' : <>{(minor / 100).toLocaleString('ro-RO')} <span className="text-sm font-medium">lei / lună</span></>}
+              </p>
+              <ul className="mt-5 space-y-2.5 border-t border-[var(--border-soft)] pt-5 text-sm">
+                {plan.highlights.map(highlight => <li key={highlight} className="flex gap-2.5"><Check size={17} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />{highlight}</li>)}
+              </ul>
+            </article>
+          })}
+        </div>
+        <p className="mt-4 text-sm text-gray-600">Fără comision la programările proprii. SMS-urile suplimentare se plătesc separat.</p>
       </section>
 
       {featureGroups.map(group => <FeatureSection key={group.plan} group={group} current={current} />)}
@@ -133,12 +147,11 @@ export default async function PlansPage() {
         </div>
       </section>
 
-      <section className="mt-10 grid gap-5 rounded-[28px] border border-[#bde3da] bg-[#f1faf7] p-6 lg:grid-cols-[1.3fr_1fr] lg:p-8" aria-labelledby="pro-heading">
-        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#168d8d]">PRO · planul maxim</p><h2 id="pro-heading" className="mt-2 text-2xl font-bold tracking-tight text-[#193c3e]">Ai nevoie de o configurare specială?</h2><p className="mt-3 max-w-3xl text-sm leading-7 text-[#536a65]">PRO include funcțiile Standard. Pentru integrări sau fluxuri suplimentare, analizăm cerința și îți confirmăm ce se poate activa, în ce condiții și la ce cost. Aceste opțiuni se stabilesc individual.</p></div>
-        <div className="flex flex-col justify-center rounded-2xl bg-white p-5"><p className="text-sm font-semibold text-[#193c3e]">Clar de la început</p><p className="mt-2 text-sm leading-6 text-gray-600">SMS, WhatsApp, procesatorii de plată și alte servicii externe pot avea costuri și aprobări proprii.</p></div>
+      <section className="mt-10 rounded-2xl bg-[var(--brand-ink)] p-6 text-white sm:p-8" aria-labelledby="custom-heading">
+        <h2 id="custom-heading" className="text-xl font-bold text-white">Ai nevoie de o configurare specială?</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-white/85">Spune-ne ce aplicații folosești și câte persoane fac programări. Îți confirmăm opțiunile și costurile înainte de activare.</p>
+        <Link href="/pentru-afaceri#planuri-asistenta" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[var(--brand-ink)]">Solicită ofertă <ArrowRight size={16} aria-hidden /></Link>
       </section>
-
-      {current !== 'PRO' ? <div className="mt-10 rounded-[28px] bg-[#193c3e] p-6 text-white sm:p-8"><h2 className="text-xl font-bold">Vrei să activezi mai multe funcții?</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-white/75">Spune-ne cum lucrează afacerea ta. Îți confirmăm planul potrivit, funcțiile disponibile și pașii de activare.</p><Link href="/pentru-afaceri#planuri-asistenta" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#147f83]">Solicită upgrade <ArrowRight size={16} aria-hidden="true" /></Link></div> : <div className="mt-10 rounded-[28px] bg-[#193c3e] p-6 text-white sm:p-8"><h2 className="text-xl font-bold">Planul PRO este activ</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-white/75">Poți folosi funcțiile disponibile pentru afacerea ta din meniu și din Setări. Pentru o integrare specială, ne poți scrie prin suportul din cont.</p><Link href="/dashboard/setari" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#147f83]">Deschide Setările <ArrowRight size={16} aria-hidden="true" /></Link></div>}
     </div>
   </div>
 }

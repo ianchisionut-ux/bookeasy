@@ -61,7 +61,7 @@ export default function StandardOffer({ standardMinor }: { standardMinor: number
         <div className={styles.art} aria-hidden="true">
           <div className={styles.pass}>
             <BrandLogo className={styles.logo} />
-            <p className={styles.label}>{english ? 'Standard plan' : 'Abonament Standard'}</p>
+            <p className={styles.label}>{english ? '1–3 professionals' : '1–3 profesioniști'}</p>
             <div className={styles.price}><strong>{price}</strong> {english ? 'RON / month' : 'lei / lună'}</div>
             <div className={styles.line}><Check size={18} /> {english ? 'Online scheduling' : 'Programări online'}</div>
             <div className={styles.line}><BellRing size={17} /> {english ? 'Automatic reminders' : 'Reamintiri automate'}</div>
@@ -71,13 +71,13 @@ export default function StandardOffer({ standardMinor }: { standardMinor: number
           <p className={styles.label}>{english ? 'BookEasy for businesses' : 'BookEasy pentru afaceri'}</p>
           <h2 id="standard-title">{english ? 'Standard plan' : 'Pachetul Standard'}</h2>
           <div className={styles.price}><strong>{price}</strong> {english ? 'RON / month' : 'lei / lună'}</div>
-          <p id="standard-text">{english ? 'Your customers choose an available time online. Each appointment goes straight into your team’s calendar.' : 'Clienții aleg online o oră liberă. Programarea intră direct în calendarul echipei tale.'}</p>
-          <p className={styles.check}><Check size={16} aria-hidden />{english ? 'No card needed to sign up' : 'Fără card la înscriere'}</p>
+          <p id="standard-text">{english ? 'For 1–3 professionals. We’ll help you set up your calendar so clients can book online.' : 'Pentru 1–3 profesioniști. Te ajutăm să configurezi calendarul ca să primești programări online.'}</p>
+          <p className={styles.check}><Check size={16} aria-hidden />{english ? '30 days free, no card needed' : '30 de zile gratuite, fără card'}</p>
           <div className={styles.actions}>
-            <a href="#creare-cont" className={styles.cta} onClick={close}>{english ? 'Create account' : 'Creează cont'}<ArrowRight size={17} aria-hidden /></a>
+            <a href="#creare-cont" className={styles.cta} onClick={close}>{english ? 'Start free trial' : 'Încearcă gratuit'}<ArrowRight size={17} aria-hidden /></a>
             <button type="button" onClick={close}>{english ? 'Not now' : 'Nu acum'}</button>
           </div>
-          <small>{english ? 'No automatic charges. SMS messages may cost extra.' : 'Fără debitare automată. SMS-urile pot avea costuri suplimentare.'} <a href="#planuri" onClick={close}>{english ? 'Compare plans' : 'Compară planurile'}</a></small>
+          <small>{english ? 'No commission on your own bookings. Extra text messages are billed separately.' : 'Fără comision la programările proprii. SMS-urile suplimentare se plătesc separat.'} <a href="#planuri" onClick={close}>{english ? 'Compare plans' : 'Compară planurile'}</a></small>
         </div>
       </div>
     </dialog>

@@ -74,7 +74,7 @@ export async function changeLanguage(language: 'en' | 'ro', save = true) {
     // All copy is first-party and downloaded only when English is selected.
     const files = ['business','admin','guides','articles','legal','customer','common']
     loading ??= Promise.all(files.map(async file => {
-      const result = await fetch('/i18n/' + file + '.json?v=20270102', { credentials: 'omit' })
+      const result = await fetch('/i18n/' + file + '.json?v=20270102b', { credentials: 'omit' })
       if (!result.ok) throw new Error('Language unavailable')
       return await result.json() as Dictionary
     })).then(makeTranslator).catch(error => { loading = undefined; throw error })

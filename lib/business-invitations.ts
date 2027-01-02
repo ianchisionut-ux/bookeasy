@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import {getPlanPrices,formatPlanPrice} from './plan-pricing'
 import {FREE_CAMPAIGN_TERMS} from './free-campaign-terms'
 import {prisma} from './prisma'
-import {launchSignupData} from './launch-campaign'
+import {launchSignupData, standardSignupData} from './launch-campaign'
 import {findPromotion,normalizePromoCode,promotionIsOpen} from './promotion-campaigns'
 import {sendInvitationMail} from './invitation-mail'
 import {businessInvitationEmail,validInvitationHeader} from './business-invitation-email'
@@ -85,9 +85,9 @@ async function resolveInvitationOffer(
     offerDescription = 'Invitația oferă acces la planul FREE, fără abonament lunar.'
   } else {
     const prices = await getPlanPrices()
-    offerDescription = offeredPlan === 'PRO'
-      ? `Invitația oferă acces la planul PRO: ${formatPlanPrice(prices.proMinor)}. Oferta se confirmă la înrolare.`
-      : `Invitația oferă acces la planul STANDARD, la tariful de ${formatPlanPrice(prices.standardMinor)} după configurare.`
+    const amount = offeredPlan === 'PRO' ? prices.proMinor : prices.standardMinor
+    offerDescription = amount === null ? 'Plan PRO cu ofertă personalizată.' :
+      'Plan ' + offeredPlan + ' pentru ' + (offeredPlan === 'PRO' ? 'până la 10' : '1–3') + ' profesioniști. Primele 30 de zile de la finalizarea configurării sunt gratuite, apoi ' + formatPlanPrice(amount) + '. Fără card și fără debitare automată. Pentru clinici, prețul se stabilește separat.'
   }
   return { owner, promoCode, headerImageUrl, offerDescription }
 }
@@ -218,7 +218,13 @@ export async function acceptBusinessInvitation(token:string,input:{password?:str
   if(row.offeredPlan!=='CAMPAIGN'&&input.promoCode)throw new InvitationError('Planul din invitație nu poate fi modificat prin cod promoțional.')
   const prices=await getPlanPrices(tx)
   if((row.offeredPlan==='STANDARD'||row.offeredPlan==='PRO')&&input.planPriceVersion!==prices.version)throw new InvitationError('Tarifele s-au actualizat. Reîncarcă pagina și verifică oferta.',409)
-  const offer=row.offeredPlan==='CAMPAIGN'?await launchSignupData(row.promoCode??undefined,tx,input.offerVersion??''):row.offeredPlan==='FREE'?{planName:'Free',billingStatus:'GRATUIT' as const,billingAmount:0,billingSubtotal:0,launchEnrollment:undefined}:row.offeredPlan==='PRO'?{planName:'Pro',billingStatus:prices.proMinor===0?'GRATUIT' as const:'NEPLATIT' as const,billingAmount:prices.proMinor===null?null:prices.proMinor/100,billingSubtotal:prices.proMinor===null?null:Number((prices.proMinor/100/1.21).toFixed(6)),launchEnrollment:undefined}:await launchSignupData(undefined,tx)
+  const offer = row.offeredPlan === 'CAMPAIGN'
+    ? await launchSignupData(row.promoCode ?? undefined, tx, input.offerVersion ?? '')
+    : row.offeredPlan === 'FREE'
+      ? { planName: 'Free', billingStatus: 'GRATUIT' as const, billingAmount: 0, billingSubtotal: 0, launchEnrollment: undefined }
+      : row.offeredPlan === 'PRO' && prices.proMinor == null
+        ? { planName: 'Pro', billingStatus: 'NEPLATIT' as const, billingAmount: null, billingSubtotal: null, launchEnrollment: undefined }
+        : { ...standardSignupData(row.offeredPlan === 'PRO' ? prices.proMinor! : prices.standardMinor, row.offeredPlan === 'PRO' ? 'PRO' : 'STANDARD'), launchEnrollment: undefined }
   if(offer.launchEnrollment&&!input.acceptPromo)throw new InvitationError('Acceptă condițiile codului promoțional.')
   const business=await tx.business.create({data:{name:row.name||'Afacerea mea',slug:'afacere-'+randomBytes(6).toString('hex'),category:'SALON',categoryLocked:false,publicListed:false,onboardingStep:1,onboardingDone:false,...offer,smsGatewayEnabled:true,users:{create:{email:row.email,password,role:'OWNER',emailVerificationRequired:true,emailVerifiedAt:new Date()}}}})
   await tx.$executeRaw`UPDATE "BusinessInvitation" SET "acceptedAt"=clock_timestamp(),"businessId"=${business.id} WHERE "id"=${row.id}`

@@ -1,5 +1,6 @@
 'use client'
 
+import { Globe } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { changeLanguage, readLanguage, useInterfaceLanguage } from '@/lib/interface-language'
 
@@ -63,7 +64,7 @@ export function localizeInterface(t: (value: string) => string) {
   }
 }
 
-export function LanguageSwitch({ fallback = false }: { fallback?: boolean }) {
+export function LanguageSwitch({ fallback = false, placement = 'header' }: { fallback?: boolean; placement?: 'header' | 'sidebar' | 'account' }) {
   const {english} = useInterfaceLanguage()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -74,9 +75,10 @@ export function LanguageSwitch({ fallback = false }: { fallback?: boolean }) {
     catch { setFailed(true) }
     finally { setBusy(false) }
   }
-  return <div translate="no" className={'be-locale screen-only ' + (fallback ? 'be-locale-backup' : 'be-locale-nav')}>
+  return <div translate="no" className={'be-locale screen-only ' + (fallback ? 'be-locale-backup' : 'be-locale-nav') + ' be-locale-' + placement}>
     <button type="button" disabled={busy} onClick={toggle} aria-label={english ? 'Schimbă în română' : 'Switch to English'} title={english ? 'Română' : 'English'} lang={english ? 'ro' : 'en'}>
-      {busy ? '…' : english ? 'RO' : 'EN'}
+      {placement === 'account' && <Globe size={16} aria-hidden="true" />}
+      {busy ? '…' : placement === 'account' ? (english ? 'Română' : 'English') : (english ? 'RO' : 'EN')}
     </button>
     {failed && <span role="alert">Limba nu s-a încărcat. Încearcă din nou.</span>}
   </div>

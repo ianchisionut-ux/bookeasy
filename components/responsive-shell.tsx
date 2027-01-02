@@ -216,7 +216,6 @@ export function ResponsiveShell({
               {profileName && <span className="block truncate text-sm font-bold text-[var(--brand-ink)]" translate="no">{profileName}</span>}
             </span>
           </Link>
-          <LanguageSwitch />
           {publicLinks && <div className="ml-auto shrink-0">{publicLinks}</div>}
           <button
             type="button"
@@ -276,6 +275,7 @@ export function ResponsiveShell({
               </button>
             </div>
             <div>{accountContent}</div>
+            <LanguageSwitch placement="account" />
           </div>
         </div>
       )}
@@ -295,7 +295,6 @@ export function ResponsiveShell({
           </div>}
           {publicLinks}
         </div>
-        <LanguageSwitch />
         <nav className="flex flex-col gap-1" aria-label="Navigare principală">
           {displayNavItems.map((item) => {
             const active = item.href === activeHref
@@ -329,7 +328,10 @@ export function ResponsiveShell({
           <span>{currentPlan === 'PRO' ? 'Vezi ce include →' : 'Vezi opțiunile de upgrade →'}</span>
         </Link>}
         {!sidebarCollapsed && <div className="mt-auto">{accountContent}</div>}
-        {!sidebarCollapsed && <CookiePreferencesButton className="min-h-[var(--control-min-height,44px)] rounded-[var(--radius-control,12px)] px-3 py-2 text-left text-xs text-[var(--foreground-muted,#5d6d70)] hover:underline" />}
+        <div className={sidebarCollapsed ? 'mt-auto flex justify-center' : 'flex items-center justify-between gap-1'}>
+          {!sidebarCollapsed && <CookiePreferencesButton className="min-h-11 min-w-0 rounded-lg pl-3 pr-1 text-left text-xs text-[var(--foreground-muted)] hover:underline" />}
+          <LanguageSwitch placement="sidebar" />
+        </div>
       </aside>
 
       <main className="app-shell-content min-w-0 pb-20 lg:pb-0">{children}</main>

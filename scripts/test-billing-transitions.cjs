@@ -14,6 +14,7 @@ function load(file, mocks) {
 
 const response = { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } }
 const admin = { auth: async () => ({ isSuperAdmin: true }) }
+const capacity = load('lib/professional-capacity.ts', { './launch-campaign': { lockLaunchBusiness: async () => {} } })
 // Exercise the actual payment guards and reset logic. No bank or invoice client runs.
 const billingIpay = load('lib/billing-ipay.ts', {
   '@/lib/billing-invoice': {},
@@ -50,9 +51,14 @@ async function testSubtotalAndVat() {
   })
   const request = data => ({ json: async () => data })
   const params = { params: Promise.resolve({ id: 'business-1' }) }
+  const bypass = await route.PATCH(request({ planName: 'Pro' }), params)
+  assert.equal(bypass.status, 409)
+  assert.equal(update, undefined)
   const changed = await route.PATCH(request({ billingSubtotal: 200, billingVatRate: 21 }), params)
   assert.equal(changed.status, 200)
   assert.equal(update.billingAmount, 242)
+  assert(!('professionalLimit' in update))
+  assert(!('planName' in update))
   assert.equal(update.billingSubtotal, 200)
   assert.equal(update.billingIpayOrderId, null)
   assert.equal(update.billingIpayPaymentState, null)
@@ -78,21 +84,51 @@ async function testSubtotalAndVat() {
   assert.equal(protectedInvoice.status, 409)
   assert.equal(update, null)
   console.log('PASS subtotal/VAT updates gross amount; issued invoice blocks amount changes')
+
+  Object.assign(business, { billingInvoiceUrl: null, billingDueAt: null, professionalLimit: 3, onboardingDone: false, subscriptionTrialEndsAt: null })
+  for (const fields of [
+    { billingDueAt: new Date().toISOString() }, { billingAmount: 1 }, { billingSubtotal: null },
+    { billingVatRate: 19 }, { billingStatus: 'PLATIT' },
+  ]) {
+    assert.equal((await route.PATCH(request(fields), params)).status, 409)
+    assert.equal(update, null)
+  }
+  const end = new Date(Date.now() + 30 * 86400000)
+  Object.assign(business, { onboardingDone: true, billingDueAt: end, subscriptionTrialEndsAt: end })
+  assert.equal((await route.PATCH(request({ billingDueAt: null }), params)).status, 409)
+  assert.equal((await route.PATCH(request({ billingStatus: 'RESTANT' }), params)).status, 409)
+  assert.equal(update, null)
+  assert.equal((await route.PATCH(request({
+    billingLegalName: 'Example SRL', billingStatus: 'NEPLATIT', billingSubtotal: 100, billingVatRate: 21,
+    billingDueAt: end.toISOString().slice(0, 10) + 'T12:00:00.000Z',
+  }), params)).status, 200)
+  assert.deepEqual(update, { billingLegalName: 'Example SRL' })
+  business.subscriptionTrialEndsAt = new Date(Date.now() - 86400000)
+  assert.equal((await route.PATCH(request({ billingStatus: 'PLATIT' }), params)).status, 200)
+  assert.equal(update.billingStatus, 'PLATIT')
+  console.log('PASS manual billing protects pending and active trials, preserves exact dates on contact edits and unlocks after expiry')
 }
 
 async function testStandardToPro() {
   let update
+  let active = 3
   const business = {
     id: 'business-1', planName: 'Standard', billingStatus: 'PLATIT', billingAmount: 121,
+    category: 'SALON', professionalLimit: null, subscriptionTrialEndsAt: null,
     billingIpayOrderId: 'order-1', billingIpayPaymentState: 'VERIFYING',
     billingVatRate: 21, billingInvoiceUrl: null, billingSuspendedAt: null, onboardingDone: true,
   }
   const tx = {
     business: { findUnique: async () => business, update: async ({ data }) => { update = data } },
+    practitioner: { count: async ({where}) => {
+      assert.deepEqual(where, {businessId:business.id, active:true})
+      return active
+    } },
     launchEnrollment: { findUnique: async () => null },
     billingModeChange: { create: async () => ({}) },
   }
   const route = load('app/api/superadmin/businesses/[id]/billing-mode/route.ts', {
+    '@/lib/professional-capacity': capacity,
     'next/server': response,
     '@/lib/auth': admin,
     '@/lib/prisma': { prisma: { $transaction: callback => callback(tx) } },
@@ -102,9 +138,9 @@ async function testStandardToPro() {
     '@/lib/launch-policy': { launchMonth: () => new Date() },
     '@/lib/launch-campaign': { lockLaunchBusiness: async () => {}, syncLaunchInTransaction: async () => {} },
   })
-  const upgrade = () => route.POST({
+  const upgrade = (mode = 'PRO') => route.POST({
     headers: new Headers({ origin: 'https://bookeasy.ro' }), nextUrl: { origin: 'https://bookeasy.ro' },
-    json: async () => ({ mode: 'PRO' }),
+    json: async () => ({ mode }),
   }, { params: Promise.resolve({ id: business.id }) })
   const pending = await upgrade()
   assert.equal(pending.status, 409)
@@ -114,6 +150,7 @@ async function testStandardToPro() {
   const result = await upgrade()
   assert.equal(result.status, 200)
   assert.equal(update.planName, 'Pro')
+  assert.equal(update.professionalLimit, 10)
   assert.equal(update.billingAmount, 242)
   assert.equal(update.billingStatus, 'NEPLATIT')
   assert(update.billingDueAt instanceof Date)
@@ -128,6 +165,31 @@ async function testStandardToPro() {
   assert.equal(update.planName, 'Pro')
   assert.equal(update.billingAmount, 242)
   console.log('PASS Standard to PRO applies PRO amount, due date, and unpaid status')
+
+  update = undefined
+  business.planName = 'Pro'
+  business.professionalLimit = 10
+  active = 4
+  assert.equal((await upgrade('STANDARD')).status, 409)
+  assert.equal(update, undefined)
+  active = 3
+  business.subscriptionTrialEndsAt = new Date(Date.now() + 86400000)
+  assert.equal((await upgrade('STANDARD')).status, 409)
+  assert.equal(update, undefined)
+  business.subscriptionTrialEndsAt = null
+  business.onboardingDone = false
+  assert.equal((await upgrade('STANDARD')).status, 409)
+  assert.equal(update, undefined)
+  business.onboardingDone = true
+  business.subscriptionTrialEndsAt = new Date(Date.now() - 86400000)
+  assert.equal((await upgrade('STANDARD')).status, 200)
+  assert.equal(update.professionalLimit, 3)
+  assert.equal(update.subscriptionTrialEndsAt, null)
+  business.subscriptionTrialEndsAt = new Date(Date.now() + 86400000)
+  assert.equal((await upgrade('FREE')).status, 200)
+  assert.equal(update.professionalLimit, null)
+  assert.equal(update.subscriptionTrialEndsAt, null)
+  console.log('PASS plan transition protects trials and active teams, free plans clear the cap')
 }
 
 function invoiceFixture(overrides = {}) {

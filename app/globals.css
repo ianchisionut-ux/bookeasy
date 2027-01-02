@@ -831,7 +831,17 @@
 .be-locale button { display:inline-grid; place-items:center; min-height:40px; min-width:40px; border:1px solid var(--border-soft); background:var(--surface,#fff); color:var(--brand-ink); border-radius:9px; font-size:12px; font-weight:700; letter-spacing:.04em; }
 .be-locale button:hover { color:var(--accent); border-color:currentColor; }
 .be-locale [role=alert] { position:fixed; bottom:6rem; left:1rem; max-width:80vw; padding:12px; background:white; color:#963000; box-shadow:var(--shadow-card); z-index:90; }
-.app-shell-sidebar .be-locale { align-self:center; }
+.be-locale-sidebar button, .be-locale-account button {
+  min-height:44px; min-width:44px; border:0; background:transparent;
+  font-weight:600; color:var(--foreground-muted); letter-spacing:.02em;
+}
+.be-locale-account button {
+  display:flex; align-items:center; gap:8px; width:100%; padding:0 12px;
+  font-size:14px; letter-spacing:normal;
+}
+.be-locale-sidebar button:is(:hover,:focus-visible), .be-locale-account button:is(:hover,:focus-visible) {
+  background:var(--surface-muted); color:var(--brand-ink);
+}
 .be-locale-backup { position:fixed; right:12px; bottom:calc(env(safe-area-inset-bottom) + 82px); z-index:39; }
 body:has(.be-locale-nav) .be-locale-backup, .be-legal-en { display:none; }
 html[lang=en] .be-legal-en { display:block; }

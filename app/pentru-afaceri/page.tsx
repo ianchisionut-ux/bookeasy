@@ -67,56 +67,44 @@ const capabilities = [
 
 const plans = [
   {
-    name: 'FREE',
-    eyebrow: 'Acces aprobat',
-    price: '0',
-    suffix: 'lei / lună',
-    description: 'O variantă simplă pentru afacerile cărora le acordăm acces gratuit.',
-    features: [
-      'Pagină publică de prezentare și rezervare',
-      'Servicii și program de lucru',
-      'Calendar și evidența programărilor',
-      'Administrarea clienților',
-    ],
-    note: 'Accesul gratuit este acordat manual, după evaluarea cererii.',
-    action: 'Solicită planul Free',
-    href: '#planuri-asistenta',
-    featured: false,
-  },
-  {
     name: 'STANDARD',
-    eyebrow: 'Disponibil acum',
-    price: '',
-    suffix: 'lei / lună',
-    description: 'Pentru afaceri care vor să gestioneze programările și comunicarea într-un singur loc.',
+    eyebrow: '1–3 profesioniști',
+    description: 'Pentru tine sau o echipă mică. Clienții aleg o oră liberă din linkul tău de rezervare.',
     features: [
-      'Tot ce include Free',
-      'Echipă, servicii și resurse',
+      'Pagină publică și rezervări online',
+      'Calendar și fișe de clienți',
       'Confirmări și reamintiri automate',
-      'Mesaje din canalele conectate',
-      'Statistici și recenzii',
       'Conectare Google Calendar',
     ],
-    note: 'Fără debitare automată. Lunile gratuite, dacă există, sunt cele din oferta validată cu cod promoțional.',
-    action: 'Creează contul afacerii',
-    href: '#creare-cont',
+    action: 'Încearcă Standard',
+    href: '/signup?plan=STANDARD',
     featured: true,
   },
   {
     name: 'PRO',
-    eyebrow: 'Configurare asistată',
-    price: 'La cerere',
-    suffix: '',
-    description: 'Pentru fluxuri avansate și integrări adaptate modului în care lucrează afacerea.',
+    eyebrow: 'Până la 10 profesioniști',
+    description: 'Pentru echipe mai mari. Vezi într-un singur calendar cine lucrează și când are locuri libere.',
     features: [
       'Tot ce include Standard',
-      'Fluxuri și automatizări personalizate',
-      'Integrări speciale, configurate la cerere',
-      'Funcții dedicate categoriei de afacere',
-      'Asistență la configurarea fluxurilor',
+      'Program individual pentru fiecare coleg',
+      'Servicii alocate pe profesioniști',
+      'Statistici despre programările echipei',
     ],
-    note: 'Fără cod promoțional, înscrierea începe pe Standard. Un cod valid poate oferi acces la funcțiile PRO pe durata campaniei. Integrările speciale se configurează separat.',
-    action: 'Discută cu noi',
+    action: 'Încearcă PRO',
+    href: '/signup?plan=PRO',
+    featured: false,
+  },
+  {
+    name: 'Clinici și integrări speciale',
+    eyebrow: null,
+    description: 'Spune-ne cum lucrează echipa ta și ce aplicații vrei să conectezi la BookEasy.',
+    features: [
+      'Analiza fluxului de programări',
+      'Planificarea configurării pe cabinete',
+      'Verificarea integrărilor solicitate',
+      'Ofertă adaptată cerințelor tale',
+    ],
+    action: 'Solicită ofertă',
     href: '#planuri-asistenta',
     featured: false,
   },
@@ -133,15 +121,15 @@ const commonQuestions = [
   },
   {
     question: 'Pot gestiona programul mai multor persoane?',
-    answer: 'Da, planurile care includ echipă permit configurarea membrilor, serviciilor și disponibilității pentru fiecare persoană. Calendarul arată programările în funcție de programul stabilit.',
+    answer: 'Da. Standard este pentru 1–3 profesioniști, iar PRO pentru până la 10. Pentru clinici, echipe mai mari sau integrări speciale, îți pregătim o ofertă personalizată.',
   },
   {
     question: 'Pot începe fără card?',
-    answer: 'Da. Înscrierea Standard nu presupune debitare automată. Condițiile de plată sunt prezentate la activarea afacerii.',
+    answer: 'Da. La înscrierea pe Standard sau PRO ai 30 de zile gratuite, fără card, din momentul în care finalizezi configurarea afacerii. Te ajutăm să adaugi serviciile și să setezi programul de lucru.',
   },
   {
-    question: 'Pot primi luni gratuite?',
-    answer: 'Da, dacă ai un cod promoțional valid. Durata, tariful ulterior și condițiile exacte apar în formular înainte să creezi contul.',
+    question: 'Plătesc un comision pentru fiecare programare?',
+    answer: 'BookEasy nu percepe comision pentru programările proprii. SMS-urile suplimentare se plătesc separat. Dacă ai un cod promoțional, verifică oferta afișată în formular înainte de înscriere.',
   },
   {
     question: 'Pot conecta mesageria și calendarul?',
@@ -152,11 +140,8 @@ const commonQuestions = [
 export default async function ForBusinessesPage() {
   const prices = await getPlanPrices()
   const pricedPlans = plans.map((plan) => {
-    if (plan.name === 'STANDARD') return { ...plan, price: String(prices.standardMinor / 100) }
-    if (plan.name === 'PRO' && prices.proMinor !== null) {
-      return { ...plan, price: String(prices.proMinor / 100), suffix: 'lei / lună' }
-    }
-    return plan
+    const minor = plan.name === 'STANDARD' ? prices.standardMinor : plan.name === 'PRO' ? prices.proMinor : null
+    return { ...plan, minor }
   })
   const softwareSchema = {
     '@context': 'https://schema.org',
@@ -168,8 +153,8 @@ export default async function ForBusinessesPage() {
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
     offers: [
-      { '@type': 'Offer', name: 'Free', price: 0, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
       { '@type': 'Offer', name: 'Standard', price: prices.standardMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
+      ...(prices.proMinor === null ? [] : [{ '@type': 'Offer', name: 'PRO', price: prices.proMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` }]),
     ],
   }
   return (
@@ -203,7 +188,7 @@ export default async function ForBusinessesPage() {
               </a>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--foreground-muted)]">
-              <span className="inline-flex items-center gap-1.5"><Check size={16} className="text-[var(--accent)]" aria-hidden="true" /> Fără card la înscriere</span>
+              <span className="inline-flex items-center gap-1.5"><Check size={16} className="text-[var(--accent)]" aria-hidden="true" /> 30 de zile gratuite, fără card</span>
               <StandardOffer standardMinor={prices.standardMinor} />
             </div>
           </div>
@@ -293,18 +278,19 @@ export default async function ForBusinessesPage() {
           <div className="mx-auto max-w-2xl text-center">
             <p className="business-eyebrow">Planuri BookEasy</p>
             <h2 className="business-title">Alege planul potrivit</h2>
-            <p className="mt-4 text-sm leading-6 text-[var(--foreground-muted)] sm:text-base">Începi cu Standard la înscriere. Pentru Free sau o configurare Pro, echipa noastră te ajută să alegi opțiunile potrivite.</p>
+            <p className="mt-4 text-sm leading-6 text-[var(--foreground-muted)] sm:text-base">Încearcă Standard sau PRO gratuit timp de 30 de zile, fără card. Te ajutăm să configurezi serviciile, echipa și calendarul.</p>
           </div>
           <div className="mt-9 grid items-stretch gap-5 lg:grid-cols-3">
             {pricedPlans.map((plan) => (
               <article key={plan.name} className={`business-plan ${plan.featured ? 'business-plan-featured' : ''}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold tracking-[.13em]">{plan.name}</h3>
-                  <span className="rounded-full bg-[var(--brand-teal-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">{plan.eyebrow}</span>
+                <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+                  <h3 className={plan.eyebrow ? 'text-sm font-bold tracking-[.13em]' : 'text-base font-bold'}>{plan.name}</h3>
+                  {plan.eyebrow && <span className="rounded-full bg-[var(--brand-teal-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">{plan.eyebrow}</span>}
                 </div>
                 <div className="mt-5 flex flex-wrap items-baseline gap-2 lg:min-h-12">
-                  <strong className={`font-bold tracking-[-.04em] ${plan.price === 'La cerere' ? 'text-4xl' : 'text-5xl'}`}>{plan.price}</strong>
-                  {plan.suffix && <span className="text-sm font-medium">{plan.suffix}</span>}
+                  {plan.minor === null
+                    ? <strong className="text-3xl font-bold tracking-[-.04em] sm:text-4xl">Personalizat</strong>
+                    : <><strong className="text-5xl font-bold tracking-[-.04em]">{(plan.minor / 100).toLocaleString('ro-RO')}</strong><span className="text-sm font-medium">lei / lună</span></>}
                 </div>
                 <p className="mt-4 text-sm leading-6 lg:min-h-[4.5rem]">{plan.description}</p>
                 <ul className="mt-5 flex-1 space-y-3 border-t border-[var(--border-soft)] pt-5">
@@ -312,14 +298,14 @@ export default async function ForBusinessesPage() {
                     <li key={feature} className="flex gap-2.5 text-sm leading-6"><Check size={17} className="mt-1 shrink-0" aria-hidden="true" /><span>{feature}</span></li>
                   ))}
                 </ul>
-                <p className="mt-6 text-xs leading-5">{plan.note}</p>
-                <a href={plan.href} className={`business-action mt-5 ${plan.featured ? 'business-action-aqua' : 'business-action-outline'}`}>
-                  {plan.action} <ArrowRight size={16} aria-hidden="true" />
+                <a href={plan.minor === null ? '#planuri-asistenta' : plan.href} className={`business-action mt-6 ${plan.featured ? 'business-action-aqua' : 'business-action-outline'}`}>
+                  {plan.minor === null ? 'Solicită ofertă' : plan.action} <ArrowRight size={16} aria-hidden="true" />
                 </a>
               </article>
             ))}
           </div>
-          <p className="mx-auto mt-7 max-w-3xl text-center text-xs leading-6 text-[var(--foreground-muted)]">Prețul Standard este total în RON. SMS, WhatsApp, procesatorii de plată și alte servicii externe pot avea costuri proprii. Limitele și funcțiile fiecărui cont sunt confirmate la activare.</p>
+          <p className="mx-auto mt-7 max-w-3xl text-center text-sm font-medium">Fără comision la programările proprii. SMS-urile suplimentare se plătesc separat.</p>
+          <p className="mx-auto mt-1 max-w-3xl text-center text-xs leading-5 text-[var(--foreground-muted)]">Tarifele lunare se aplică după perioada de probă. Furnizorii de servicii externe pot avea tarife proprii.</p>
           <AssistedAccess />
         </div>
       </section>

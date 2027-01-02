@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/business-auth'
+import { professionalSlotError } from '@/lib/professional-capacity'
 import { z } from 'zod'
 
 const patchSchema = z.object({
@@ -50,7 +51,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
-  await prisma.$transaction(async (tx) => {
+  const error = await prisma.$transaction(async (tx) => {
+    if (fields.active === true) {
+      const denied = await professionalSlotError(tx, businessId, id)
+      if (denied) return denied
+    }
     if (Object.keys(fields).length > 0) {
       await tx.practitioner.update({ where: { id }, data: fields })
     }
@@ -70,8 +75,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         })
       }
     }
+    return null
   })
-
+  if (error) return NextResponse.json(error, { status: error.status })
   return NextResponse.json({ success: true })
 }
 
