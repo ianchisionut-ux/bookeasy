@@ -6,6 +6,8 @@ import { getClientIp, rateLimit } from '@/lib/rate-limit'
 import { randomBytes } from 'node:crypto'
 import { LaunchSignupError, launchSignupData } from '@/lib/launch-campaign'
 import { recordSignupFunnel } from '@/lib/signup-funnel'
+import { BUSINESS_CATEGORIES } from '@/lib/business-categories'
+import { canonicalCity } from '@/lib/romanian-cities'
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -17,6 +19,11 @@ const schema = z.object({
   acceptSubscriptionTerms: z.boolean().optional(),
   plan: z.enum(['STANDARD', 'PRO']).default('STANDARD'),
   planPriceVersion:z.string().max(500).optional(),
+  campaignProfile: z.object({
+    name: z.string().trim().min(2).max(120).refine(name => !/\p{Cc}/u.test(name)),
+    category: z.enum(BUSINESS_CATEGORIES),
+    city: z.string().trim().min(1).max(100).transform(canonicalCity).refine(city => city !== null),
+  }).strict().optional(),
 })
 
 function provisionalSlug() { return 'afacere-' + randomBytes(6).toString('hex') }
@@ -27,9 +34,12 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
+    if (parsed.error.issues[0]?.path[0] === 'campaignProfile') {
+      return NextResponse.json({ error: 'Verifică numele afacerii, orașul și categoria la pasul anterior.' }, { status: 400 })
+    }
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Date invalide.' }, { status: 400 })
   }
-  const { email, password } = parsed.data
+  const { email, password, campaignProfile } = parsed.data
 
   const existing = await prisma.user.findUnique({ where: { email_accountKind: { email, accountKind: 'BUSINESS' } } })
   if (existing) {
@@ -45,9 +55,10 @@ export async function POST(req: NextRequest) {
   // Nested creation is atomic: no ownerless business after a duplicate email.
   await prisma.business.create({
     data: {
-      name: 'Afacerea mea',
+      name: campaignProfile?.name ?? 'Afacerea mea',
       slug: provisionalSlug(),
-      category: 'SALON',
+      category: campaignProfile?.category ?? 'SALON',
+      city: campaignProfile?.city,
       publicListed: false,
       onboardingStep: 1,
       onboardingDone: false,

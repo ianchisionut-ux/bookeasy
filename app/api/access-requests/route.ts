@@ -4,6 +4,7 @@ import { sendAccessRequestNotification } from '@/lib/email'
 import { withEmailTimeout } from '@/lib/password-tokens'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { z } from 'zod'
+import { canonicalCity } from '@/lib/romanian-cities'
 import { BUSINESS_CATEGORIES } from '@/lib/business-categories'
 
 const schema = z.object({
@@ -13,6 +14,8 @@ const schema = z.object({
   phone: z.string().trim().min(6).max(30),
   category: z.enum(BUSINESS_CATEGORIES).optional(),
   message: z.string().max(1000).optional(),
+  city: z.string().max(100).transform(canonicalCity).optional(),
+  utmCampaign: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 })
 
 export async function POST(req: NextRequest) {
@@ -26,7 +29,11 @@ export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: 'Completează toate câmpurile obligatorii.' }, { status: 400 })
 
-  const request = await prisma.accessRequest.create({ data: parsed.data })
+  const { city, utmCampaign, ...details } = parsed.data
+  const message = city && utmCampaign
+    ? ['BookEasy · ' + city + ' · UTM ' + utmCampaign.toUpperCase(), details.message].filter(Boolean).join('\n')
+    : details.message
+  const request = await prisma.accessRequest.create({ data: { ...details, message } })
 
   await withEmailTimeout(
     sendAccessRequestNotification({
@@ -35,7 +42,7 @@ export async function POST(req: NextRequest) {
       email: parsed.data.email,
       phone: parsed.data.phone,
       category: parsed.data.category ?? null,
-      message: parsed.data.message ?? null,
+      message: message ?? null,
     })
   )
 

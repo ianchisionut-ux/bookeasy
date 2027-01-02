@@ -8,6 +8,7 @@ const publicPageTitles = new Map([
   ['/harta', 'Hartă | BookEasy'],
   ['/pentru-afaceri', 'Pentru afaceri | BookEasy'],
   ['/contact', 'Contact | BookEasy'],
+  ['/incepe', 'Pagină de programări | BookEasy'],
   ['/signup', 'Înscriere | BookEasy'],
   ...romanianPublicCities.map(({ slug, name }): [string, string] => [`/descopera/${slug}`, `${name} | BookEasy`]),
 ])

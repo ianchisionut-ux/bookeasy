@@ -36,7 +36,7 @@ function matchingRequests(search: string): Prisma.AccessRequestWhereInput {
   const text = search.replace(/[\\%_]/g, '\\$&')
   const literal = { contains: text, mode: 'insensitive' as const }
   const OR: Prisma.AccessRequestWhereInput[] = [
-    { name: literal }, { businessName: literal }, { email: literal }, { phone: literal },
+    { name: literal }, { businessName: literal }, { email: literal }, { phone: literal }, { message: literal },
   ]
   if (/^[+\d\s().-]+$/.test(search)) {
     const digits = search.replace(/\D/g, '').replace(/^(?:0040|40|0)(?=\d{9}$)/, '')

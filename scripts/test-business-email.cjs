@@ -5,7 +5,7 @@ const ts = require('typescript')
 const root = path.join(__dirname, '..')
 function load(file, mocks) {
   const m = { exports: {} }
-  const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true}}).outputText
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {fileName: file, compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX}}).outputText
   new Function('require', 'module', 'exports', code)(n => n in mocks ? mocks[n] : require(n), m, m.exports)
   return m.exports
 }
@@ -40,23 +40,66 @@ async function main() {
   assert.equal(await authorize(credentials, request), null)
   await assert.rejects(authorize({...credentials, accountType: 'customer'}, request), e => e.code === 'email_not_verified')
   console.log('PASS existing unconfirmed business login; wrong password and account type rejected; customer verification preserved')
-  let created
+  let created, existing = false
+  const events = []
   const registration = load('app/api/auth/register/route.ts', {
     'next/server': {NextResponse: {json: (body, options) => ({body, status: options?.status ?? 200})}},
-    '@/lib/prisma': {prisma: {user: {findUnique: async () => null}, business: {create: async input => {created = input.data; return input.data}}}},
+    '@/lib/prisma': {prisma: {user: {findUnique: async () => existing ? { id: 'existing' } : null}, business: {create: async input => {created = input.data; return input.data}}}},
+    '@/lib/business-categories': load('lib/business-categories.ts', {}),
+    '@/lib/romanian-cities': load('lib/romanian-cities.ts', {}),
     'bcryptjs': {__esModule: true, default: {hash: async () => 'hashed-password'}},
     '@/lib/rate-limit': {getClientIp: () => '127.0.0.1', rateLimit: async () => ({allowed: true})},
-    '@/lib/launch-campaign': {LaunchSignupError: class extends Error {}, launchSignupData: async () => ({})},
-    '@/lib/signup-funnel': {recordSignupFunnel: async () => {}},
+    '@/lib/launch-campaign': {LaunchSignupError: class extends Error {}, launchSignupData: async (code, db, offerVersion, version, plan) => code ? { launchEnrollment: { create: {} } } : { planName: plan }},
+    '@/lib/signup-funnel': {recordSignupFunnel: async (...args) => { events.push(args) }},
     '@/lib/email-verification': {sendVerificationEmail: async () => {throw Error('Email must not be sent')}},
   })
-  const response = await registration.POST({headers: new Headers({origin: 'https://bookeasy.ro'}), nextUrl: {origin: 'https://bookeasy.ro'}, json: async () => ({email: 'new@example.invalid', password: 'password123', acceptSubscriptionTerms: true})})
+  const register = fields => registration.POST({headers: new Headers({origin: 'https://bookeasy.ro'}), nextUrl: {origin: 'https://bookeasy.ro'}, json: async () => ({email: 'new@example.invalid', password: 'password123', acceptSubscriptionTerms: true, ...fields})})
+  const response = await register({})
   assert.equal(response.status, 200)
   assert.equal(response.body.requiresEmailVerification, false)
   assert.equal(created.users.create.emailVerificationRequired, false)
   assert.equal(created.users.create.password, 'hashed-password')
+  assert.equal(created.name, 'Afacerea mea')
+  assert.equal(created.category, 'SALON')
+  assert.equal(created.city, undefined)
   console.log('PASS new business registration requires no email and creates a password-protected account')
-  for (const file of ['lib/auth.ts', 'app/api/auth/register/route.ts', 'app/signup/signup-form.tsx', 'app/login/page.tsx']) {
+  created = undefined
+  const campaignProfile = { name: ' Studio Demo  ', city: 'Zalau', category: 'NAILS' }
+  for (const invalid of [{ name: ' x ' }, { name: 'a\nb' }, { name: 'A'.repeat(121) }, { city: 'Unknown' }, { category: 'ADMIN' }, { category: 'MEDICAL' }, { publicListed: true }, { latitude: 47, longitude: 23 }]) {
+    assert.equal((await register({ campaignProfile: { ...campaignProfile, ...invalid } })).status, 400)
+  }
+  assert.equal((await register({ campaignProfile, acceptSubscriptionTerms: false })).status, 400)
+  assert.equal((await register({ campaignProfile, promoCode: 'TEST' })).status, 400)
+  existing = true
+  assert.equal((await register({ campaignProfile })).status, 409)
+  assert.equal(created, undefined)
+  assert.equal(events.length, 1)
+  existing = false
+  const result = await register({ campaignProfile, utmCampaign: 'AD_TEST', plan: 'PRO', address: 'ignored', publicListed: true, role: 'SUPER_ADMIN' })
+  assert.equal(result.status, 200)
+  assert.equal(created.planName, 'PRO')
+  assert.equal(created.users.create.role, 'OWNER')
+  assert.equal(created.publicListed, false)
+  assert.equal(created.onboardingStep, 1)
+  assert.equal(created.onboardingDone, false)
+  assert.match(created.slug, /^afacere-[a-f0-9]{12}$/)
+  for (const key of ['address', 'latitude', 'longitude', 'mapLocationConfirmed', 'launchEnrollment']) assert.equal(created[key], undefined)
+  assert.deepEqual(events[1], ['created', undefined, 'AD_TEST'])
+  const step = load('app/onboarding/step-1/page.tsx', {
+    '@/lib/auth': { auth: async () => ({ businessId: 'new-id' }) },
+    '@/lib/prisma': { prisma: { business: { findUnique: async ({ where, select }) => {
+      assert.equal(where.id, 'new-id')
+      return Object.fromEntries(Object.keys(select).map(key => [key, created[key]]))
+    } } } },
+    'next/navigation': { redirect: () => assert.fail('Unexpected redirect') },
+    './step1-form': () => null,
+  })
+  const { props } = await step.default()
+  assert.equal(props.initialCity, 'Zalău')
+  assert.equal(props.initialName, 'Studio Demo')
+  assert.equal(props.currentCategory, 'NAILS')
+  console.log('PASS campaign profile validation, terms, attribution, private registration and onboarding prefill')
+  for (const file of ['lib/auth.ts', 'app/api/auth/register/route.ts', 'app/signup/signup-form.tsx', 'app/login/page.tsx', 'app/onboarding/step-1/page.tsx', 'app/onboarding/step-1/step1-form.tsx', 'components/access-request-form.tsx']) {
     const result = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {fileName: file, reportDiagnostics: true, compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.Preserve}})
     assert.equal(result.diagnostics.filter(d => d.category === ts.DiagnosticCategory.Error).length, 0, file)
   }

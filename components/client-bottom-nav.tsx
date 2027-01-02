@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { Heart, LayoutGrid, MapPin, Search, UserRound } from 'lucide-react'
 import styles from './responsive-shell.module.css'
 
-const excluded = ['/dashboard', '/superadmin', '/onboarding', '/login', '/signup', '/invitatie-afacere', '/forgot-password', '/reset-password', '/inregistrare', '/api', '/demo', '/plata-confirmata', '/plata-anulata', '/cont-suspendat']
+const excluded = ['/dashboard', '/superadmin', '/onboarding', '/login', '/signup', '/incepe', '/invitatie-afacere', '/forgot-password', '/reset-password', '/inregistrare', '/api', '/demo', '/plata-confirmata', '/plata-anulata', '/cont-suspendat']
 
 export default function ClientBottomNav() {
   const pathname = usePathname()

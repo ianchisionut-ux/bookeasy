@@ -45,7 +45,10 @@ export default async function SignupsPage({ searchParams }: { searchParams: Prom
     <div className="dashboard-page">
       <WorkspaceHeader title="Înscrieri și statistici"
         description="Formularul de înscriere pentru afaceri · ora României"
-        actions={<Link href="/superadmin/coduri-promotionale" className="btn-secondary inline-flex items-center gap-2 text-sm">Coduri promoționale <ArrowUpRight aria-hidden size={16} /></Link>}
+        actions={<>
+          <Link href="/incepe" target="_blank" rel="noopener noreferrer" prefetch={false} className="btn-primary inline-flex items-center gap-2 text-sm">Formular de înscriere <ArrowUpRight aria-hidden size={16} /></Link>
+          <Link href="/superadmin/coduri-promotionale" className="btn-secondary inline-flex items-center gap-2 text-sm">Coduri promoționale <ArrowUpRight aria-hidden size={16} /></Link>
+        </>}
       />
       <div className={styles.page}>
         <section className="card p-4 sm:p-5" aria-label="Filtre raport">

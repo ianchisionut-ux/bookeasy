@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { ADSENSE_CLIENT, ADSENSE_DISCOVER_LAYOUT_KEY, ADSENSE_DISCOVER_SLOT } from '@/lib/adsense'
 
 const SCRIPT_ID = 'bookeasy-adsense'
-const ACCOUNT_ROUTE = /^\/(?:cont|dashboard|superadmin|fitness|login|signup|onboarding)(?:\/|$)/
+const ACCOUNT_ROUTE = /^\/(?:cont|dashboard|superadmin|fitness|login|signup|incepe|onboarding)(?:\/|$)/
 
 // Google inserts its withdrawal link as a sibling of the current Next page.
 // The page can be replaced during client navigation, leaving that link above

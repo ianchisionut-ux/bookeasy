@@ -10,15 +10,17 @@ import { Button } from '@/components/ui/button'
 import { ROMANIAN_CITIES } from '@/lib/romanian-cities'
 import { canonicalCategory, CATEGORY_LABEL, isPublicCategory, SIGNUP_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
 
-export default function Step1Form({ currentCategory, categoryLocked }: { currentCategory: string; categoryLocked: boolean }) {
+type Step1Props = { currentCategory: string; categoryLocked: boolean; initialName: string; initialCity: string }
+
+export default function Step1Form({ currentCategory, categoryLocked, initialName, initialCity }: Step1Props) {
   const router = useRouter()
   const categoryIsFixed = categoryLocked || !SIGNUP_CATEGORY_GROUPS.some(group => group.categories.some(value => value === canonicalCategory(currentCategory)))
 
   const [form, setForm] = useState({
-    name: '',
+    name: initialName,
     category: (isPublicCategory(currentCategory) ? canonicalCategory(currentCategory) : 'SALON') as PublicCategory,
     contactPhone: '',
-    city: '',
+    city: initialCity,
     address: '',
   })
   const [loading, setLoading] = useState(false)

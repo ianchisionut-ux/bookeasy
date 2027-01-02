@@ -42,9 +42,9 @@ const none = [false, false, false, false]
 
 // Descoperă shows Google's consent message for its ad, so the BookEasy banner
 // waits there and opens only on request, like on the signup page.
-for (const pathname of ['/harta', '/descopera', '/dashboard/calendar', '/superadmin', '/signup']) {
+for (const pathname of ['/harta', '/descopera', '/dashboard/calendar', '/superadmin', '/signup', '/incepe']) {
   const app = mount(pathname)
-  if (pathname === '/signup' || pathname === '/descopera') {
+  if (pathname === '/incepe' || pathname === '/signup' || pathname === '/descopera') {
     assert.equal(app.tree, null)
     app.open()
   } else {

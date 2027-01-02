@@ -3,8 +3,11 @@ import { hasMarketingConsent } from './cookie-consent'
 type Step = 'view' | 'start' | 'blocked' | 'submit' | 'rejected' | 'connection_error'
 
 export function signupAttribution(promoCode: string) {
-  const campaign = new URLSearchParams(window.location.search).get('utm_campaign') ?? ''
-  return { promoCode, utmCampaign: campaign }
+  const params = new URLSearchParams(window.location.search)
+  const raw = params.get('utm_campaign') ?? ''
+  const label = /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : ''
+  const guided = window.location.pathname?.replace(/\/$/, '') === '/incepe'
+  return { promoCode, utmCampaign: label || (guided ? 'incepe' : '') }
 }
 
 export function sendSignupFunnel(step: Step, promoCode: string) {

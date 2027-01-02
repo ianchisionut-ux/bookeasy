@@ -1,6 +1,7 @@
 'use client'
 
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
+import type { BusinessType } from '@prisma/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInterfaceLanguage } from '@/lib/interface-language'
 import {formatPlanPrice,type PlanPrices} from '@/lib/plan-pricing-display'
@@ -16,10 +17,21 @@ import { CookiePreferencesButton } from '@/components/cookie-preferences-button'
 import { completeSignupPixel, sendSignupFunnel, signupAttribution, startSignupPixel, stopSignupPixel } from '@/lib/signup-analytics-client'
 import { COOKIE_CONSENT_CHANGED_EVENT, hasMarketingConsent } from '@/lib/cookie-consent'
 
-export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedded = false, initialPlan = 'STANDARD' }: { initialPlan?: 'STANDARD' | 'PRO'; launchOpen: boolean; lockedPromoCode?: string; prices: PlanPrices; embedded?: boolean }) {
+type SignupFormProps = {
+  initialPlan?: 'STANDARD' | 'PRO'
+  launchOpen: boolean
+  lockedPromoCode?: string
+  prices: PlanPrices
+  embedded?: boolean
+  campaignProfile?: { name: string; city: string; category: BusinessType }
+}
+
+export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedded = false, initialPlan = 'STANDARD', campaignProfile }: SignupFormProps) {
   const router = useRouter()
   const { english } = useInterfaceLanguage()
-  const [plan, setPlan] = useState(initialPlan)
+  const [selectedPlan, setPlan] = useState(initialPlan)
+  const campaign = campaignProfile !== undefined
+  const plan = campaign ? initialPlan : selectedPlan
   const monthly = plan === 'PRO' ? prices.proMinor : prices.standardMinor
   const label = plan === 'PRO' ? 'PRO' : 'Standard'
   const displayPrice = (minor: number | null) => english && minor != null ? (minor / 100) + ' RON/month' : formatPlanPrice(minor)
@@ -39,13 +51,15 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   const embeddedViewed = useRef(false)
 
   const markEmbeddedView = useCallback(() => {
-    if (embeddedViewed.current) return
+    if (campaign || embeddedViewed.current) return
     embeddedViewed.current = true
     sendSignupFunnel('view', lockedPromoCode ?? '')
     startSignupPixel()
-  }, [lockedPromoCode])
+  }, [campaign, lockedPromoCode])
 
   useEffect(() => {
+    // The campaign wizard already records the visit and the first interaction.
+    if (campaign) return
     let observer: IntersectionObserver | undefined
     if (!embedded) {
       sendSignupFunnel('view', lockedPromoCode ?? '')
@@ -70,10 +84,10 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
       observer?.disconnect()
       window.removeEventListener(COOKIE_CONSENT_CHANGED_EVENT, onConsentChange)
     }
-  }, [embedded, lockedPromoCode, markEmbeddedView])
+  }, [campaign, embedded, lockedPromoCode, markEmbeddedView])
 
   function markStarted() {
-    if (started.current) return
+    if (campaign || started.current) return
     started.current = true
     sendSignupFunnel('start', lockedPromoCode ?? promoCode)
   }
@@ -96,7 +110,12 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
     const res = await fetchWithTimeout('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, plan: hasPromo ? undefined : plan, promoCode: promoCode.trim() || undefined, utmCampaign: signupAttribution(promoCode).utmCampaign, acceptSubscriptionTerms: termsAccepted, acceptLaunchTerms: hasPromo ? promoAccepted : undefined, launchOfferVersion: promoOffer?.version, planPriceVersion: prices.version }),
+      body: JSON.stringify({
+        email, password, campaignProfile, plan: hasPromo ? undefined : plan,
+        promoCode: promoCode.trim() || undefined, utmCampaign: signupAttribution(promoCode).utmCampaign,
+        acceptSubscriptionTerms: termsAccepted, acceptLaunchTerms: hasPromo ? promoAccepted : undefined,
+        launchOfferVersion: promoOffer?.version, planPriceVersion: prices.version,
+      }),
     })
     const data = await res.json().catch(() => null)
 
@@ -113,7 +132,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
       return
     }
 
-    completeSignupPixel()
+    if (!campaign) completeSignupPixel()
     const result = await signIn('credentials', { email, password, accountType: 'business', redirect: false }).catch(() => null)
     if (!result || result.error) {
       router.push('/login?registered=1')
@@ -151,16 +170,20 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
       }} onInvalidCapture={() => markBlocked(lockedPromoCode ?? promoCode)} className="ui-stack">
         {!lockedPromoCode && !promoOffer && (
           <div className="ui-form-field" translate="no">
-            <label htmlFor="signup-plan" className="ui-form-label">{english ? 'Plan after the free trial' : 'Abonament după perioada gratuită'}</label>
-            <select id="signup-plan" className="input-field w-full min-w-0" value={plan} disabled={loading}
-              onChange={event => {
-                setTermsAccepted(false)
-                setPlan(event.target.value === 'PRO' ? 'PRO' : 'STANDARD')
-                markStarted()
-              }}>
-              <option value="STANDARD">Standard · 1–3 {english ? 'professionals' : 'profesioniști'} · {displayPrice(prices.standardMinor)}</option>
-              {prices.proMinor != null && <option value="PRO">PRO · {english ? 'up to 10 professionals' : 'până la 10 profesioniști'} · {displayPrice(prices.proMinor)}</option>}
-            </select>
+            {campaign ? (
+              <p className="ui-form-label">{english ? 'After your free trial' : 'După perioada gratuită'} · {label} · {displayPrice(monthly)}</p>
+            ) : <>
+              <label htmlFor="signup-plan" className="ui-form-label">{english ? 'Plan after the free trial' : 'Abonament după perioada gratuită'}</label>
+              <select id="signup-plan" className="input-field w-full min-w-0" value={plan} disabled={loading}
+                onChange={event => {
+                  setTermsAccepted(false)
+                  setPlan(event.target.value === 'PRO' ? 'PRO' : 'STANDARD')
+                  markStarted()
+                }}>
+                <option value="STANDARD">Standard · 1–3 {english ? 'professionals' : 'profesioniști'} · {displayPrice(prices.standardMinor)}</option>
+                {prices.proMinor != null && <option value="PRO">PRO · {english ? 'up to 10 professionals' : 'până la 10 profesioniști'} · {displayPrice(prices.proMinor)}</option>}
+              </select>
+            </>}
             <p className="ui-muted text-xs leading-relaxed">{english
               ? '30 days free with assisted setup. No card or commission on your own bookings. Extra SMS messages are billed separately.'
               : '30 de zile gratuite, fără card, cu instalare asistată. Fără comision la programările proprii. SMS-urile suplimentare se plătesc separat.'}</p>

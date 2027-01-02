@@ -1,13 +1,14 @@
 'use client'
 
+import { signupAttribution } from '@/lib/signup-analytics-client'
 import { useState } from 'react'
 import { BusinessCategoryOptions } from '@/components/business-category-options'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
 
-export default function AccessRequestForm() {
-  const [form, setForm] = useState({ name: '', businessName: '', email: '', phone: '', category: 'SALON', message: '' })
+export default function AccessRequestForm({ initialName = '', initialCategory = 'SALON', campaignCity }: { initialName?: string; initialCategory?: string; campaignCity?: string }) {
+  const [form, setForm] = useState({ name: '', businessName: initialName, email: '', phone: '', category: initialCategory, message: '' })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
@@ -20,10 +21,10 @@ export default function AccessRequestForm() {
       const res = await fetchWithTimeout('/api/access-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify(campaignCity ? { ...form, city: campaignCity, utmCampaign: signupAttribution('').utmCampaign } : form),
       })
       const data = await res.json()
-      if (!res.ok) {
+      if (!res.ok || !data?.success) {
         setError(data.error ?? 'A apărut o eroare.')
         return
       }

@@ -15,7 +15,7 @@ export default function CookieConsent() {
   const [marketing, setMarketing] = useState(false)
   const pathname = usePathname()
   const inDashboard = pathname?.startsWith('/dashboard') || pathname?.startsWith('/superadmin')
-  const onSignup = pathname === '/signup'
+  const onSignup = pathname === '/signup' || pathname === '/incepe'
   // Descoperă shows Google's certified consent message for its ad instead, so
   // visitors never get two consent dialogs on the same page.
   const onDiscover = pathname === '/descopera'
