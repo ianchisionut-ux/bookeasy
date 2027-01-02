@@ -324,7 +324,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           </nav>
 
           <div className="ml-auto hidden items-center gap-3 sm:flex lg:ml-0">
-            <a href="/cont" className="marketplace-nav-link marketplace-login-link"><UserRound size={17} aria-hidden="true" />Intră în cont</a>
+            <Link prefetch={false} href="/cont" className="marketplace-nav-link marketplace-login-link"><UserRound size={17} aria-hidden="true" />Intră în cont</Link>
             <Link href="/pentru-afaceri#creare-cont" className="marketplace-header-cta inline-flex min-h-11 items-center gap-2 px-5 text-[13px] font-bold">
               Adaugă afacerea <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
@@ -344,7 +344,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             {shownGroups.map((group) => <button key={group.id} type="button" onClick={() => chooseGroup(group.id)} className="min-h-11 rounded-xl px-4 text-left text-sm font-semibold hover:bg-[var(--brand-teal-soft)]">{group.label}</button>)}
             <Link onClick={() => setMenuOpen(false)} href="/harta" className="flex min-h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold hover:bg-[var(--brand-teal-soft)]"><MapPin size={18} />Hartă</Link>
             <div className="my-2 border-t border-[var(--border-soft)]" />
-            <a onClick={() => setMenuOpen(false)} href="/cont" className="min-h-11 rounded-xl px-4 py-3 text-sm font-semibold">Intră în cont</a>
+            <Link prefetch={false} onClick={() => setMenuOpen(false)} href="/cont" className="min-h-11 rounded-xl px-4 py-3 text-sm font-semibold">Intră în cont</Link>
             <Link onClick={() => setMenuOpen(false)} href="/pentru-afaceri#creare-cont" className="marketplace-header-cta mx-3 my-1 rounded-xl px-4 py-3 text-center text-sm font-bold">Adaugă afacerea ta</Link>
           </nav>
         )}
@@ -357,7 +357,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <h1 id="marketplace-hero-heading" className="marketplace-headline">
               Programări online. <span>Aproape de tine.</span>
             </h1>
-            <p className="marketplace-hero-description">Alege serviciul și ora. Te poți programa și fără cont.</p>
+            <p className="marketplace-hero-description">Alegi serviciul și ora. Rezervi fără cont.</p>
           </div>
         </div>
       </section>

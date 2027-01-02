@@ -121,7 +121,8 @@
 
 .business-hero-art {
   position: relative;
-  height: min(57vw, 305px);
+  height: min(55vw, 300px);
+  margin-top: 20px;
   pointer-events: none;
   mask-image: linear-gradient(180deg, transparent, black 10%);
 }
@@ -217,6 +218,7 @@
     position: absolute;
     inset: 0 0 0 auto;
     height: auto;
+    margin-top: 0;
     width: 49%;
     mask-image: linear-gradient(90deg, transparent, black 12%);
   }

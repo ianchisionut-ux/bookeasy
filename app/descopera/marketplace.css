@@ -65,10 +65,10 @@
   position: absolute;
   right: -3vw;
   top: 0;
-  width: min(37vw, 190px);
+  width: min(32vw, 170px);
   height: auto;
   pointer-events: none;
-  mask-image: linear-gradient(black 70%, transparent);
+  mask-image: linear-gradient(black 58%, transparent 85%);
 }
 .marketplace-headline {
   max-width: 70%;
@@ -81,8 +81,8 @@
 }
 .marketplace-headline span { display: block; color: var(--accent); }
 .marketplace-hero-description {
-  margin-top: clamp(16px, 5vw, 32px);
-  max-width: 33rem;
+  margin-top: clamp(16px, 6vw, 32px);
+  max-width: 67%;
   font-size: .91rem;
   line-height: 1.55;
   color: var(--foreground-muted);

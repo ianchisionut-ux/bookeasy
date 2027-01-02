@@ -349,8 +349,8 @@ export default async function ForBusinessesPage() {
             <h2 id="inscriere-afacere" className="business-title text-white">Creare cont</h2>
             <ol className="mt-5 max-w-md list-decimal space-y-3 pl-5 text-base leading-7 text-white/90 marker:font-bold marker:text-[#7cebee]">
               <li className="pl-1">Creează contul cu adresa de email și o parolă.</li>
-              <li className="pl-1">Adaugă serviciile, durata lor și orele de lucru.</li>
-              <li className="pl-1">Copiază din calendar linkul „Rezervări online” și trimite-l clienților.</li>
+              <li className="pl-1">Alege domeniul și completează profilul afacerii.</li>
+              <li className="pl-1">Copiază linkul din calendar și trimite-l clienților.</li>
             </ol>
             <Link href="/login" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#7cebee] hover:text-white">Ai deja cont? Intră în cont <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
