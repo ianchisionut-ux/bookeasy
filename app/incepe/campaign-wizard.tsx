@@ -14,6 +14,8 @@ import { useInterfaceLanguage } from '@/lib/interface-language'
 import type { PlanPrices } from '@/lib/plan-pricing-display'
 import { canonicalCity, ROMANIAN_CITIES } from '@/lib/romanian-cities'
 import SignupForm from '../signup/signup-form'
+import { SignupPromotionPicker, useSignupPromotion } from '../signup/signup-promotion'
+import type { SignupPromotion } from '@/lib/promotion-campaigns'
 import { useCampaignFunnel } from './use-campaign-funnel'
 import { categoryFor, examples, featured, otherCategories, previewImage, type Example } from './examples'
 import { isAccommodationCategory } from '@/lib/business-categories'
@@ -32,9 +34,9 @@ function matchesField(key: Example, term: string) {
   return normalize(words.join(' ')).includes(term)
 }
 type Plan = 'STANDARD' | 'PRO'
-type Props = { prices: PlanPrices; lockedPromoCode?: string; initialPlan: Plan; initialCategory?: Example }
+type Props = { prices: PlanPrices; lockedPromoCode?: string; initialPlan: Plan; initialCategory?: Example; publicPromotions?: SignupPromotion[] }
 
-export default function CampaignWizard({ prices, lockedPromoCode, initialPlan, initialCategory }: Props) {
+export default function CampaignWizard({ prices, lockedPromoCode, initialPlan, initialCategory, publicPromotions }: Props) {
   const { english } = useInterfaceLanguage()
   const lang = english ? 1 : 0
   const [step, setStep] = useState(initialCategory ? 2 : 1)
@@ -54,7 +56,10 @@ export default function CampaignWizard({ prices, lockedPromoCode, initialPlan, i
   const category = categoryFor(example)
   const clinic = category === 'CLINICA'
   const solo = category === 'FITNESS'
-  const assisted = clinic || choice === 'CUSTOM' || (choice === 'PRO' && prices.proMinor == null && !lockedPromoCode)
+  const promotion = useSignupPromotion({ offers: publicPromotions, lockedCode: lockedPromoCode, active: step === 2 && !clinic })
+  const [submittedPromotion, setSubmittedPromotion] = useState<SignupPromotion>()
+  const usingPromo = !clinic && (step === 3 ? Boolean(submittedPromotion) : Boolean(promotion.code.trim()))
+  const assisted = clinic || (!usingPromo && (choice === 'CUSTOM' || (choice === 'PRO' && prices.proMinor == null)))
   const term = normalize(query)
   const fields = term ? allFields.filter(key => matchesField(key, term)) : showAll ? allFields : featured
   const sample = step === 1 ? fields.find(key => key === previewKey) ?? fields[0] ?? example : example
@@ -103,6 +108,8 @@ export default function CampaignWizard({ prices, lockedPromoCode, initialPlan, i
       event.currentTarget.querySelector<HTMLInputElement>('#campaign-' + field)?.focus()
       return
     }
+    if (!clinic && !promotion.ready()) return
+    setSubmittedPromotion(clinic ? undefined : promotion.selected ?? undefined)
     setName(name.trim())
     setCity(normalizedCity)
     go(3)
@@ -188,29 +195,30 @@ export default function CampaignWizard({ prices, lockedPromoCode, initialPlan, i
               {error === 'name' ? (english ? 'Enter at least two characters.' : 'Introdu cel puțin două caractere.')
                 : (english ? 'Choose a Romanian city from the list.' : 'Alege un oraș din România din listă.')}
             </p>}
-            {clinic || lockedPromoCode ? <p className={styles.note}>
-              {clinic ? (english ? 'We’ll help you configure your clinic and prepare a tailored quote.' : 'Te ajutăm să configurezi clinica și îți pregătim o ofertă personalizată.')
-                : (english ? 'You can review your invitation terms in the next step.' : 'La pasul următor vei vedea condițiile ofertei din invitație.')}
-            </p> : <fieldset className={styles.choices}>
+            {clinic ? <p className={styles.note}>
+              {english ? 'We’ll help you configure your clinic and prepare a tailored quote.' : 'Te ajutăm să configurezi clinica și îți pregătim o ofertă personalizată.'}
+            </p> : <SignupPromotionPicker promotion={promotion} english={english} />}
+            {!clinic && !promotion.locked && <fieldset className={styles.choices}>
               <legend>{english ? 'Choose a plan' : 'Alege abonamentul'}</legend>
               {choices.filter(item => !solo || item.id !== 'PRO').map(item =>
                 <label key={item.id}>
-                  <input type="radio" name="team" value={item.id} checked={choice === item.id} onChange={() => setChoice(item.id)} />
+                  <input type="radio" name="team" value={item.id} checked={!usingPromo && choice === item.id}
+                    onChange={() => { promotion.clear(); setChoice(item.id) }} />
                   <span>{isAccommodationCategory(category) && item.id !== 'CUSTOM' ? item.price : item.label}
                     <small>{isAccommodationCategory(category) && item.id !== 'CUSTOM'
                       ? (english ? 'Rooms, rates and stay requests' : 'Camere, tarife și cereri de cazare') : item.price}</small></span>
-                  <span className={styles.mark}>{choice === item.id && <Check size={14} strokeWidth={3} />}</span>
+                  <span className={styles.mark}>{!usingPromo && choice === item.id && <Check size={14} strokeWidth={3} />}</span>
                 </label>)}
             </fieldset>}
-            {!assisted && !lockedPromoCode && <small className={styles.note}>{english
+            {!assisted && !usingPromo && <small className={styles.note}>{english
               ? 'First 30 days free after setup. No card required.'
               : 'Primele 30 de zile după configurare sunt gratuite. Fără card.'}</small>}
-            <button type="submit" className={styles.next}>{english ? 'Continue' : 'Continuă'} <ArrowRight size={17} /></button>
+            <button type="submit" className={styles.next} disabled={!clinic && promotion.checking}>{english ? 'Continue' : 'Continuă'} <ArrowRight size={17} /></button>
           </form>}
 
           {step === 3 && <div className={styles.signup}>
             {assisted ? <AccessRequestForm initialName={name} initialCategory={category} campaignCity={city} /> :
-              <SignupForm prices={prices} embedded launchOpen lockedPromoCode={lockedPromoCode}
+              <SignupForm prices={prices} embedded launchOpen selectedPromotion={submittedPromotion}
                 campaignProfile={{ name, city, category }} initialPlan={choice === 'PRO' ? 'PRO' : 'STANDARD'} />}
           </div>}
 

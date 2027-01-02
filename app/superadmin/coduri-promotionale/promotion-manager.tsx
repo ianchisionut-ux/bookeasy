@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, BarChart3 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { fetchWithTimeout } from '@/lib/fetch-with-timeout'
+import { useInterfaceLanguage } from '@/lib/interface-language'
 import { QRCodeSVG } from 'qrcode.react'
 
 type Campaign = {
@@ -15,6 +16,8 @@ type Campaign = {
   freeUntilNotice: boolean
   regularMinor: number
   enrollmentOpen: boolean
+  showOnSignup: boolean
+  updatedAt: string
   startsAt: string | null
   endsAt: string | null
   deletedAt: string | null
@@ -22,6 +25,7 @@ type Campaign = {
 }
 type FunnelRow = { promoCode: string; utmCampaign: string; step: 'view' | 'start' | 'blocked' | 'submit' | 'rejected' | 'connection_error' | 'created'; count: number }
 type CampaignTarget = { id: string; archived: boolean }
+type EditTarget = CampaignTarget & Pick<Campaign, 'updatedAt' | 'startsAt' | 'endsAt'>
 
 const funnelSteps = [
   ['view', 'Vizite'],
@@ -45,7 +49,7 @@ function CampaignReportLink({ code }: { code: string }) {
 
 const blank = {
   name: '', code: '', freeMonths: 2, freeUntilNotice: true, regularMinor: 5500,
-  enrollmentOpen: true, startsAt: '', endsAt: '',
+  enrollmentOpen: true, showOnSignup: false, startsAt: '', endsAt: '',
 }
 
 function localDate(iso: string | null) {
@@ -54,12 +58,42 @@ function localDate(iso: string | null) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
+function saveDate(value: string, original?: string | null) {
+  // datetime-local omits seconds and may be ambiguous when daylight saving ends.
+  if (original && value === localDate(original)) return original
+  return value ? new Date(value).toISOString() : null
+}
+
+function VisibilitySwitch({ enabled, disabled, code, hint, onChange }: {
+  enabled: boolean
+  disabled: boolean
+  code?: string
+  hint: string
+  onChange: (enabled: boolean) => void
+}) {
+  const { english } = useInterfaceLanguage()
+  const id = useId()
+  return <div>
+    <button type="button" role="switch" aria-checked={enabled} aria-describedby={id} disabled={disabled}
+      className="flex min-h-11 items-center gap-2.5 rounded-md text-left text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+      onClick={() => onChange(!enabled)}>
+      <span className={`flex h-6 w-11 shrink-0 items-center rounded-full p-1 ${enabled ? 'bg-[var(--accent)]' : 'bg-slate-400'}`} aria-hidden>
+        <span className={`size-4 rounded-full bg-white shadow-sm motion-safe:transition-transform ${enabled ? 'translate-x-5' : ''}`} />
+      </span>
+      <span>{english ? 'Show publicly at signup' : 'Afișează public la înscriere'}{code && <span className="sr-only" translate="no"> · {code}</span>}</span>
+    </button>
+    <p id={id} className="ui-muted text-xs leading-5">{hint}</p>
+  </div>
+}
+
 export default function PromotionManager() {
   const router = useRouter()
+  const { english } = useInterfaceLanguage()
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [loaded, setLoaded] = useState(false)
   const [form, setForm] = useState({ ...blank })
-  const [editing, setEditing] = useState<CampaignTarget | null>(null)
+  const [editing, setEditing] = useState<EditTarget | null>(null)
+  const [switchError, setSwitchError] = useState<{ id: string; message: string } | null>(null)
   const [conflict, setConflict] = useState<CampaignTarget | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -92,10 +126,16 @@ export default function PromotionManager() {
   }, [refresh])
 
   function startEditing(target: CampaignTarget, campaign?: Campaign) {
-    setEditing(target)
-    if (campaign) {
-      setForm({ ...campaign, startsAt: localDate(campaign.startsAt), endsAt: localDate(campaign.endsAt) })
+    const source = campaign ?? campaigns.find(c => c.id === target.id)
+    if (!source || !!source.deletedAt !== target.archived) {
+      setError(english ? 'Reload the page to see the latest campaign.' : 'Reîncarcă pagina pentru a vedea campania actualizată.')
+      return
     }
+    setEditing({ ...target, updatedAt: source.updatedAt, startsAt: source.startsAt, endsAt: source.endsAt })
+    setForm(campaign
+      ? { ...campaign, showOnSignup: !target.archived && campaign.showOnSignup, startsAt: localDate(campaign.startsAt), endsAt: localDate(campaign.endsAt) }
+      : { ...form, showOnSignup: false, enrollmentOpen: false })
+    setSwitchError(null)
     setError('')
     setNotice('')
     setConflict(null)
@@ -117,15 +157,16 @@ export default function PromotionManager() {
     setConflict(null)
     try {
       const body = {
-        ...(editing ? { id: editing.id, restore: restoring } : {}),
+        ...(editing ? { id: editing.id, restore: restoring, expectedUpdatedAt: editing.updatedAt } : {}),
         code: form.code,
         freeMonths: form.freeMonths,
         freeUntilNotice: form.freeUntilNotice,
         regularMinor: form.regularMinor,
         name: form.name,
         enrollmentOpen: form.enrollmentOpen,
-        startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
-        endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+        showOnSignup: form.showOnSignup,
+        startsAt: saveDate(form.startsAt, editing?.startsAt),
+        endsAt: saveDate(form.endsAt, editing?.endsAt),
       }
       const response = await fetchWithTimeout('/api/superadmin/promotions', {
         method: editing ? 'PATCH' : 'POST',
@@ -148,6 +189,28 @@ export default function PromotionManager() {
     }
   }
 
+  async function changeVisibility(campaign: Campaign, showOnSignup: boolean) {
+    if (busy || editing?.id === campaign.id) return
+    setBusy(true)
+    setSwitchError(null)
+    try {
+      const response = await fetchWithTimeout('/api/superadmin/promotions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: campaign.id, showOnSignup, expectedUpdatedAt: campaign.updatedAt }),
+      })
+      const data = await response.json()
+      if (!response.ok || !data.updatedAt) throw Error(data.error)
+      setCampaigns(current => current.map(c => c.id === campaign.id ? { ...c, showOnSignup, updatedAt: data.updatedAt } : c))
+    } catch (error) {
+      setSwitchError({ id: campaign.id, message: english
+        ? 'Visibility could not be confirmed. Reload the page before trying again.'
+        : (error instanceof Error && error.message) || 'Vizibilitatea nu a putut fi confirmată. Reîncarcă pagina.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function remove(campaign: Campaign, permanent = false) {
     const message = permanent
       ? `Ștergi definitiv campania ${campaign.code}? Campania dispare din arhivă și nu mai poate fi restaurată. Ofertele deja acordate se păstrează. Dacă refolosești codul, linkurile și codurile QR existente vor deschide oferta nouă.`
@@ -161,7 +224,7 @@ export default function PromotionManager() {
       const response = await fetchWithTimeout('/api/superadmin/promotions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: campaign.id, permanent }),
+        body: JSON.stringify({ id: campaign.id, permanent, expectedUpdatedAt: campaign.updatedAt }),
       })
       const data = await response.json()
       if (!response.ok) throw Error(data.error)
@@ -182,7 +245,7 @@ export default function PromotionManager() {
   const date = (value: string | null) => value ? new Date(value).toLocaleString('ro-RO', {
     day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
   }) : 'Fără limită'
-  const signupUrl = (code: string) => `https://bookeasy.ro/signup?promo=${encodeURIComponent(code)}`
+  const signupUrl = (code: string) => `https://bookeasy.ro/incepe?promo=${encodeURIComponent(code)}`
 
   async function copySignupLink(campaign: Campaign) {
     try {
@@ -199,7 +262,7 @@ export default function PromotionManager() {
     return counts
   }, { view: 0, start: 0, blocked: 0, submit: 0, rejected: 0, connection_error: 0, created: 0 })
 
-  return <div className="grid items-start gap-6 xl:grid-cols-[minmax(300px,420px)_1fr]">
+  return <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(300px,420px)_minmax(0,1fr)]">
     <form id="promotion-form" onSubmit={save} className="card space-y-4 p-5">
       <h2 className="text-lg font-semibold">{restoring ? 'Restaurează campania' : editing ? 'Editează campania' : 'Campanie nouă'}</h2>
       {restoring && <p className="rounded-xl bg-teal-50 p-3 text-sm text-teal-800">
@@ -239,6 +302,14 @@ export default function PromotionManager() {
         <input type="checkbox" checked={form.enrollmentOpen} disabled={busy} onChange={e => setForm({ ...form, enrollmentOpen: e.target.checked })} />
         Permite înscrieri cu acest cod
       </label>
+      <div className="border-t border-[var(--border)] pt-1">
+        <VisibilitySwitch enabled={form.showOnSignup} disabled={busy}
+          onChange={showOnSignup => setForm({ ...form, showOnSignup })}
+          hint={english
+            ? 'Only active campaigns accept signups. Anyone can see a public code. Hidden codes can be entered manually or used via a link or QR code.'
+            : 'Codul funcționează doar cât timp campania este activă. Dacă îl faci public, oricine îl poate vedea. Dacă îl ascunzi, îl poți distribui direct, prin link sau QR.'}
+        />
+      </div>
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={busy} className="btn-primary">
           {busy ? 'Se salvează...' : restoring ? 'Restaurează campania' : editing ? 'Salvează modificările' : 'Creează codul'}
@@ -255,9 +326,9 @@ export default function PromotionManager() {
       {loaded && !currentCampaigns.length && <p className="text-sm text-gray-500">Toate campaniile sunt în arhivă sau nu există încă promoții.</p>}
       {currentCampaigns.map(c => <article key={c.id} className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 translate="no" className="text-lg font-semibold">{c.name}</h2>
-            <p className="mt-1 font-mono font-semibold text-teal-700">{c.code}</p>
+          <div className="min-w-0">
+            <h2 translate="no" className="break-words text-lg font-semibold">{c.name}</h2>
+            <p translate="no" className="mt-1 break-all font-mono font-semibold text-teal-700">{c.code}</p>
             <p className="mt-3 text-sm">{c.freeUntilNotice ? 'Gratuit · fără termen stabilit' : `${c.freeMonths} ${c.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'}, apoi ${c.regularMinor / 100} lei/lună`}</p>
             <div className="flex flex-wrap items-center gap-x-3">
               <p className="ui-muted text-sm">{c.enrollments} {c.enrollments === 1 ? 'afacere înscrisă' : 'afaceri înscrise'}</p>
@@ -277,7 +348,18 @@ export default function PromotionManager() {
             <button type="button" className="text-xs font-medium text-teal-700 underline" onClick={() => void copySignupLink(c)}>{copied === c.id ? 'Link copiat ✓' : 'Copiază linkul'}</button>
           </div>
         </div>
-        <span className={`mt-3 inline-block rounded-full px-3 py-1 text-xs ${state(c) === 'Activă' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{state(c)}</span>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-x-3 border-t border-[var(--border)] pt-2">
+          <VisibilitySwitch code={c.code} enabled={c.showOnSignup} disabled={busy || editing?.id === c.id}
+            onChange={value => void changeVisibility(c, value)}
+            hint={editing?.id === c.id
+              ? (english ? 'Use the switch in the edit form.' : 'Modifică vizibilitatea în formularul de editare.')
+              : c.showOnSignup
+                ? (english ? 'Anyone can see the code while the campaign is active.' : 'Codul este vizibil tuturor doar cât timp campania este activă.')
+                : (english ? 'Hidden from the public list. Share the code, link or QR code directly.' : 'Ascuns din lista publică. Poți distribui direct codul, linkul sau QR-ul.')}
+          />
+          <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs ${state(c) === 'Activă' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{state(c)}</span>
+        </div>
+        {switchError?.id === c.id && <p role="alert" className="mt-2 text-sm text-red-700">{switchError.message}</p>}
       </article>)}
       {archivedCampaigns.length > 0 && <details className="card p-5" open={!currentCampaigns.length || undefined}>
         <summary className="cursor-pointer font-semibold">Arhivă ({archivedCampaigns.length})</summary>

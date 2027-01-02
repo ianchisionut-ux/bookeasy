@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import { getPlanPrices } from '@/lib/plan-pricing'
+import { listSignupPromotions } from '@/lib/promotion-campaigns'
 import Link from 'next/link'
 import BrandLogo from '@/components/ui/brand-logo'
 import { BusinessInteractiveDemo, SignupForm } from './business-lazy-panels'
@@ -138,7 +139,7 @@ const commonQuestions = [
 ] as const
 
 export default async function ForBusinessesPage() {
-  const prices = await getPlanPrices()
+  const [prices, publicPromotions] = await Promise.all([getPlanPrices(), listSignupPromotions()])
   const pricedPlans = plans.map((plan) => {
     const minor = plan.name === 'STANDARD' ? prices.standardMinor : plan.name === 'PRO' ? prices.proMinor : null
     return { ...plan, minor }
@@ -342,7 +343,7 @@ export default async function ForBusinessesPage() {
             <Link href="/login" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#7cebee] hover:text-white">Ai deja cont? Intră în cont <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
           <div className="min-w-0 rounded-[20px] bg-white p-4 text-[var(--brand-ink)] sm:p-7">
-            <SignupForm prices={prices} embedded launchOpen />
+            <SignupForm prices={prices} embedded launchOpen publicPromotions={publicPromotions} />
           </div>
         </div>
       </section>

@@ -381,6 +381,7 @@ model LaunchCampaign {
   startsAt       DateTime?
   endsAt         DateTime?
   enrollmentOpen Boolean @default(true)
+  showOnSignup Boolean @default(false)
   updatedAt      DateTime @updatedAt
   enrollments    LaunchEnrollment[]
 }

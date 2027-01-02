@@ -1,8 +1,92 @@
+// Match Prisma's UTC handling of timestamp columns on developer machines in any time zone.
+process.env.TZ = 'UTC'
+process.env.VERCEL_ENV = 'test'
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
 const {PGlite}=require('@electric-sql/pglite'),{NextRequest,NextResponse}=require('next/server');
 const root=path.join(__dirname,'..');
 function load(file,mocks={}){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(n=>n in mocks?mocks[n]:require(n),m,m.exports);return m.exports}
 const request=(url,method,body)=>new NextRequest('https://bookeasy.ro'+url,{method,headers:{origin:'https://bookeasy.ro','Content-Type':'application/json'},body:JSON.stringify(body)});
+
+async function checkSignupPromotions({admin, promotions, launch, prisma, db, body, publicMigration}) {
+ const path = '/api/superadmin/promotions'
+ async function save(method, payload, expected = 200) {
+   const result = await admin[method](request(path, method, payload))
+   const json = await result.json()
+   assert.equal(result.status, expected, JSON.stringify({method,payload,json}))
+   if (expected === 200) assert.equal(json.success, true)
+ }
+ const stamp = row => ({id:row.id, expectedUpdatedAt:row.updatedAt.toISOString()})
+ const list = () => promotions.listSignupPromotions(prisma)
+ const read = code => promotions.findPromotion(code,prisma)
+ const now = Date.now()
+ const past = new Date(now - 86400000).toISOString()
+ const future = new Date(now + 86400000).toISOString()
+ const paid = {...body,code:'PUBLIC_3',freeUntilNotice:false,freeMonths:3,regularMinor:7900,startsAt:past,endsAt:future}
+ await save('POST', paid)
+ const original = await read(paid.code)
+ assert.equal(original.showOnSignup,false)
+ assert.deepEqual(await list(),[])
+ const version = promotions.promotionVersion(original)
+ const manual = await launch.launchSignupData('  public_3 ',prisma,version)
+ assert.equal(manual.launchEnrollment.create.campaignId,original.id)
+
+ const publish = {...stamp(original),showOnSignup:true}
+ for (const invalid of [
+   {id:original.id,showOnSignup:true}, stamp(original), {...publish,showOnSignup:'true'},
+   {...publish,unexpected:true}, {...publish,regularMinor:0}, {...publish,expectedUpdatedAt:'invalid'},
+   {...paid,id:original.id,showOnSignup:true},
+ ]) await save('PATCH',invalid,400)
+ assert.deepEqual(await read(paid.code),original)
+ await save('PATCH',publish)
+ const visible = await read(paid.code)
+ assert.ok(visible.updatedAt > original.updatedAt)
+ assert.deepEqual(visible,{...original,showOnSignup:true,updatedAt:visible.updatedAt})
+ const exposed = {code:paid.code,freeMonths:3,freeUntilNotice:false,regularMinor:7900,endsAt:future,version}
+ assert.deepEqual(await list(),[exposed])
+ await save('PATCH',{...publish,showOnSignup:false},409)
+ await save('PATCH',{...paid,...publish,freeMonths:12},409)
+ assert.deepEqual(await read(paid.code),visible)
+ await save('PATCH',{...stamp(visible),showOnSignup:false})
+ assert.deepEqual(await list(),[])
+ assert.deepEqual(await launch.launchSignupData(paid.code,prisma,version),manual)
+ await save('PATCH',{...paid,...stamp(await read(paid.code)),showOnSignup:true,freeMonths:4})
+ const edited = await read(paid.code)
+ const newVersion = promotions.promotionVersion(edited)
+ assert.notEqual(newVersion,version)
+ await assert.rejects(launch.launchSignupData(paid.code,prisma,version),e=>e.status===409)
+
+ for (const fixture of [
+   {code:'PRIVATE',showOnSignup:false},
+   {code:'FUTURE',startsAt:future},
+   {code:'EXPIRED',endsAt:past},
+   {code:'PAUSED',enrollmentOpen:false},
+   {code:'ARCHIVED'},
+   {code:'FOREVER'},
+ ]) await save('POST',{...body,showOnSignup:true,...fixture})
+ // Simulate an older archive with an enabled flag. Eligibility must also check deletedAt.
+ await db.query('UPDATE "LaunchCampaign" SET "deletedAt"=CURRENT_TIMESTAMP WHERE code=$1',['ARCHIVED'])
+ await db.exec(publicMigration)
+ const unrestricted = await read('FOREVER')
+ const free = {code:'FOREVER',freeMonths:body.freeMonths,freeUntilNotice:true,regularMinor:0,
+   endsAt:null,version:promotions.promotionVersion(unrestricted)}
+ assert.deepEqual(await promotions.listSignupPromotions(),[{...exposed,freeMonths:4,version:newVersion},free])
+ for (const code of ['FUTURE','EXPIRED','PAUSED','ARCHIVED']) {
+   await assert.rejects(launch.launchSignupData(code,prisma),e=>e.status===409)
+ }
+ await save('DELETE',stamp(visible),409)
+ await save('DELETE',stamp(edited))
+ const archived = await read(paid.code)
+ assert.equal(archived.showOnSignup,false)
+ await save('PATCH',{...stamp(archived),showOnSignup:true},409)
+ await save('PATCH',{...paid,...stamp(archived),restore:true})
+ const restored = await read(paid.code)
+ assert.equal(restored.deletedAt,null)
+ assert.equal(restored.showOnSignup,false)
+ assert.equal(promotions.promotionIsOpen(restored),true)
+ assert.deepEqual(await list(),[free])
+ console.log('PASS signup offers: opt-in, private codes, eligible public fields, visibility versions, archive and private restoration')
+}
+
 (async()=>{
  const db=new PGlite();await db.exec(`CREATE TABLE "LaunchCampaign" ("id" TEXT PRIMARY KEY,"code" TEXT UNIQUE,"name" TEXT,"freeMonths" INTEGER DEFAULT 2,"startsAt" TIMESTAMP,"endsAt" TIMESTAMP,"enrollmentOpen" BOOLEAN DEFAULT true,"updatedAt" TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE "LaunchEnrollment" ("id" TEXT PRIMARY KEY,"campaignId" TEXT REFERENCES "LaunchCampaign"("id"),"freeMonths" INTEGER DEFAULT 2,"promoMonths" INTEGER DEFAULT 0,"promoMinor" INTEGER DEFAULT 0,"regularMinor" INTEGER DEFAULT 5500);
@@ -10,6 +94,8 @@ const request=(url,method,body)=>new NextRequest('https://bookeasy.ro'+url,{meth
  INSERT INTO "LaunchCampaign" ("id","code","name") VALUES ('bookeasy-launch-2026','LANSARE2','Lansare');
  INSERT INTO "LaunchEnrollment" ("id","campaignId") VALUES ('existing','bookeasy-launch-2026');`);
  const migration=fs.readFileSync(path.join(root,'prisma/migrations/20261111170000_campaign_management/migration.sql'),'utf8');await db.exec(migration);await db.exec(migration);
+ const publicMigration=fs.readFileSync(path.join(root,'prisma/migrations/20270102153500_public_signup_promotions/migration.sql'),'utf8')
+ await db.exec(publicMigration)
  const query=async(strings,...values)=>db.query(strings.map((s,i)=>s+(i<values.length?'$'+(i+1):'')).join(''),values);
  const prisma={$queryRaw:async(...args)=>(await query(...args)).rows,$executeRaw:async(...args)=>(await query(...args)).affectedRows};prisma.$transaction=async fn=>fn(prisma);
  const pricing=load('lib/plan-pricing.ts',{'./prisma':{prisma},'./plan-pricing-display':load('lib/plan-pricing-display.ts')});
@@ -19,6 +105,8 @@ const request=(url,method,body)=>new NextRequest('https://bookeasy.ro'+url,{meth
  let authorized=true;const adminAction=async req=>!authorized?NextResponse.json({error:'forbidden'},{status:401}):req.method!=='GET'&&req.headers.get('origin')!==req.nextUrl.origin?NextResponse.json({error:'origin'},{status:403}):null;
  const admin=load('app/api/superadmin/promotions/route.ts',{'@/lib/admin-action':{adminAction},'@/lib/prisma':{prisma},'@/lib/promotion-campaigns':promotions,'@/lib/signup-funnel':{signupFunnelLastSevenDays:async()=>[]},'@/lib/plan-pricing':pricing});
  const body={code:'GRATUIT2026',name:'Campanie gratuită',freeMonths:2,freeUntilNotice:true,regularMinor:9999,enrollmentOpen:true,startsAt:null,endsAt:null};
+ assert.equal((await promotions.findPromotion('LANSARE2')).showOnSignup,false)
+ assert.deepEqual(await promotions.listSignupPromotions(),[])
  assert.equal((await admin.POST(request('/api/superadmin/promotions','POST',body))).status,200);
  let campaign=await promotions.findPromotion(body.code);assert.equal(campaign.regularMinor,0);assert.equal(campaign.freeUntilNotice,true);
  const offer=await launch.launchSignupData(body.code,prisma,promotions.promotionVersion(campaign));const snapshot=offer.launchEnrollment.create;
@@ -71,6 +159,7 @@ const request=(url,method,body)=>new NextRequest('https://bookeasy.ro'+url,{meth
  assert.equal((await promotions.findPromotion(legacy.code)).id,replacement.id);
  assert.equal((await db.query('SELECT "campaignId" FROM "LaunchEnrollment" WHERE "id"=$1',['existing'])).rows[0].campaignId,legacy.id);
  assert.equal((await db.query('SELECT "regularMinor" FROM "LaunchEnrollment" WHERE "id"=$1',['existing'])).rows[0].regularMinor,5500);
+ await checkSignupPromotions({admin,promotions,launch,prisma,db,body,publicMigration})
  const pricesRoute=load('app/api/superadmin/plan-prices/route.ts',{'@/lib/admin-action':{adminAction},'@/lib/prisma':{prisma},'@/lib/plan-pricing':pricing});
  const initial=await pricing.getPlanPrices();assert.equal(initial.standardMinor,5500);
  assert.equal((await pricesRoute.PATCH(request('/api/superadmin/plan-prices','PATCH',{standardMinor:6900,proMinor:12900,version:initial.version}))).status,200);

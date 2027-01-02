@@ -1,0 +1,58 @@
+.picker {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  color: var(--brand-ink);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.picker fieldset { min-width: 0; }
+.picker legend, .picker label { font-weight: 600; }
+.picker label { display: flex; align-items: center; gap: 7px; }
+.picker label > span:last-child:not(.mark) { color: var(--foreground-muted); font-weight: 400; }
+.picker .option {
+  margin-top: 7px;
+  cursor: pointer;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+}
+.option strong { display: block; font-size: .9rem; }
+.option small { display: block; font-size: .8rem; color: var(--foreground-muted); margin-top: 3px; font-weight: 500; }
+.option b, .picker svg { color: var(--brand-teal-dark); }
+.option input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.picker .option:is(:hover, :has(input:checked)) { background: #effdfc; border-color: var(--brand-teal-dark); }
+.option:focus-within { outline: 2px solid var(--brand-teal-dark); outline-offset: 2px; }
+.mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--border-control); border-radius: 50%; }
+.option input:checked ~ .mark { background: var(--brand-teal-dark); border-color: var(--brand-teal-dark); }
+.mark svg { color: white; }
+.entry { display: flex; margin-top: 6px; gap: 8px; }
+.entry input { flex: 1; min-width: 0; width: 0; min-height: 44px; font-size: 1rem; background: white; }
+.entry button {
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--brand-teal-dark);
+  border-radius: 9px;
+  background: white;
+  color: var(--brand-teal-dark);
+  font-weight: 650;
+}
+.entry button:hover:enabled { background: #effdfc; }
+.entry button:disabled { color: var(--foreground-muted); border-color: var(--border-soft); cursor: default; }
+.applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--brand-teal-dark);
+  font-size: .8125rem;
+}
+.applied button { flex-shrink: 0; min-height: 36px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.applied [role=alert] { color: var(--error-foreground); }
+.entry + .applied { margin-top: 6px; }
+@media (max-width: 380px) {
+  .entry button { padding-inline: 10px; }
+  .applied { flex-wrap: wrap; gap: 0; }
+}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { PlanPrices } from '@/lib/plan-pricing-display'
+import type { SignupPromotion } from '@/lib/promotion-campaigns'
 
 const loadDemo = () => import('./business-interactive-demo')
 const loadSignup = () => import('@/app/signup/signup-form')
@@ -74,7 +75,7 @@ export function BusinessInteractiveDemo(props: Pick<PlanPrices, 'standardMinor' 
   )
 }
 
-export function SignupForm(props: { prices: PlanPrices; embedded: true; launchOpen: boolean }) {
+export function SignupForm(props: { prices: PlanPrices; embedded: true; launchOpen: boolean; publicPromotions: SignupPromotion[] }) {
   const { container, Component, failed, retry } = usePanel(loadSignup, '#creare-cont')
   return (
     <div ref={container} className="min-h-[25.5rem] sm:min-h-[19.5rem]">

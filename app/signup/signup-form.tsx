@@ -5,7 +5,8 @@ import type { BusinessType } from '@prisma/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInterfaceLanguage } from '@/lib/interface-language'
 import {formatPlanPrice,type PlanPrices} from '@/lib/plan-pricing-display'
-import PromoCodeField,{type PromoOffer} from '@/components/promo-code-field'
+import { SignupPromotionPicker, useSignupPromotion } from './signup-promotion'
+import type { SignupPromotion } from '@/lib/promotion-campaigns'
 import { useRouter } from 'next/navigation'
 import { signIn } from 'next-auth/react'
 import Link from 'next/link'
@@ -23,12 +24,14 @@ type SignupFormProps = {
   initialPlan?: 'STANDARD' | 'PRO'
   launchOpen: boolean
   lockedPromoCode?: string
+  selectedPromotion?: SignupPromotion
+  publicPromotions?: SignupPromotion[]
   prices: PlanPrices
   embedded?: boolean
   campaignProfile?: { name: string; city: string; category: BusinessType }
 }
 
-export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedded = false, initialPlan = 'STANDARD', campaignProfile }: SignupFormProps) {
+export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedded = false, initialPlan = 'STANDARD', campaignProfile, selectedPromotion, publicPromotions }: SignupFormProps) {
   const router = useRouter()
   const { english } = useInterfaceLanguage()
   const [selectedPlan, setPlan] = useState(initialPlan)
@@ -39,10 +42,10 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   const displayPrice = (minor: number | null) => english && minor != null ? (minor / 100) + ' RON/month' : formatPlanPrice(minor)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [promoCode, setPromoCode] = useState(lockedPromoCode ?? '')
+  const promotion = useSignupPromotion({ initial: selectedPromotion, offers: publicPromotions, lockedCode: lockedPromoCode })
+  const { code: promoCode, selected: promoOffer } = promotion
   const [special, setSpecial] = useState(false)
   const [termsAccepted, setTermsAccepted] = useState(false)
-  const [promoOffer,setPromoOffer]=useState<PromoOffer|null>(null)
   const hasPromo = Boolean(promoOffer)
   const locale = english ? 'en' : 'ro'
   const offer = promoCode.trim() && !promoOffer ? null : signupOffer({
@@ -96,7 +99,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   function markStarted() {
     if (campaign || started.current) return
     started.current = true
-    sendSignupFunnel('start', lockedPromoCode ?? promoCode)
+    sendSignupFunnel('start', promoCode)
   }
 
   const markBlocked = useCallback((code: string) => {
@@ -109,9 +112,14 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if(promoCode.trim()&&(!promoOffer||!termsAccepted)){markBlocked(lockedPromoCode ?? promoCode);setError(lockedPromoCode?'Codul din invitație trebuie să fie valid și condițiile ofertei acceptate.':'Verifică codul și acceptă condițiile ofertei sau șterge codul pentru a continua fără ofertă.');return}
+    if (!promotion.ready()) return
+    if (promoOffer && !termsAccepted) {
+      markBlocked(promoCode)
+      setError(english ? 'Accept the offer terms to continue.' : 'Acceptă condițiile ofertei pentru a continua.')
+      return
+    }
     setLoading(true)
-    sendSignupFunnel('submit', lockedPromoCode ?? promoCode)
+    sendSignupFunnel('submit', promoCode)
     try {
 
     const res = await fetchWithTimeout('/api/auth/register', {
@@ -128,14 +136,14 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
     const data = await res.json().catch(() => null)
 
     if (!res.ok) {
-      sendSignupFunnel('rejected', lockedPromoCode ?? promoCode)
+      sendSignupFunnel('rejected', promoCode)
       setError(data?.error?.password?.[0] ?? data?.error ?? 'A apărut o eroare la înscriere.')
       setLoading(false)
       return
     }
 
     if (!data?.success) {
-      sendSignupFunnel('rejected', lockedPromoCode ?? promoCode)
+      sendSignupFunnel('rejected', promoCode)
       setError('Răspunsul de la server nu a putut fi confirmat. Verifică dacă există deja contul înainte să reîncerci.')
       return
     }
@@ -149,34 +157,32 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
     router.push('/onboarding/step-1')
     router.refresh()
     } catch {
-      sendSignupFunnel('connection_error', lockedPromoCode ?? promoCode)
+      sendSignupFunnel('connection_error', promoCode)
       setError('Conexiunea a eșuat. Încearcă din nou.')
     } finally {
       setLoading(false)
     }
   }
 
-  const promoField = <PromoCodeField value={promoCode} onChange={setPromoCode} open={launchOpen} onValidated={setPromoOffer} onVerificationError={markBlocked} locked={Boolean(lockedPromoCode)} />
   const signupCard = (
     <div className="ui-stack w-full">
-      {embedded ? <h3 id="signup-title" className="ui-section-title">Datele contului</h3> : <header className="space-y-2">
-        <h1 id="signup-title" className="ui-page-title">Creează contul afacerii</h1>
-        <p className="ui-muted text-sm leading-relaxed">Primești un calendar de programări, link de rezervare și evidența clienților. Configurarea începe imediat, fără confirmare prin email.</p>
+      {embedded ? <h3 id="signup-title" className="ui-section-title">{english ? 'Account details' : 'Datele contului'}</h3> : <header className="space-y-2" translate="no">
+        <h1 id="signup-title" className="ui-page-title">{english ? 'Create your business account' : 'Creează contul afacerii'}</h1>
+        <p className="ui-muted text-sm leading-relaxed">{english
+          ? 'Get a booking calendar, a booking link and client records. Start setting up right away without email confirmation.'
+          : 'Primești un calendar de programări, link de rezervare și evidența clienților. Configurarea începe imediat, fără confirmare prin email.'}</p>
       </header>}
-      {lockedPromoCode && <div className="ui-feedback" data-tone={promoOffer ? 'success' : 'info'} role="status">
-        <strong>Oferta din link: {lockedPromoCode}</strong>
-        <p>{promoOffer
-          ? promoOffer.freeUntilNotice
-            ? 'Activare gratuită fără termen și fără trecere automată la plată. Funcțiile PRO rămân disponibile cât timp înscrierea ta în campanie este activă.'
-            : `${promoOffer.freeMonths} ${promoOffer.freeMonths === 1 ? 'lună gratuită' : 'luni gratuite'} de la finalizarea configurării, apoi ${formatPlanPrice(promoOffer.regularMinor)}. Fără debitare automată. Funcțiile PRO rămân disponibile cât timp înscrierea ta în campanie este activă.`
-          : 'Verificăm automat codul. Vei vedea condițiile exacte și le vei accepta înainte de a crea contul.'}</p>
-      </div>}
 
       <form ref={formRef} aria-labelledby="signup-title" method="post" onSubmit={handleSubmit} onFocusCapture={event => {
         if (embedded) markEmbeddedView()
         if (event.target instanceof HTMLInputElement && !event.target.readOnly && !event.target.disabled) markStarted()
-      }} onInvalidCapture={() => markBlocked(lockedPromoCode ?? promoCode)} className="ui-stack">
-        {!lockedPromoCode && !promoOffer && (
+      }} onInvalidCapture={() => markBlocked(promoCode)} className="ui-stack">
+        {!campaign && launchOpen && <SignupPromotionPicker promotion={promotion} english={english} disabled={loading} />}
+        {campaign && selectedPromotion && <p className="ui-feedback break-all" data-tone={promoOffer ? 'success' : 'error'} role="status" translate="no">
+          {promoOffer ? (english ? 'Applied code' : 'Cod aplicat') + ' · ' + promoCode
+            : (english ? 'The offer expired. Go back to choose another option.' : 'Oferta a expirat. Revino la pasul anterior și alege o altă opțiune.')}
+        </p>}
+        {!promotion.locked && !promoOffer && !selectedPromotion && (
           <div className="ui-form-field" translate="no">
             {campaign ? (
               <p className="ui-form-label">{english ? 'After your free trial' : 'După perioada gratuită'} · {label} · {displayPrice(monthly)}</p>
@@ -201,15 +207,15 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
         <div className={embedded ? 'ui-form-grid' : 'ui-stack'}>
           <div className="ui-form-field">
             <label htmlFor="signup-email" className="ui-form-label">Email</label>
-            <Input id="signup-email" type="email" autoComplete="email" placeholder="nume@exemplu.ro" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Input id="signup-email" type="email" autoComplete="email" placeholder={english ? 'name@example.com' : 'nume@exemplu.ro'} value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
           <div className="ui-form-field">
-            <label htmlFor="signup-password" className="ui-form-label">Parolă</label>
+            <label htmlFor="signup-password" className="ui-form-label">{english ? 'Password' : 'Parolă'}</label>
             <Input
               type="password"
               id="signup-password"
               autoComplete="new-password"
-              placeholder="Minimum 8 caractere"
+              placeholder={english ? 'At least 8 characters' : 'Minimum 8 caractere'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={8}
@@ -218,17 +224,12 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
           </div>
         </div>
 
-        {embedded && !lockedPromoCode ? <details className="rounded-xl border border-[var(--border-soft)] px-3">
-          <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium text-[var(--accent-hover)]">Ai un cod promoțional?</summary>
-          <div className="pb-3">{promoField}</div>
-        </details> : promoField}
-        {promoOffer && !lockedPromoCode && <p className="text-xs leading-relaxed text-emerald-800">Ai acces la funcțiile PRO cât timp înscrierea ta în campanie este activă. Tariful ulterior afișat în ofertă este separat de acest acces.</p>}
         {error && <p role="alert" className="ui-feedback" data-tone="error">{error}</p>}
         <SignupConsent offer={offer} english={english} checked={termsAccepted} special={special}
           onCheck={setTermsAccepted} onSpecial={setSpecial} busy={loading} />
 
-        <Button type="submit" disabled={loading} className="mt-1 w-full">
-          {loading ? 'Se creează contul...' : 'Creează cont'}
+        <Button type="submit" disabled={loading || promotion.checking || Boolean(selectedPromotion && !promoOffer)} className="mt-1 w-full">
+          {loading ? (english ? 'Creating account…' : 'Se creează contul…') : (english ? 'Create account' : 'Creează cont')}
         </Button>
       </form>
     </div>
@@ -242,7 +243,7 @@ export default function SignupForm({ launchOpen, lockedPromoCode, prices, embedd
       <CookiePreferencesButton className="ui-touch-target ui-muted text-xs underline hover:text-[var(--accent-hover)]" />
     </>}>
       {signupCard}
-      <Link href="/login" className="ui-touch-target mt-3 inline-flex items-center justify-center text-sm font-medium text-[var(--accent-hover)] hover:underline">Ai deja o afacere? Intră în cont</Link>
+      <Link href="/login" className="ui-touch-target mt-3 inline-flex items-center justify-center text-sm font-medium text-[var(--accent-hover)] hover:underline">{english ? 'Already have a business account? Sign in' : 'Ai deja o afacere? Intră în cont'}</Link>
     </AccountShell>
   )
 }

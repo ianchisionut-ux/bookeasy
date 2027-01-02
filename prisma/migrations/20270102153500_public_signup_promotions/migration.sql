@@ -1,0 +1,1 @@
+ALTER TABLE "LaunchCampaign" ADD COLUMN IF NOT EXISTS "showOnSignup" BOOLEAN NOT NULL DEFAULT false;

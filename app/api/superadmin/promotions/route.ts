@@ -14,12 +14,20 @@ const fields = {
   freeUntilNotice: z.boolean(),
   regularMinor: z.number().int().min(0).max(10000000),
   enrollmentOpen: z.boolean(),
+  showOnSignup: z.boolean().optional(),
   startsAt: z.string().datetime().nullable(),
   endsAt: z.string().datetime().nullable(),
 }
 const campaignId = z.string().min(1).max(100)
+const version = z.string().datetime()
 const create = z.object(fields)
-const update = z.object({ ...fields, id: campaignId, restore: z.boolean().optional() })
+const update = z.object({ ...fields, id: campaignId, restore: z.boolean().optional(), expectedUpdatedAt: version.optional() })
+  .refine(data => data.showOnSignup === undefined || data.expectedUpdatedAt !== undefined)
+const visibility = z.object({ id: campaignId, showOnSignup: z.boolean(), expectedUpdatedAt: version }).strict()
+
+function staleCampaign() {
+  return NextResponse.json({ error: 'Campania s-a modificat între timp. Reîncarcă pagina înainte de a continua.' }, { status: 409 })
+}
 
 export async function GET(req: NextRequest) {
   const denied = await adminAction(req)
@@ -56,6 +64,20 @@ async function save(req: NextRequest, editing: boolean) {
   const denied = await adminAction(req, true)
   if (denied) return denied
   const input: unknown = await req.json().catch(() => null)
+  const toggle = editing ? visibility.safeParse(input) : null
+  if (toggle?.success) {
+    const { id, showOnSignup, expectedUpdatedAt } = toggle.data
+    // Keep the offer and its schedule untouched. Bump even for same-millisecond edits.
+    const [saved] = await prisma.$queryRaw<{ updatedAt: Date }[]>`
+      UPDATE "LaunchCampaign"
+      SET "showOnSignup" = ${showOnSignup},
+          "updatedAt" = GREATEST(clock_timestamp()::timestamp, "updatedAt" + interval '1 millisecond')
+      WHERE "id" = ${id} AND "deletedAt" IS NULL AND "code" IS NOT NULL
+        AND date_trunc('milliseconds', "updatedAt") = ${new Date(expectedUpdatedAt)}::timestamptz
+      RETURNING "updatedAt"
+    `
+    return saved ? NextResponse.json({ success: true, updatedAt: saved.updatedAt }) : staleCampaign()
+  }
   const edit = editing ? update.safeParse(input) : null
   const parsed = edit ?? create.safeParse(input)
   if (!parsed.success) {
@@ -73,20 +95,26 @@ async function save(req: NextRequest, editing: boolean) {
 
   try {
     if (edit?.success) {
-      const { id, restore } = edit.data
+      const { id, restore, expectedUpdatedAt } = edit.data
       const restoring = restore === true
+      const expected = expectedUpdatedAt ? new Date(expectedUpdatedAt) : null
       const count = await prisma.$executeRaw`
         UPDATE "LaunchCampaign"
         SET "name" = ${d.name}, "code" = ${code}, "freeMonths" = ${d.freeMonths},
             "freeUntilNotice" = ${d.freeUntilNotice}, "regularMinor" = ${price},
             "enrollmentOpen" = ${d.enrollmentOpen}, "startsAt" = ${starts}, "endsAt" = ${ends},
-            "deletedAt" = NULL, "updatedAt" = clock_timestamp()
+            "showOnSignup" = COALESCE(${d.showOnSignup ?? null}::boolean, CASE WHEN ${restoring} THEN false ELSE "showOnSignup" END),
+            "deletedAt" = NULL, "updatedAt" = GREATEST(clock_timestamp()::timestamp, "updatedAt" + interval '1 millisecond')
         WHERE "id" = ${id} AND (
+          (${expected === null} AND NOT "showOnSignup")
+          OR date_trunc('milliseconds', "updatedAt") = ${expected}::timestamptz
+        ) AND (
           (${restoring} AND "deletedAt" IS NOT NULL AND "code" = ${code})
           OR (NOT ${restoring} AND "deletedAt" IS NULL)
         )
       `
       if (!count) {
+        if (expected) return staleCampaign()
         return NextResponse.json({
           error: restoring ? 'Campania nu mai este în arhivă cu acest cod. Reîncarcă lista.' : 'Campania nu există sau a fost arhivată.',
         }, { status: restoring ? 409 : 404 })
@@ -95,10 +123,10 @@ async function save(req: NextRequest, editing: boolean) {
       const count = await prisma.$executeRaw`
         INSERT INTO "LaunchCampaign" (
           "id", "code", "name", "freeMonths", "freeUntilNotice", "regularMinor",
-          "enrollmentOpen", "startsAt", "endsAt", "updatedAt"
+          "enrollmentOpen", "showOnSignup", "startsAt", "endsAt", "updatedAt"
         ) VALUES (
           ${randomUUID()}, ${code}, ${d.name}, ${d.freeMonths}, ${d.freeUntilNotice}, ${price},
-          ${d.enrollmentOpen}, ${starts}, ${ends}, clock_timestamp()
+          ${d.enrollmentOpen}, ${d.showOnSignup ?? false}, ${starts}, ${ends}, clock_timestamp()
         )
         ON CONFLICT ("code") DO NOTHING
       `
@@ -118,23 +146,28 @@ export const PATCH = (req: NextRequest) => save(req, true)
 export async function DELETE(req: NextRequest) {
   const denied = await adminAction(req, true)
   if (denied) return denied
-  const parsed = z.object({ id: campaignId, permanent: z.boolean().optional() }).safeParse(await req.json().catch(() => null))
+  const parsed = z.object({ id: campaignId, permanent: z.boolean().optional(), expectedUpdatedAt: version.optional() }).safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Campanie invalidă.' }, { status: 400 })
+  const expected = parsed.data.expectedUpdatedAt ? new Date(parsed.data.expectedUpdatedAt) : null
 
   if (parsed.data.permanent) {
     // Drop the public code and keep the row referenced by historical enrollments.
     const count = await prisma.$executeRaw`
       UPDATE "LaunchCampaign"
-      SET "code" = NULL, "enrollmentOpen" = false, "updatedAt" = clock_timestamp()
+      SET "code" = NULL, "enrollmentOpen" = false, "showOnSignup" = false, "updatedAt" = clock_timestamp()
       WHERE "id" = ${parsed.data.id} AND "deletedAt" IS NOT NULL AND "code" IS NOT NULL
+        AND (${expected === null} OR date_trunc('milliseconds', "updatedAt") = ${expected}::timestamptz)
     `
     return NextResponse.json(count ? { success: true } : { error: 'Campania nu mai este în arhivă. Reîncarcă lista.' }, { status: count ? 200 : 409 })
   }
 
   const count = await prisma.$executeRaw`
     UPDATE "LaunchCampaign"
-    SET "deletedAt" = clock_timestamp(), "enrollmentOpen" = false, "updatedAt" = clock_timestamp()
+    SET "deletedAt" = clock_timestamp(), "enrollmentOpen" = false, "showOnSignup" = false,
+        "updatedAt" = GREATEST(clock_timestamp()::timestamp, "updatedAt" + interval '1 millisecond')
     WHERE "id" = ${parsed.data.id} AND "deletedAt" IS NULL AND "code" IS NOT NULL
+      AND (${expected === null} OR date_trunc('milliseconds', "updatedAt") = ${expected}::timestamptz)
   `
+  if (!count && expected) return staleCampaign()
   return NextResponse.json(count ? { success: true } : { error: 'Campania nu există.' }, { status: count ? 200 : 404 })
 }
