@@ -20,10 +20,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const bookable = businesses.filter(hasPublicOffer)
   const pages: MetadataRoute.Sitemap = [
-    { url: `${origin}/descopera`, changeFrequency: 'daily', priority: 1 },
+    { url: `${origin}/`, changeFrequency: 'daily', priority: 1 },
     { url: `${origin}${PUBLIC_CITY_DIRECTORY_PATH}`, changeFrequency: 'daily' },
     { url: `${origin}/harta`, changeFrequency: 'daily', priority: 0.7 },
-    { url: `${origin}/`, changeFrequency: 'weekly', priority: 1 },
+    { url: `${origin}/pentru-afaceri`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${origin}/contact`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${origin}/stiai-ca`, lastModified: GUIDE_UPDATED, changeFrequency: 'monthly', priority: 0.6 },
     ...CURIOSITIES.map(({ category }) => ({ url: `${origin}${curiositiesPath(category)}`, lastModified: guideDates(category).updated, changeFrequency: 'monthly' as const, priority: 0.6 })),

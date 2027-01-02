@@ -11,10 +11,11 @@ export default function ClientBottomNav() {
   const pathname = usePathname()
   if (pathname === '/fitness' || pathname.startsWith('/fitness/') || excluded.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return null
 
+  const home = pathname === '/descopera' ? '/descopera' : '/'
   const items = [
-    { href: '/descopera', label: 'Acasă', icon: LayoutGrid, active: pathname === '/descopera' },
-    { href: '/descopera#cauta', label: 'Caută', icon: Search, active: false },
-    { href: '/descopera#favorite', label: 'Favorite', icon: Heart, active: false },
+    { href: home, label: 'Acasă', icon: LayoutGrid, active: pathname === home },
+    { href: home + '#cauta', label: 'Caută', icon: Search, active: false },
+    { href: home + '#favorite', label: 'Favorite', icon: Heart, active: false },
     { href: '/harta', label: 'Hartă', icon: MapPin, active: pathname === '/harta' },
     { href: '/cont', label: 'Profil', icon: UserRound, active: pathname === '/cont' || pathname.startsWith('/cont/') },
   ]

@@ -15,6 +15,44 @@ function isStandaloneAppSafe() {
   return typeof window !== 'undefined' && isStandaloneApp()
 }
 
+function scheduleServiceWorker() {
+  if (!('serviceWorker' in navigator)) return
+  let started = false
+  let idleId: number | undefined
+  let timerId: number | undefined
+
+  async function register() {
+    if (started || !navigator.onLine) return
+    started = true
+    try {
+      // The browser checks for updates on navigation. Forcing update() here
+      // fetches the script again while the first install may still be running.
+      await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+    } catch (error) {
+      started = false
+      console.error('[pwa] Service worker registration failed:', error)
+    }
+  }
+
+  function afterLoad() {
+    window.addEventListener('online', register)
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(register, { timeout: 3000 })
+    } else {
+      timerId = window.setTimeout(register, 1500)
+    }
+  }
+
+  if (document.readyState === 'complete') afterLoad()
+  else window.addEventListener('load', afterLoad, { once: true })
+  return () => {
+    window.removeEventListener('load', afterLoad)
+    window.removeEventListener('online', register)
+    if (idleId !== undefined) window.cancelIdleCallback(idleId)
+    if (timerId !== undefined) window.clearTimeout(timerId)
+  }
+}
+
 export default function PwaManager() {
   const pathname = usePathname()
   const previousPath = useRef(pathname)
@@ -23,6 +61,8 @@ export default function PwaManager() {
   const [online, setOnline] = useState(true)
   const [dismissed, setDismissed] = useState(true)
   const [manualInstall, setManualInstall] = useState(false)
+
+  useEffect(scheduleServiceWorker, [])
 
   useEffect(() => {
     if (previousPath.current === pathname) return
@@ -38,20 +78,6 @@ export default function PwaManager() {
     const wasDismissed = installWasDismissed()
     setIosInstallable(ios && !standalone)
     if (wasDismissed) setDismissed(true)
-
-    if ('serviceWorker' in navigator) {
-      const register = () => navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
-        .then((registration) => registration.update())
-        .catch((error) => {
-          console.error('[pwa] Service worker registration failed:', error)
-        })
-      const requestIdle = (window as Window & { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback
-      if (requestIdle) {
-        requestIdle(register, { timeout: 3000 })
-      } else {
-        globalThis.setTimeout(register, 1500)
-      }
-    }
 
     const onAppInstalled = () => {
       markAppInstalled()

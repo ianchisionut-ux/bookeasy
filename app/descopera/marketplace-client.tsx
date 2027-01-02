@@ -41,7 +41,32 @@ function StayCover({ category }: { category: string }) {
   return <span className="absolute inset-0 grid place-items-center bg-[var(--accent-soft)] text-[var(--accent)]" aria-hidden="true"><Icon strokeWidth={1.4} size={44} /></span>
 }
 
+// Native lazy loading may pull several MB of original covers from below
+// the fold on slow connections. Reserve the card geometry and fetch only
+// when a visitor is approaching the picture, including horizontal rails.
 function BusinessCoverImage({ business }: { business: Business }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const node = box.current
+    if (!node || !('IntersectionObserver' in window)) {
+      setNear(true)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      setNear(true)
+    }, { rootMargin: '160px' })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  return <span className="absolute inset-0" ref={box}>
+    {near ? <CoverPhoto business={business} /> : <noscript><CoverPhoto business={business} /></noscript>}
+  </span>
+}
+
+function CoverPhoto({ business }: { business: Business }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const ownImage = business.heroImageUrl?.trim() || null
   const showOwnImage = Boolean(ownImage && ownImage !== failedUrl)
@@ -59,7 +84,7 @@ function BusinessCoverImage({ business }: { business: Business }) {
       sizes="(max-width: 640px) 100vw, (max-width: 1023px) 50vw, 25vw"
       className="object-cover"
       style={showOwnImage ? heroImageStyle(business.heroImagePosition) : undefined}
-      unoptimized={src.startsWith('/api/storage/public/')}
+      unoptimized={src.startsWith('/api/storage/public/') || src.startsWith('/categories/')}
       onError={() => { if (showOwnImage && ownImage) setFailedUrl(ownImage) }}
     />
   )
@@ -224,7 +249,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
         setFavoritesOnly(false)
         searchRef.current?.focus()
         window.scrollTo({ top: 0, behavior: 'smooth' })
-      } else if (destination === '/descopera') {
+      } else if (destination === '/' || destination === '/descopera') {
         setCategory('ALL')
         setActiveGroup('ALL')
         setFavoritesOnly(false)
@@ -313,7 +338,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
       <AdPreferences />
       <header className="marketplace-header">
         <div className="marketplace-container flex items-center justify-between gap-3">
-          <Link href="/descopera" className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand-teal-dark)]" aria-label="BookEasy — pagina principală">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--brand-teal-dark)]" aria-label="BookEasy — pagina principală">
             <BrandLogo className="h-10 w-auto sm:h-12" priority />
           </Link>
 
@@ -382,7 +407,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <div className="marketplace-search-icon"><Search size={22} aria-hidden="true" /></div>
             <div className="min-w-0 flex-1">
               <label htmlFor="marketplace-query" className="marketplace-field-label">Ce cauți?</label>
-              <input id="marketplace-query" ref={searchRef} value={query} onChange={(event) => { setQuery(event.target.value); selectGroup('ALL') }} placeholder="Serviciu, afacere sau adresă…" type="search" className="marketplace-input" />
+              <input id="marketplace-query" ref={searchRef} value={query} onChange={(event) => { setQuery(event.target.value); selectGroup('ALL') }} placeholder="Serviciu sau afacere…" type="search" className="marketplace-input" />
             </div>
           </div>
 
@@ -414,9 +439,9 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
           {shownGroups.map(group => <button key={group.id} type="button" onClick={() => selectGroup(group.id)} aria-pressed={activeGroup === group.id} className={'marketplace-filter-chip' + (activeGroup === group.id ? ' is-active' : '')}>{group.label}</button>)}
         </div>
         <div className={'marketplace-category-cards' + (showAllCategories ? ' is-expanded' : '')}>
-          {displayedCategories.map((item) => (
+          {displayedCategories.map((item, index) => (
             <button key={item.value} type="button" onClick={() => chooseCategory(category === item.value ? 'ALL' : item.value)} className="marketplace-category-card" aria-pressed={category === item.value}>
-              <span className="marketplace-category-image">{isAccommodationCategory(item.value) ? <StayCover category={item.value} /> : <Image src={'/categories/' + item.value.toLowerCase() + '.webp'} alt="" fill sizes="(max-width: 640px) 44vw, 180px" />}</span>
+              <span className="marketplace-category-image">{isAccommodationCategory(item.value) ? <StayCover category={item.value} /> : <Image src={'/categories/cards/' + item.value.toLowerCase() + '.webp'} alt="" fill unoptimized priority={index < 2} />}</span>
               <span className="marketplace-category-card-label">{item.label}<ArrowRight size={15} aria-hidden="true" /></span>
             </button>
           ))}

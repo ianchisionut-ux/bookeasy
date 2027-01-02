@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = publicMetadata(
   'Automatizare programari si rezervari online | BookEasy',
   'Clientii se programeaza singuri din linkul tau. Gestionezi programari la servicii, rezervari pentru evenimente sau cereri de disponibilitate pentru cazare.',
-  '/',
+  '/pentru-afaceri',
   { url: `${SITE_URL}/bookeasy-business-social.png`, width: 1200, height: 630, alt: 'BookEasy - automatizare programări' },
 )
 
@@ -161,14 +161,14 @@ export default async function ForBusinessesPage() {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: 'BookEasy',
-    url: `${SITE_URL}/`,
+    url: `${SITE_URL}/pentru-afaceri`,
     image: `${SITE_URL}/bookeasy-business-social.png`,
     description: 'Automatizare programari online pentru afaceri locale. Clientii aleg serviciul si ora, iar echipa gestioneaza rezervarile, confirmarile si mementourile din BookEasy.',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
     offers: [
-      { '@type': 'Offer', name: 'Free', price: 0, priceCurrency: 'RON', url: `${SITE_URL}/#planuri` },
-      { '@type': 'Offer', name: 'Standard', price: prices.standardMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/#planuri` },
+      { '@type': 'Offer', name: 'Free', price: 0, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
+      { '@type': 'Offer', name: 'Standard', price: prices.standardMinor / 100, priceCurrency: 'RON', url: `${SITE_URL}/pentru-afaceri#planuri` },
     ],
   }
   return (

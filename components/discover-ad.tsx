@@ -16,7 +16,7 @@ export function AdPrivacyFooter() {
   const visitedDiscover = useRef(false)
 
   useLayoutEffect(() => {
-    if (pathname === '/descopera') visitedDiscover.current = true
+    if (pathname === '/' || pathname === '/descopera') visitedDiscover.current = true
     if (!visitedDiscover.current) return
 
     // Removing a script tag cannot unload code that already ran. Use a fresh
@@ -44,7 +44,7 @@ export function AdPrivacyFooter() {
 }
 
 function loadAdSense() {
-  if (window.location.pathname !== '/descopera') return null
+  if (window.location.pathname !== '/' && window.location.pathname !== '/descopera') return null
   const existing = document.getElementById(SCRIPT_ID)
   if (existing) return existing
   const script = document.createElement('script')
@@ -73,7 +73,7 @@ export function AdPreferences() {
       w.googlefc = w.googlefc || {}
       w.googlefc.callbackQueue = w.googlefc.callbackQueue || []
       w.googlefc.callbackQueue.push(() => {
-        if (window.location.pathname === '/descopera' && window.location.hash === '#reclame') {
+        if ((window.location.pathname === '/' || window.location.pathname === '/descopera') && window.location.hash === '#reclame') {
           w.googlefc?.showRevocationMessage?.()
         }
       })
