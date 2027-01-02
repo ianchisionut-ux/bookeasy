@@ -14,7 +14,7 @@ import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
 import { canonicalCategory, isAccommodationCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
-import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, Car, PawPrint, Hotel, House, Building2, TentTree, Castle, GraduationCap, Heart, LayoutGrid, Map as MapIcon, MapPin, Menu, Navigation, Search, UserRound, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, Car, PawPrint, Hotel, House, Building2, TentTree, Castle, GraduationCap, Heart, LayoutGrid, ListFilter, Map as MapIcon, MapPin, Menu, Navigation, Search, UserRound, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
 import { heroImageStyle } from '@/lib/hero-image-position'
 
 type Category = 'ALL' | PublicCategory
@@ -156,6 +156,7 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const [locating, setLocating] = useState(false)
   const cityChoiceRef = useRef(false)
   const [query, setQuery] = useState('')
+  const [comparisonOpen, setComparisonOpen] = useState(false)
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [favorites, setFavorites] = useState<string[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
@@ -329,6 +330,8 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
   const displayedCategories = (showAllCategories ? allCategories : allCategories.slice(0, 8)).map(value => categories.find(item => item.value === value)!)
   const selectedGroup = PUBLIC_CATEGORY_GROUPS.find((group) => group.id === activeGroup)
   const whenLabel = when === 'TODAY' ? ' liber azi' : when === 'TOMORROW' ? ' liber mâine' : when === 'WEEKEND' ? ' liber în weekend' : ''
+  const serviceCount = when === 'ANY' ? visible.reduce((count, item) => count + item.offers.length, 0) : 0
+  const canCompare = serviceCount >= 2
   const resultsSummary = visible.length + (visible.length === 1 ? ' loc' + whenLabel : ' locuri' + whenLabel.replace(' liber ', ' libere ')) +
     (city === 'ALL' ? ' pe platformă' : ' în ' + city)
   const resultsTitle = favoritesOnly ? 'Locurile tale favorite'
@@ -380,7 +383,6 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <h1 id="marketplace-hero-heading" className="marketplace-headline">
               Programări online. <span>Aproape de tine.</span>
             </h1>
-            <p className="marketplace-hero-description">Alegi serviciul și ora. Rezervi fără cont.</p>
           </div>
         </div>
       </section>
@@ -454,17 +456,28 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             </h2>
             <p role="status" className="marketplace-results-summary">{resultsSummary}</p>
           </div>
-          <button type="button" onClick={() => { if (favoritesOnly) { setFavoritesOnly(false); showResults() } else { showFavorites() } }} aria-pressed={favoritesOnly} className={'marketplace-favorites-filter' + (favoritesOnly ? ' is-active' : '')}>
-            <Heart size={17} fill={favoritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
-            <span>Favorite{favorites.length ? ' (' + favorites.length + ')' : ''}</span>
-          </button>
+          <div className="marketplace-results-actions">
+            {canCompare && (
+              <button type="button" className={'marketplace-filter-chip' + (comparisonOpen ? ' is-active' : '')}
+                aria-expanded={comparisonOpen} aria-controls="marketplace-comparison" title={`Compară servicii (${serviceCount})`}
+                onClick={() => setComparisonOpen(open => !open)}>
+                <ListFilter size={17} aria-hidden="true" />
+                <span>Filtre</span>
+              </button>
+            )}
+            <button type="button" onClick={() => { if (favoritesOnly) { setFavoritesOnly(false); showResults() } else { showFavorites() } }} aria-pressed={favoritesOnly} className={'marketplace-favorites-filter' + (favoritesOnly ? ' is-active' : '')}>
+              <Heart size={17} fill={favoritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+              <span>Favorite{favorites.length ? ' (' + favorites.length + ')' : ''}</span>
+            </button>
+          </div>
         </div>
 
         {(category !== 'ALL' || activeGroup !== 'ALL') && <button type="button" className="marketplace-categories-toggle" onClick={() => selectGroup('ALL')}>
           <X size={15} aria-hidden="true" /> Toate categoriile
         </button>}
 
-        {when === 'ANY' ? <OfferComparison listings={visible} /> : (
+        {canCompare && <OfferComparison listings={visible} open={comparisonOpen} />}
+        {when !== 'ANY' && (
           <p className="mb-4 text-sm text-gray-600">Filtrul de timp verifică un serviciu per afacere. Pentru toate serviciile și orele, <button type="button" className="font-semibold underline" onClick={() => setWhen('ANY')}>alege orice zi</button>.</p>
         )}
         {visible.length === 0 ? (
