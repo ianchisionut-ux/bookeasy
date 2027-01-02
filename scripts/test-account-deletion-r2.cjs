@@ -23,6 +23,8 @@ async function main() {
   const queued = []
   const archives = []
   let contractRows = [], reviewRows = [], paymentPending = false, paymentHistory = []
+  const noticeRows = [{ contractId: 'doc-1', actorId: 'owner-1', notice: 'Hosting notice', readAt: '2027-01-02T09:00:00.000Z' }]
+  let overrideRows = []
   const locks = []
   let businessDeleted = false
   const noOpModel = new Proxy({}, { get: () => async () => ({ count: 0 }) })
@@ -73,6 +75,16 @@ async function main() {
       if(sql.includes('SignupAcceptance')) return [{ownerEmail:'example@example.invalid',checksum:'accepted'}]
       if(sql.includes('ContractSignatureProof')) return [{seal:'seal-one'}]
       if(sql.includes('ContractSignatureDelivery')) return [{state:'ACCEPTED'}]
+      if (sql.includes('FROM "DpaHostingNotice"')) {
+        assert.match(sql, /JOIN "ContractSignature" s ON s\.id\s*=\s*n\."contractId"\s+WHERE s\."businessId"\s*=\s*\?/)
+        assert.ok(contractRows.length, 'Only read notices for businesses with contracts')
+        return noticeRows.filter(n => contractRows.some(c => c.id === n.contractId))
+      }
+      if (sql.includes('FROM "BookingOverrideEvent"')) {
+        assert.match(sql, /WHERE "businessId"\s*=\s*\?\s+ORDER BY id/)
+        assert.match(sql, /SELECT id::text,\s*"actorId",\s*"enabled",\s*"recordedAt"\s+FROM/)
+        return overrideRows
+      }
       throw Error('Unexpected raw SQL')
     },
     $executeRaw: async (strings, ...values) => {
@@ -121,12 +133,21 @@ async function main() {
   assert.deepEqual(archives[0].contracts,contractRows)
   assert.deepEqual(archives[0].proofs,[{seal:'seal-one'}])
   assert.deepEqual(archives[0].deliveries,[{state:'ACCEPTED'}])
+  assert.deepEqual(archives[0].hostingNotices, noticeRows)
+  assert.deepEqual(archives[0].bookingExceptions, [])
   assert.equal(archives[0].signupAcceptance.checksum,'accepted')
   contractRows=[]
   reviewRows=[{decision:'APPROVED'},{decision:'REVOKED'}]
+  overrideRows = [
+    { id: '9007199254740993', actorId: 'admin-1', enabled: true, recordedAt: '2027-01-02T10:00:00.000Z' },
+    { id: '9007199254740994', actorId: 'admin-2', enabled: false, recordedAt: '2027-01-02T11:00:00.000Z' },
+  ]
   await remove()
   assert.deepEqual(archives[1].dpaReviews,reviewRows)
   assert.deepEqual(archives[1].proofs,[])
+  assert.deepEqual(archives[1].hostingNotices, [])
+  assert.deepEqual(archives[1].bookingExceptions, overrideRows)
+  overrideRows = []
   reviewRows=[]
   paymentHistory=[{previousBillingStatus:'PLATIT'}]
   await remove()
