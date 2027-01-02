@@ -7,6 +7,7 @@ import { CATEGORY_LABEL, SIGNUP_CATEGORY_GROUPS } from '@/lib/business-categorie
 import AssistedAccess from './assisted-access'
 import { PublicFooter } from '@/components/ui/public-footer'
 import { jsonLd, publicMetadata, SITE_URL } from '@/lib/seo'
+import StandardOffer from './standard-offer'
 import BusinessNavigation from './business-navigation'
 import './business-page.css'
 import {
@@ -203,7 +204,7 @@ export default async function ForBusinessesPage() {
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--foreground-muted)]">
               <span className="inline-flex items-center gap-1.5"><Check size={16} className="text-[var(--accent)]" aria-hidden="true" /> Fără card la înscriere</span>
-              <a href="#planuri" className="business-text-link">Vezi planurile</a>
+              <StandardOffer standardMinor={prices.standardMinor} />
             </div>
           </div>
         </div>

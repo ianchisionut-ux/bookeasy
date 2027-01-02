@@ -14,7 +14,7 @@ import { getClientLocation } from '@/lib/client-geolocation'
 import { cityNearLocation } from '@/lib/client-location'
 import { canonicalCity, normalizeCity } from '@/lib/romanian-cities'
 import { canonicalCategory, isAccommodationCategory, CATEGORY_LABEL, PUBLIC_CATEGORIES, PUBLIC_CATEGORY_GROUPS, type PublicCategory } from '@/lib/business-categories'
-import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, Car, PawPrint, Hotel, House, Building2, TentTree, Castle, GraduationCap, Heart, LayoutGrid, MapPin, Menu, Navigation, Search, UserRound, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Dumbbell, Car, PawPrint, Hotel, House, Building2, TentTree, Castle, GraduationCap, Heart, LayoutGrid, Map as MapIcon, MapPin, Menu, Navigation, Search, UserRound, Sparkles, Star, Stethoscope, Wrench, X, type LucideIcon } from 'lucide-react';
 import { heroImageStyle } from '@/lib/hero-image-position'
 
 type Category = 'ALL' | PublicCategory
@@ -343,34 +343,27 @@ export default function MarketplaceClient({ businesses }: { businesses: Business
             <BrandLogo className="h-10 w-auto sm:h-12" priority />
           </Link>
 
-          <nav className="hidden items-center gap-1.5 lg:flex" aria-label="Navigare principală">
-            <a href="#rezultate" className="marketplace-nav-link">Afaceri</a>
-            <a href="#categorii" className="marketplace-nav-link">Categorii</a>
-            <Link href="/harta" className="marketplace-nav-link">Hartă</Link>
-          </nav>
-
-          <div className="ml-auto hidden items-center gap-3 sm:flex lg:ml-0">
-            <LanguageSwitch />
-            <Link prefetch={false} href="/cont" className="marketplace-nav-link marketplace-login-link"><UserRound size={17} aria-hidden="true" />Intră în cont</Link>
-            <Link href="/pentru-afaceri#creare-cont" className="marketplace-header-cta inline-flex min-h-11 items-center gap-2 px-5 text-[13px] font-bold">
-              Adaugă afacerea <ArrowUpRight size={16} aria-hidden="true" />
+          <nav className="ml-auto flex items-center gap-1 sm:gap-2" aria-label="Navigare principală">
+            <Link href="/harta" prefetch={false} aria-label="Hartă" title="Hartă" className="marketplace-map-link">
+              <MapIcon size={19} strokeWidth={1.8} aria-hidden="true" />
             </Link>
-          </div>
-
-          <div className="flex items-center gap-1 lg:hidden">
-            <div className="sm:hidden"><LanguageSwitch /></div>
+            <LanguageSwitch />
+            <div className="hidden items-center gap-2 sm:flex">
+              <Link prefetch={false} href="/cont" className="marketplace-nav-link marketplace-login-link"><UserRound size={17} aria-hidden="true" />Intră în cont</Link>
+              <Link href="/pentru-afaceri#creare-cont" className="marketplace-header-cta inline-flex min-h-11 items-center gap-2 px-5 text-[13px] font-bold">
+                Adaugă afacerea <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
             <Link href="/pentru-afaceri" className="marketplace-pro-link flex sm:hidden">Pentru afaceri <ArrowUpRight size={15} aria-hidden="true" /></Link>
-            <button type="button" aria-label={menuOpen ? 'Închide meniul' : 'Deschide meniul'} aria-expanded={menuOpen} aria-controls="marketplace-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} className="marketplace-icon-button">
+            <button type="button" aria-label={menuOpen ? 'Închide meniul' : 'Deschide meniul'} aria-expanded={menuOpen} aria-controls="marketplace-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} className="marketplace-icon-button sm:hidden">
               {menuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
-          </div>
+          </nav>
         </div>
 
         {menuOpen && (
-          <nav id="marketplace-mobile-menu" className="marketplace-mobile-menu lg:hidden" aria-label="Meniu mobil">
-            <a onClick={() => setMenuOpen(false)} href="#rezultate" className="flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold hover:bg-[var(--brand-teal-soft)]">Afaceri</a>
+          <nav id="marketplace-mobile-menu" className="marketplace-mobile-menu sm:hidden" aria-label="Meniu mobil">
             {shownGroups.map((group) => <button key={group.id} type="button" onClick={() => chooseGroup(group.id)} className="min-h-11 rounded-xl px-4 text-left text-sm font-semibold hover:bg-[var(--brand-teal-soft)]">{group.label}</button>)}
-            <Link onClick={() => setMenuOpen(false)} href="/harta" className="flex min-h-11 items-center gap-3 rounded-xl px-4 text-sm font-semibold hover:bg-[var(--brand-teal-soft)]"><MapPin size={18} />Hartă</Link>
             <div className="my-2 border-t border-[var(--border-soft)]" />
             <Link prefetch={false} onClick={() => setMenuOpen(false)} href="/cont" className="min-h-11 rounded-xl px-4 py-3 text-sm font-semibold">Intră în cont</Link>
             <Link onClick={() => setMenuOpen(false)} href="/pentru-afaceri#creare-cont" className="marketplace-header-cta mx-3 my-1 rounded-xl px-4 py-3 text-center text-sm font-bold">Adaugă afacerea ta</Link>

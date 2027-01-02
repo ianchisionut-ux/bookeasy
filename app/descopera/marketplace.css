@@ -33,6 +33,26 @@
   font-weight: 550;
 }
 :where(.marketplace-icon-button), .marketplace-location-button { display: grid; min-width: 44px; }
+.marketplace-map-link {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  color: var(--brand-ink);
+}
+.marketplace-map-link:is(:hover, :focus-visible) { color: var(--accent); border-color: currentColor; }
+@media (max-width: 395px) {
+  .marketplace-header .marketplace-pro-link { max-width: 76px; line-height: 1.2; text-align: center; }
+  .marketplace-header .marketplace-pro-link svg { display: none; }
+}
+@media (max-width: 350px) {
+  .marketplace-header .marketplace-container { width: calc(100% - 16px); }
+  .marketplace-header .marketplace-container > nav { gap: 2px; }
+  .marketplace-header .marketplace-container .marketplace-pro-link { max-width: 68px; }
+}
 .marketplace-mobile-menu {
   position: absolute;
   inset: 100% 0 auto;
